@@ -188,12 +188,9 @@ test('a path from one thing to another: asked in the panel, answered by search o
     assert.equal(await page.evaluate(() => cbv.finder.from), null);
     await page.evaluate(() => cbv.finder.askTarget(cbv.graph.files.find((f) => f.path === 'viewer/main.js')));
     const spot = await centreOf(page, `graph.files.find((f) => f.path === 'src/scan.js')`);
-    const there = await page.evaluate(
-      ([x, y]) => `${cbv.view.pick(x, y)?.path} at ${x},${y} seen from ${cbv.view.cam.get()}`,
-      spot,
-    );
+
     await page.mouse.click(...spot);
-    assert.match(await page.innerText('#card'), /Path/, there);
+    assert.match(await page.innerText('#card'), /Path/);
   }));
 
 test('switching tests on does not lose the place', () =>

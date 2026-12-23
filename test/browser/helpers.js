@@ -81,8 +81,12 @@ export function maps(repos = ['own']) {
   };
 }
 
-/** Pixel at the centre of a node, given as an expression over `graph` and `root`. */
-export function centreOf(page, find) {
+/**
+ * Pixel at the centre of a node, given as an expression over `graph` and `root`. Waits for a frame
+ * first: which names can be clicked is known once they are drawn.
+ */
+export async function centreOf(page, find) {
+  await page.settle();
   return page.evaluate((source) => {
     const node = new Function('graph', 'root', `return ${source}`)(cbv.graph, cbv.root);
     const r = cbv.view.cam.rect(node);
