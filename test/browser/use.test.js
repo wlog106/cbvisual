@@ -1,0 +1,162 @@
+// Using the map the way a person does: mouse, keyboard, touch.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { centreOf, maps } from './helpers.js';
+
+const open = maps();
+const FILE = (path) => `graph.files.find((f) => f.path === '${path}')`;
+const state = (page) =>
+  page.evaluate(() => {
+    const { view } = cbv;
+    const s = view.selected;
+    return {
+      selected: s && (s.path || s.name),
+      k: view.cam.k,
+      title: document.querySelector('#card h1').textContent,
+      crumbs: document.getElementById('crumbs').innerText.replace(/\s+/g, ''),
+    };
+  });
+
+test('the wheel goes from the whole map to readable text and back', () =>
+  open({}, async (page) => {
+    const [x, y] = await centreOf(page, FILE('src/lang/go.js'));
+    await page.mouse.move(x, y);
+    const height = () => page.evaluate(() => cbv.view.cam.lineHeight(cbv.graph.files.find((f) => f.path === 'src/lang/go.js')));
+    const start = await height();
+    assert.ok(start < 4);
+    for (let i = 0; i < 40 && (await height()) < 18; i++) {
+      await page.mouse.wheel(0, -120);
+      await page.settle();
+    }
+    assert.ok((await height()) >= 18, 'the text can be read');
+    assert.match((await state(page)).crumbs, /cbvisual\/src\/lang\/go\.js/);
+    for (let i = 0; i < 60; i++) await page.mouse.wheel(0, 120);
+    await page.settle();
+    assert.ok((await height()) <= start, 'and the way back is open');
+  }));
+
+test('click selects, double-click goes in, Escape lets go', () =>
+  open({}, async (page) => {
+    const [x, y] = await centreOf(page, `root.kids.find((k) => k.path === 'viewer')`);
+    await page.mouse.click(x, y);
+    const first = await state(page);
+    // What sits at the centre changes as this repository grows; it is always something in viewer/.
+    assert.match(await page.evaluate(() => (cbv.view.selected.file || cbv.view.selected).path), /^viewer/);
+    assert.ok(first.title.endsWith(first.selected.split('/').pop()), `${first.title} is about ${first.selected}`);
+    await page.waitForTimeout(400);
+    await page.mouse.dblclick(x, y);
+    await page.settle();
+    assert.ok((await state(page)).k > first.k * 1.3, 'came closer');
+    await page.keyboard.press('Escape');
+    assert.equal((await state(page)).selected, null);
+    await page.keyboard.press('0');
+    await page.settle();
+    assert.ok(Math.abs((await state(page)).k / first.k - 1) < 0.01, 'whole map again');
+  }));
+
+test('dragging moves the map and selects nothing', () =>
+  open({}, async (page) => {
+    const [x, y] = await centreOf(page, FILE('viewer/render.js'));
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y + 40, { steps: 5 });
+    await page.mouse.up();
+    await page.settle();
+    const [x2, y2] = await centreOf(page, FILE('viewer/render.js'));
+    assert.ok(Math.hypot(x2 - x - 60, y2 - y - 40) < 1.5, 'the map follows the hand');
+    assert.equal((await state(page)).selected, null);
+  }));
+
+test('a name in the text leads to its definition, and back leads back', () =>
+  open({}, async (page) => {
+    // From a use of tokenize in render.js to its definition in highlight.js.
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'drawText')));
+    await page.settle();
+    const spot = await page.evaluate(() => {
+      const f = cbv.graph.files.find((x) => x.path === 'viewer/render.js');
+      const line = f.src.split('\n').findIndex((l) => l.includes('tokenize(f)'));
+      const column = f.src.split('\n')[line].indexOf('tokenize') + 3;
+      const { cam } = cbv.view;
+      const t = f.text;
+      const c = Math.floor(line / t.per);
+      const em = t.em * cam.k;
+      return [
+        cam.sx(t.x + c * t.colW) + (t.gutter + column) * em * 0.6,
+        cam.sy(t.y) + (line - c * t.per + 0.5) * cam.lineHeight(f),
+      ];
+    });
+    await page.mouse.move(...spot);
+    await page.waitForFunction(() => !document.getElementById('tip').hidden);
+    assert.match(await page.innerText('#tip'), /tokenize[\s\S]*Go to definition: viewer\/highlight\.js:\d+/);
+    await page.mouse.click(...spot);
+    await page.settle();
+    assert.deepEqual(
+      [(await state(page)).selected, await page.evaluate(() => cbv.view.selected.file.path)],
+      ['tokenize', 'viewer/highlight.js'],
+    );
+    await page.click('#back');
+    await page.settle();
+    assert.equal((await state(page)).selected, 'drawText');
+    await page.click('#forward');
+    assert.equal((await state(page)).selected, 'tokenize');
+  }));
+
+test('search by keyboard', () =>
+  open({}, async (page) => {
+    await page.keyboard.press('/');
+    await page.keyboard.type('camera.zoomat');
+    assert.match(await page.innerText('#hits .row[aria-selected=true]'), /Camera\.zoomAt/);
+    await page.keyboard.press('Enter');
+    await page.settle();
+    assert.equal((await state(page)).title, 'Camera.zoomAt');
+    assert.equal(await page.isVisible('#hits'), false);
+    await page.keyboard.press('/');
+    await page.keyboard.type('zzqqzz');
+    assert.match(await page.innerText('#hits'), /Nothing matches/);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.inputValue('#q'), '');
+  }));
+
+test('kinds of files can be switched on and off, but never all off', () =>
+  open({}, async (page) => {
+    const files = () => page.evaluate(() => cbv.root.count);
+    const before = await files();
+    await page.click('#layers label:has(#show-test)');
+    const more = await files();
+    assert.ok(more > before);
+    await page.click('#layers label:has(#show-test)');
+    assert.equal(await files(), before);
+    for (const c of ['code', 'generated', 'docs'])
+      if (await page.locator(`#show-${c}:checked`).count()) await page.click(`#layers label:has(#show-${c})`);
+    assert.ok((await files()) > 0);
+    assert.equal(await page.locator('#layers input:checked').count(), 1);
+    // Going to something hidden switches its kind on.
+    await page.evaluate(() => cbv.go(cbv.graph.files.find((f) => f.path === 'test/scan.test.js')));
+    assert.equal(await page.isChecked('#show-test'), true);
+  }));
+
+test('touch: pinch zooms around the fingers, a tap selects', () =>
+  open({ size: 'phone', hasTouch: true, isMobile: true }, async (page) => {
+    const [x, y] = await centreOf(page, FILE('viewer/render.js'));
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, points) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })) });
+    const before = await state(page);
+    await touch('touchStart', [
+      [x - 20, y],
+      [x + 20, y],
+    ]);
+    for (let d = 20; d <= 100; d += 10)
+      await touch('touchMove', [
+        [x - d, y],
+        [x + d, y],
+      ]);
+    await touch('touchEnd', []);
+    await page.settle();
+    const [x2, y2] = await centreOf(page, FILE('viewer/render.js'));
+    assert.ok(Math.abs((await state(page)).k / before.k - 5) < 0.3, 'five times as wide apart is five times as close');
+    assert.ok(Math.hypot(x2 - x, y2 - y) < 6, 'the spot between the fingers stays');
+    assert.equal((await state(page)).selected, null);
+    await page.touchscreen.tap(x, y);
+    assert.ok((await state(page)).selected);
+  }));

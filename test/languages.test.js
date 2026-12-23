@@ -10,21 +10,32 @@ import { analyse } from '../src/analyse.js';
 async function check(files, expect) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbv-'));
   try {
-    for (const [p, src] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), src); }
+    for (const [p, src] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+      fs.writeFileSync(path.join(dir, p), src);
+    }
     const { table } = await analyse(dir);
     const got = {};
-    for (const f of table.files) for (const [o, l, t] of f.refs) {
-      const s = t < 0 ? null : table.syms[t];
-      got[`${f.path}:${f.ix.pos(o)[0] + 1} ${f.src.slice(o, o + l)}`] = s ? `${s.file.path}:${s.line + 1}` : table.files[~t].path;
-    }
-    for (const [use, def] of Object.entries(expect)) assert.equal(got[use] ?? null, def, `${use}\n${JSON.stringify(got, null, 1)}`);
+    for (const f of table.files)
+      for (const [o, l, t] of f.refs) {
+        const s = t < 0 ? null : table.syms[t];
+        got[`${f.path}:${f.ix.pos(o)[0] + 1} ${f.src.slice(o, o + l)}`] = s
+          ? `${s.file.path}:${s.line + 1}`
+          : table.files[~t].path;
+      }
+    for (const [use, def] of Object.entries(expect))
+      assert.equal(got[use] ?? null, def, `${use}\n${JSON.stringify(got, null, 1)}`);
     return table;
-  } finally { fs.rmSync(dir, { recursive: true }); }
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
 }
 
-test('go: methods through fields, returns, embedding, interfaces and ranges', () => check({
-  'go.mod': 'module ex.com/app\n',
-  'main.go': `package main
+test('go: methods through fields, returns, embedding, interfaces and ranges', () =>
+  check(
+    {
+      'go.mod': 'module ex.com/app\n',
+      'main.go': `package main
 import (
 	"fmt"
 	db "ex.com/app/store"
@@ -42,7 +53,7 @@ func (a *App) Run() error {
 }
 func main() { app := &App{store: db.New()}; app.Run() }
 `,
-  'store/store.go': `package store
+      'store/store.go': `package store
 type base struct{}
 func (b *base) Lock() {}
 type Store struct { base }
@@ -57,75 +68,155 @@ type Reader interface {
 }
 func (s *Store) Read() {}
 `,
-}, {
-  'main.go:8 Open': 'store/store.go:7', 'main.go:9 Close': 'store/store.go:8', 'main.go:10 Name': 'store/store.go:10',
-  'main.go:12 Read': 'store/store.go:12', 'main.go:14 Lock': 'store/store.go:3', 'main.go:17 New': 'store/store.go:6',
-  'main.go:17 Run': 'main.go:7', 'main.go:13 Println': null, 'main.go:17 store': null,
-}));
+    },
+    {
+      'main.go:8 Open': 'store/store.go:7',
+      'main.go:9 Close': 'store/store.go:8',
+      'main.go:10 Name': 'store/store.go:10',
+      'main.go:12 Read': 'store/store.go:12',
+      'main.go:14 Lock': 'store/store.go:3',
+      'main.go:17 New': 'store/store.go:6',
+      'main.go:17 Run': 'main.go:7',
+      'main.go:13 Println': null,
+      'main.go:17 store': null,
+    },
+  ));
 
-test('go: a local variable hides a package-level name', () => check({
-  'go.mod': 'module m\n',
-  'a.go': 'package m\nfunc size() int { return 1 }\nfunc f() int {\n\tsize := 2\n\treturn size\n}\nfunc g() int { return size() }\n',
-}, { 'a.go:5 size': null, 'a.go:7 size': 'a.go:2' }));
+test('go: a local variable hides a package-level name', () =>
+  check(
+    {
+      'go.mod': 'module m\n',
+      'a.go':
+        'package m\nfunc size() int { return 1 }\nfunc f() int {\n\tsize := 2\n\treturn size\n}\nfunc g() int { return size() }\n',
+    },
+    { 'a.go:5 size': null, 'a.go:7 size': 'a.go:2' },
+  ));
 
-test('c: headers resolve to definitions, statics stay private', () => check({
-  'src/ring.h': 'typedef struct ring { int n; } ring_t;\nint ring_push(ring_t *r, int v);\n#define CAP 16\n',
-  'src/ring.c': '#include "ring.h"\nstatic int check(ring_t *r) { return r->n < CAP; }\nint ring_push(ring_t *r, int v) {\n  return check(r);\n}\n',
-  'src/main.c': '#include <stdio.h>\n#include "ring.h"\nstatic int check(void) { return 0; }\nint main(void) {\n  ring_t r;\n  ring_push(&r, CAP);\n  check();\n  printf("x");\n}\n',
-}, {
-  'src/ring.c:4 check': 'src/ring.c:2', 'src/main.c:6 ring_push': 'src/ring.c:3', 'src/main.c:7 check': 'src/main.c:3',
-  'src/main.c:5 ring_t': 'src/ring.h:1', 'src/main.c:6 CAP': 'src/ring.h:3', 'src/main.c:8 printf': null, 'src/main.c:2 "ring.h"': 'src/ring.h',
-}));
+test('c: headers resolve to definitions, statics stay private', () =>
+  check(
+    {
+      'src/ring.h': 'typedef struct ring { int n; } ring_t;\nint ring_push(ring_t *r, int v);\n#define CAP 16\n',
+      'src/ring.c':
+        '#include "ring.h"\nstatic int check(ring_t *r) { return r->n < CAP; }\nint ring_push(ring_t *r, int v) {\n  return check(r);\n}\n',
+      'src/main.c':
+        '#include <stdio.h>\n#include "ring.h"\nstatic int check(void) { return 0; }\nint main(void) {\n  ring_t r;\n  ring_push(&r, CAP);\n  check();\n  printf("x");\n}\n',
+    },
+    {
+      'src/ring.c:4 check': 'src/ring.c:2',
+      'src/main.c:6 ring_push': 'src/ring.c:3',
+      'src/main.c:7 check': 'src/main.c:3',
+      'src/main.c:5 ring_t': 'src/ring.h:1',
+      'src/main.c:6 CAP': 'src/ring.h:3',
+      'src/main.c:8 printf': null,
+      'src/main.c:2 "ring.h"': 'src/ring.h',
+    },
+  ));
 
-test('c++: out-of-class methods and typed receivers', () => check({
-  'q.hpp': 'namespace a {\nclass Queue {\n public:\n  void push(int v);\n  int size() { return n_; }\n private:\n  int n_;\n};\n}\n',
-  'q.cpp': '#include "q.hpp"\nnamespace a {\nvoid Queue::push(int v) {\n  n_ += size();\n}\n}\nint main() {\n  a::Queue q;\n  q.push(1);\n}\n',
-}, { 'q.cpp:9 push': 'q.hpp:4', 'q.cpp:8 Queue': 'q.hpp:2' }));
+test('c++: out-of-class methods and typed receivers', () =>
+  check(
+    {
+      'q.hpp':
+        'namespace a {\nclass Queue {\n public:\n  void push(int v);\n  int size() { return n_; }\n private:\n  int n_;\n};\n}\n',
+      'q.cpp':
+        '#include "q.hpp"\nnamespace a {\nvoid Queue::push(int v) {\n  n_ += size();\n}\n}\nint main() {\n  a::Queue q;\n  q.push(1);\n}\n',
+    },
+    { 'q.cpp:9 push': 'q.hpp:4', 'q.cpp:8 Queue': 'q.hpp:2' },
+  ));
 
-test('python: imports, self, constructors and attributes', () => check({
-  'app/__init__.py': '',
-  'app/db.py': 'class Base:\n    def close(self):\n        pass\n\nclass Store(Base):\n    def fetch(self, k):\n        return self.close()\n\ndef connect(url):\n    return Store()\n\nLIMIT = 3\n',
-  'app/main.py': 'from .db import connect, Store as S\nfrom app import db\nimport os\n\nclass App:\n    def __init__(self):\n        self.s = S()\n    def run(self):\n        self.s.fetch(1)\n        self.stop()\n        connect("x")\n        db.connect("y")\n        os.getcwd()\n        return db.LIMIT\n    def stop(self):\n        run = 1\n        return run\n\ndef main():\n    a = App()\n    a.run()\n',
-}, {
-  'app/main.py:7 S': 'app/db.py:5', 'app/main.py:9 fetch': 'app/db.py:6', 'app/main.py:10 stop': 'app/main.py:15',
-  'app/main.py:11 connect': 'app/db.py:9', 'app/main.py:12 connect': 'app/db.py:9', 'app/main.py:14 LIMIT': 'app/db.py:12',
-  'app/main.py:21 run': 'app/main.py:8', 'app/main.py:17 run': null, 'app/db.py:7 close': 'app/db.py:2', 'app/main.py:13 getcwd': null,
-}));
+test('python: imports, self, constructors and attributes', () =>
+  check(
+    {
+      'app/__init__.py': '',
+      'app/db.py':
+        'class Base:\n    def close(self):\n        pass\n\nclass Store(Base):\n    def fetch(self, k):\n        return self.close()\n\ndef connect(url):\n    return Store()\n\nLIMIT = 3\n',
+      'app/main.py':
+        'from .db import connect, Store as S\nfrom app import db\nimport os\n\nclass App:\n    def __init__(self):\n        self.s = S()\n    def run(self):\n        self.s.fetch(1)\n        self.stop()\n        connect("x")\n        db.connect("y")\n        os.getcwd()\n        return db.LIMIT\n    def stop(self):\n        run = 1\n        return run\n\ndef main():\n    a = App()\n    a.run()\n',
+    },
+    {
+      'app/main.py:7 S': 'app/db.py:5',
+      'app/main.py:9 fetch': 'app/db.py:6',
+      'app/main.py:10 stop': 'app/main.py:15',
+      'app/main.py:11 connect': 'app/db.py:9',
+      'app/main.py:12 connect': 'app/db.py:9',
+      'app/main.py:14 LIMIT': 'app/db.py:12',
+      'app/main.py:21 run': 'app/main.py:8',
+      'app/main.py:17 run': null,
+      'app/db.py:7 close': 'app/db.py:2',
+      'app/main.py:13 getcwd': null,
+    },
+  ));
 
-test('typescript: named, default, namespace and re-exported imports', () => check({
-  'src/util/index.ts': "export * from './fmt';\nexport { default as Cache } from './cache';\n",
-  'src/util/fmt.ts': 'export const pad = (s: string) => s;\nexport interface Opts { a: number }\n',
-  'src/util/cache.ts': 'export default class LRU {\n  get(k: string) { return this.touch(k); }\n  touch(k: string) { return k; }\n}\n',
-  'src/main.ts': "import { pad, Cache, type Opts } from './util';\nimport * as fmt from './util/fmt.js';\nimport React from 'react';\nconst c = new Cache();\nexport function run(o: Opts) {\n  const pad2 = pad('x');\n  c.touch('a');\n  return fmt.pad(pad2);\n}\nfunction shadow(pad: number) {\n  return pad;\n}\n",
-}, {
-  'src/main.ts:6 pad': 'src/util/fmt.ts:1', 'src/main.ts:4 Cache': 'src/util/cache.ts:1', 'src/main.ts:5 Opts': 'src/util/fmt.ts:2',
-  'src/main.ts:7 touch': 'src/util/cache.ts:3', 'src/main.ts:8 pad': 'src/util/fmt.ts:1', 'src/main.ts:11 pad': null,
-  'src/util/cache.ts:2 touch': 'src/util/cache.ts:3',
-}));
+test('typescript: named, default, namespace and re-exported imports', () =>
+  check(
+    {
+      'src/util/index.ts': "export * from './fmt';\nexport { default as Cache } from './cache';\n",
+      'src/util/fmt.ts': 'export const pad = (s: string) => s;\nexport interface Opts { a: number }\n',
+      'src/util/cache.ts':
+        'export default class LRU {\n  get(k: string) { return this.touch(k); }\n  touch(k: string) { return k; }\n}\n',
+      'src/main.ts':
+        "import { pad, Cache, type Opts } from './util';\nimport * as fmt from './util/fmt.js';\nimport React from 'react';\nconst c = new Cache();\nexport function run(o: Opts) {\n  const pad2 = pad('x');\n  c.touch('a');\n  return fmt.pad(pad2);\n}\nfunction shadow(pad: number) {\n  return pad;\n}\n",
+    },
+    {
+      'src/main.ts:6 pad': 'src/util/fmt.ts:1',
+      'src/main.ts:4 Cache': 'src/util/cache.ts:1',
+      'src/main.ts:5 Opts': 'src/util/fmt.ts:2',
+      'src/main.ts:7 touch': 'src/util/cache.ts:3',
+      'src/main.ts:8 pad': 'src/util/fmt.ts:1',
+      'src/main.ts:11 pad': null,
+      'src/util/cache.ts:2 touch': 'src/util/cache.ts:3',
+    },
+  ));
 
-test('javascript: require and CommonJS', () => check({
-  'lib/a.js': 'function go() {}\nmodule.exports = { go };\n',
-  'index.js': "const { go } = require('./lib/a');\nconst a = require('./lib/a');\ngo();\na.go();\n",
-}, { 'index.js:3 go': 'lib/a.js:1', 'index.js:4 go': 'lib/a.js:1' }));
+test('javascript: require and CommonJS', () =>
+  check(
+    {
+      'lib/a.js': 'function go() {}\nmodule.exports = { go };\n',
+      'index.js': "const { go } = require('./lib/a');\nconst a = require('./lib/a');\ngo();\na.go();\n",
+    },
+    { 'index.js:3 go': 'lib/a.js:1', 'index.js:4 go': 'lib/a.js:1' },
+  ));
 
-test('rust: modules, impls, traits and macros', () => check({
-  'Cargo.toml': '[package]\nname = "x"\n',
-  'src/main.rs': 'mod ring;\nuse crate::ring::{Ring, make};\nfn main() {\n    let r = Ring::new();\n    r.push(1);\n    make();\n    ring::make();\n}\n',
-  'src/ring.rs': 'pub struct Ring { n: u32 }\nimpl Ring {\n    pub fn new() -> Self { Ring { n: 0 } }\n    pub fn push(&self, v: u32) { self.grow(); }\n    fn grow(&self) {}\n}\npub fn make() -> Ring { Ring::new() }\n',
-}, {
-  'src/main.rs:4 new': 'src/ring.rs:3', 'src/main.rs:5 push': 'src/ring.rs:4', 'src/main.rs:6 make': 'src/ring.rs:7', 'src/main.rs:7 make': 'src/ring.rs:7',
-  'src/ring.rs:4 grow': 'src/ring.rs:5', 'src/main.rs:4 Ring': 'src/ring.rs:1', 'src/main.rs:1 ring': 'src/ring.rs',
-}));
+test('rust: modules, impls, traits and macros', () =>
+  check(
+    {
+      'Cargo.toml': '[package]\nname = "x"\n',
+      'src/main.rs':
+        'mod ring;\nuse crate::ring::{Ring, make};\nfn main() {\n    let r = Ring::new();\n    r.push(1);\n    make();\n    ring::make();\n}\n',
+      'src/ring.rs':
+        'pub struct Ring { n: u32 }\nimpl Ring {\n    pub fn new() -> Self { Ring { n: 0 } }\n    pub fn push(&self, v: u32) { self.grow(); }\n    fn grow(&self) {}\n}\npub fn make() -> Ring { Ring::new() }\n',
+    },
+    {
+      'src/main.rs:4 new': 'src/ring.rs:3',
+      'src/main.rs:5 push': 'src/ring.rs:4',
+      'src/main.rs:6 make': 'src/ring.rs:7',
+      'src/main.rs:7 make': 'src/ring.rs:7',
+      'src/ring.rs:4 grow': 'src/ring.rs:5',
+      'src/main.rs:4 Ring': 'src/ring.rs:1',
+      'src/main.rs:1 ring': 'src/ring.rs',
+    },
+  ));
 
-test('java: typed fields, locals and static calls', () => check({
-  'src/com/x/App.java': 'package com.x;\nimport com.x.db.Store;\npublic class App {\n  private Store store = new Store();\n  void run() {\n    store.open();\n    Helper h = Helper.make();\n    h.go();\n    run2();\n  }\n  void run2() {}\n}\n',
-  'src/com/x/Helper.java': 'package com.x;\nclass Helper {\n  static Helper make() { return null; }\n  void go() {}\n}\n',
-  'src/com/x/db/Store.java': 'package com.x.db;\npublic class Store {\n  public void open() {}\n}\n',
-}, {
-  'src/com/x/App.java:6 open': 'src/com/x/db/Store.java:3', 'src/com/x/App.java:7 make': 'src/com/x/Helper.java:3',
-  'src/com/x/App.java:8 go': 'src/com/x/Helper.java:4', 'src/com/x/App.java:9 run2': 'src/com/x/App.java:11',
-}));
+test('java: typed fields, locals and static calls', () =>
+  check(
+    {
+      'src/com/x/App.java':
+        'package com.x;\nimport com.x.db.Store;\npublic class App {\n  private Store store = new Store();\n  void run() {\n    store.open();\n    Helper h = Helper.make();\n    h.go();\n    run2();\n  }\n  void run2() {}\n}\n',
+      'src/com/x/Helper.java': 'package com.x;\nclass Helper {\n  static Helper make() { return null; }\n  void go() {}\n}\n',
+      'src/com/x/db/Store.java': 'package com.x.db;\npublic class Store {\n  public void open() {}\n}\n',
+    },
+    {
+      'src/com/x/App.java:6 open': 'src/com/x/db/Store.java:3',
+      'src/com/x/App.java:7 make': 'src/com/x/Helper.java:3',
+      'src/com/x/App.java:8 go': 'src/com/x/Helper.java:4',
+      'src/com/x/App.java:9 run2': 'src/com/x/App.java:11',
+    },
+  ));
 
-test('bash: functions in sourced files', () => check({
-  'lib.sh': 'log_info() { echo "$1"; }\n', 'run.sh': '. ./lib.sh\nlog_info hi\nls\n',
-}, { 'run.sh:2 log_info': 'lib.sh:1', 'run.sh:3 ls': null }));
+test('bash: functions in sourced files', () =>
+  check(
+    {
+      'lib.sh': 'log_info() { echo "$1"; }\n',
+      'run.sh': '. ./lib.sh\nlog_info hi\nls\n',
+    },
+    { 'run.sh:2 log_info': 'lib.sh:1', 'run.sh:3 ls': null },
+  ));

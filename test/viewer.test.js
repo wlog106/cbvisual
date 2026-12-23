@@ -1,0 +1,245 @@
+// The parts of the viewer that need no browser.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { bundle } from '../src/emit.js';
+import { Camera, zoomPath } from '../viewer/camera.js';
+import { docOf, signature } from '../viewer/excerpt.js';
+import { refAtPoint, tokenize } from '../viewer/highlight.js';
+import { fitName } from '../viewer/labels.js';
+import { HUES, widthOf } from '../viewer/layout.js';
+import { score, search } from '../viewer/search.js';
+import { LANGUAGES } from '../viewer/strings.js';
+import { THEMES } from '../viewer/theme.js';
+import { ROOT, mapOf, modelOf, random, withProject } from './helpers.js';
+
+const own = mapOf(await modelOf(ROOT), { show: [true, true, true, true] });
+
+test('the modules join into one script that parses', () => {
+  const src = bundle();
+  assert.doesNotThrow(() => new vm.Script(`{\n${src}\n}`));
+  assert.doesNotMatch(src, /^(import|export)\b/m);
+});
+
+test('every language has the same words, taking the same arguments', () => {
+  const shape = (o) =>
+    Object.fromEntries(
+      Object.entries(o).map(([k, v]) => [k, typeof v === 'object' ? shape(v) : typeof v === 'function' ? v.length : typeof v]),
+    );
+  const { en, ...others } = LANGUAGES;
+  for (const [id, { words }] of Object.entries(others)) assert.deepEqual(shape(words), shape(en.words), id);
+  for (const { words } of Object.values(LANGUAGES)) {
+    for (const [k, v] of Object.entries({ ...words, ...words.kinds }))
+      if (typeof v === 'string') assert.ok(v.trim(), `${k} is empty`);
+  }
+});
+
+// ---- colours ------------------------------------------------------------------------------------
+/** Relative luminance of an oklch() colour, through linear sRGB clipped to the screen's gamut. */
+function luminance(css) {
+  const [, L, C, H] = /oklch\(([\d.]+) ([\d.]+) ([\d.]+)\)/.exec(css).map(Number);
+  const a = C * Math.cos((H * Math.PI) / 180);
+  const b = C * Math.sin((H * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  const clip = (v) => Math.min(1, Math.max(0, v));
+  const R = clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+  const G = clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+  const B = clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+  return 0.2126 * R + 0.7152 * G + 0.0722 * B;
+}
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+test('light and dark define the same colours', () => {
+  const shape = (o) =>
+    Object.fromEntries(
+      Object.entries(o).map(([k, v]) => [k, Array.isArray(v) ? v.length : typeof v === 'object' ? shape(v) : typeof v]),
+    );
+  assert.deepEqual(shape(THEMES.dark), shape(THEMES.light));
+});
+
+for (const [name, t] of Object.entries(THEMES)) {
+  test(`${name}: names and code can be read on every colour they are drawn on`, () => {
+    const bad = [];
+    const need = (what, ink, paper, least) => {
+      const c = contrast(ink, paper);
+      if (c < least) bad.push(`${what}: ${c.toFixed(2)} < ${least}`);
+    };
+    for (const h of HUES) {
+      for (const paper of ['land', 'inner', 'sheet', 'func', 'type']) need(`name on ${paper} ${h}`, t.name(h), t[paper](h), 4.5);
+      for (const paper of ['sheet', 'func']) {
+        for (const [token, ink] of Object.entries(t.code))
+          need(`${token} on ${paper} ${h}`, ink, t[paper](h), token === 'com' ? 4 : 4.5);
+        need(`count on ${paper} ${h}`, t.mute, t[paper](h), 4);
+      }
+      need(`arrow out on land ${h}`, t.out, t.sheet(h), 3);
+      need(`arrow in on land ${h}`, t.in, t.sheet(h), 3);
+    }
+    for (const paper of [...t.ground, t.faded, t.fadedLand]) {
+      need(`ink on ${paper}`, t.ink, paper, 7);
+      need(`mute on ${paper}`, t.mute, paper, 4);
+    }
+    for (const [token, ink] of Object.entries(t.code)) need(`${token} on faded`, ink, t.faded, 4);
+    assert.deepEqual(bad, []);
+  });
+}
+
+// ---- labels, camera -------------------------------------------------------------------------------
+const pen = { font: '', measureText: (s) => ({ width: s.length * 0.52 * Number(/([\d.]+)px/.exec(pen.font)[1]) }) };
+
+test('a fitted name always stays inside its box', () => {
+  const next = random(3);
+  const names = [
+    'api',
+    'docker',
+    'kubernetesaudit',
+    'manager_run.go',
+    'src/main/java',
+    'notification-sentinel',
+    'x',
+    'a_very_long_name_that_never_ends.go',
+  ];
+  for (let i = 0; i < 3000; i++) {
+    const name = names[Math.floor(next() * names.length)];
+    const w = 8 + next() ** 2 * 300;
+    const h = 8 + next() ** 2 * 300;
+    const fit = fitName(pen, name, w, h, { weight: 700, min: 9.5, max: 24 });
+    if (!fit) continue;
+    pen.font = `700 ${fit.size}px x`;
+    const long = Math.max(...fit.lines.map((s) => pen.measureText(s).width));
+    const thick = fit.size * fit.lines.length;
+    const [bw, bh] = fit.turned ? [thick, long] : [long, thick];
+    assert.ok(bw <= w && bh <= h && fit.size >= 9, `${name} in ${w.toFixed()}x${h.toFixed()}: ${JSON.stringify(fit)}`);
+    assert.ok(fit.lines.join('').length >= Math.min(5, name.length), `${name} cut to ${fit.lines}`);
+  }
+});
+
+function camera() {
+  const cam = new Camera();
+  Object.assign(cam, { w: 1200, h: 800, root: { x: 0, y: 0, w: 900, h: 700 }, smallest: 0.001 });
+  cam.set([450, 350, 1.2]);
+  return cam;
+}
+
+test('zooming keeps the point under the pointer where it is', () => {
+  const cam = camera();
+  const before = cam.at(300, 200);
+  for (const f of [1.7, 30, 0.01, 1e9]) {
+    cam.zoomAt(300, 200, f);
+    const after = cam.at(300, 200);
+    assert.ok(Math.hypot(after[0] - before[0], after[1] - before[1]) < 1e-6, `factor ${f}`);
+  }
+});
+
+test('a flight starts where we are and ends where it should', () => {
+  const next = random(11);
+  for (let i = 0; i < 200; i++) {
+    const a = [next() * 900, next() * 700, 10 ** (next() * 6 - 3)];
+    const b = i % 10 ? [next() * 900, next() * 700, 10 ** (next() * 6 - 3)] : [a[0], a[1], a[2] * 5];
+    const path = zoomPath(a, b);
+    for (const [t, want] of [
+      [0, a],
+      [1, b],
+    ]) {
+      path
+        .at(t)
+        .forEach((v, k) =>
+          assert.ok(
+            Math.abs(v - want[k]) <= 1e-6 * Math.max(1, Math.abs(want[k])),
+            `end ${t}, part ${k}: ${v} is not ${want[k]}`,
+          ),
+        );
+    }
+    for (let t = 0; t <= 1; t += 0.05) assert.ok(path.at(t).every(Number.isFinite) && path.at(t)[2] > 0);
+  }
+});
+
+// ---- text -------------------------------------------------------------------------------------------
+test('highlighting never changes, drops or moves a character', () => {
+  for (const f of own.graph.files) {
+    const lines = f.src.split('\n');
+    const tokens = tokenize(f);
+    assert.equal(tokens.length, lines.length, f.path);
+    lines.forEach((l, i) => {
+      let col = 0;
+      let out = '';
+      for (const [at, text] of tokens[i]) {
+        assert.ok(at >= col, `${f.path}:${i + 1} overlaps`);
+        out += ' '.repeat(at - col) + text;
+        col = at + widthOf(text);
+      }
+      let want = '';
+      for (const c of l) want += c === '\t' ? ' '.repeat(4 - (widthOf(want) % 4)) : c;
+      assert.equal(out.trimEnd(), want.trimEnd(), `${f.path}:${i + 1}`);
+    });
+  }
+});
+
+test('the reference under a character is found, and only there', () => {
+  let checked = 0;
+  for (const f of own.graph.files) {
+    const lines = f.src.split('\n');
+    let bol = 0;
+    const starts = lines.map((l) => {
+      const at = bol;
+      bol += l.length + 1;
+      return at;
+    });
+    for (let r = 0; r < f.refAt.length; r += 7) {
+      const line = starts.findLastIndex((s) => s <= f.refAt[r]);
+      const v0 = widthOf(f.src.slice(starts[line], f.refAt[r]));
+      const v1 = v0 + widthOf(f.src.slice(f.refAt[r], f.refAt[r] + f.refLen[r]), v0);
+      assert.deepEqual(refAtPoint(f, line, v0 + 0.5), { to: f.refTo[r], line, v0, v1 }, `${f.path}:${line + 1}`);
+      assert.notDeepEqual(refAtPoint(f, line, v1 + 0.1)?.v0, v0);
+      checked++;
+    }
+  }
+  assert.ok(checked > 100);
+});
+
+test('signatures and comments come out whole, in every language', () =>
+  withProject(
+    {
+      'a.go':
+        'package a\n\n// Add adds.\n// It is exact.\n//go:noinline\nfunc Add(\n\ta int,\n\tb int,\n) int {\n\treturn a + b\n}\n\n// T holds.\ntype T struct {\n\tn int\n}\n',
+      'b.py':
+        'def add(a, b=1):\n    """Add two numbers.\n\n    More text.\n    """\n    return a + b\n\n\ndef bare(a):\n    return "x: y"\n',
+      'c.c':
+        '/**\n * @brief Adds.\n */\nstatic int add(int a, int b)\n{\n  return a + b;\n}\n#include <x.h>\nint next(void) { return 0; }\n',
+      'd.ts': '/** Adds. */\nexport function add(a: number, b: number): number {\n  return a + b;\n}\n',
+    },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const get = (path, name) => graph.syms.find((s) => s.file.path === path && s.name === name);
+      const see = (path, name) => [signature(get(path, name)), docOf(get(path, name))];
+      assert.deepEqual(see('a.go', 'Add'), ['func Add(\n  a int,\n  b int,\n) int', 'Add adds. It is exact.']);
+      assert.deepEqual(see('a.go', 'T'), ['type T struct {\n  n int\n}', 'T holds.']);
+      assert.deepEqual(see('b.py', 'add'), ['def add(a, b=1):', 'Add two numbers.']);
+      assert.deepEqual(see('b.py', 'bare'), ['def bare(a):', '']);
+      assert.deepEqual(see('c.c', 'add'), ['static int add(int a, int b)', 'Adds.']);
+      assert.deepEqual(see('c.c', 'next')[1], '');
+      assert.deepEqual(see('d.ts', 'add'), ['export function add(a: number, b: number): number', 'Adds.']);
+    },
+  ));
+
+// ---- search -------------------------------------------------------------------------------------------
+test('search: better matches come first', () => {
+  const ranked = ['open', 'openFile', 'reOpen', 'reopen', 'o_p_e_n_ed'];
+  const scores = ranked.map((s) => score(s, 'open'));
+  assert.deepEqual(
+    [...scores].sort((a, b) => b - a),
+    scores,
+  );
+  assert.equal(score('close', 'open'), -1);
+  const { graph, root } = own;
+  assert.equal(search(graph, root, 'layout.js')[0].path, 'viewer/layout.js');
+  assert.equal(search(graph, root, 'viewer/layout')[0].path, 'viewer/layout.js');
+  assert.equal(search(graph, root, 'fitname')[0].name, 'fitName');
+  assert.equal(search(graph, root, 'Camera.zoomAt')[0].name, 'zoomAt');
+  assert.deepEqual(search(graph, root, '   '), []);
+  assert.deepEqual(search(graph, root, 'zzzzqqqq'), []);
+});

@@ -1,0 +1,124 @@
+// What must hold for the picture to be right, whatever the repository looks like.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HUES, LINE } from '../viewer/layout.js';
+import { arrange } from '../viewer/graph.js';
+import { ROOT, fakeRepo, mapOf, modelOf, random, visit, withProject } from './helpers.js';
+
+const maps = {
+  'this repository': { map: mapOf(await modelOf(ROOT), { show: [true, true, true, true] }) },
+  ...Object.fromEntries(
+    await Promise.all(
+      [1, 2, 3, 4].map(async (seed) => {
+        const model = await withProject(fakeRepo({ seed, packages: 10 + seed * 12, biggest: seed * 25 }), (dir) => modelOf(dir));
+        return [`made-up repository ${seed}`, { map: mapOf(model, { aspect: [0.55, 1, 1.4, 2][seed - 1] }) }];
+      }),
+    ),
+  ),
+};
+
+for (const [name, { map }] of Object.entries(maps)) {
+  const { root } = map;
+  const eps = root.w * 1e-9;
+
+  test(`${name}: boxes stay inside their folder and never overlap`, () => {
+    visit(root, (n) => {
+      if (n.type !== 'dir') return;
+      n.kids.forEach((a, i) => {
+        assert.ok(a.w > 0 && a.h > 0, `${a.path} has no size`);
+        const inside =
+          a.x >= n.x - eps && a.y >= n.y + n.head - eps && a.x + a.w <= n.x + n.w + eps && a.y + a.h <= n.y + n.h + eps;
+        assert.ok(inside, `${a.path} sticks out of ${n.path}`);
+        // Anything earlier in dependency order is above or to the left of anything later.
+        for (const b of n.kids.slice(i + 1))
+          assert.ok(a.x + a.w <= b.x + eps || a.y + a.h <= b.y + eps, `${a.path} is not before ${b.path}`);
+      });
+    });
+  });
+
+  test(`${name}: no box is a sliver`, () => {
+    visit(root, (n) => {
+      const ratio = Math.max(n.w / n.h, n.h / n.w);
+      assert.ok(ratio < 5.5, `${n.path} is ${ratio.toFixed(1)} times longer than wide`);
+    });
+  });
+
+  test(`${name}: every line of a file has its place inside the file`, () => {
+    visit(root, (n) => {
+      if (n.type !== 'file') return;
+      const t = n.text;
+      assert.ok(t.cols * t.per >= n.lines, `${n.path} loses lines`);
+      assert.ok(t.x + t.cols * t.colW <= n.x + n.w + eps, `${n.path} is too wide`);
+      assert.ok(t.y + t.per * t.em * LINE <= n.y + n.h + eps, `${n.path} is too tall`);
+    });
+  });
+
+  test(`${name}: neighbouring areas have different colours`, () => {
+    const { regions } = root;
+    for (const r of regions) assert.ok(HUES.includes(r.hue), `${r.path} has hue ${r.hue}`);
+    const kinds = new Set(regions.map((r) => r.hue)).size;
+    assert.ok(kinds >= Math.min(regions.length, 5), `only ${kinds} colours for ${regions.length} areas`);
+    let touching = 0;
+    let same = 0;
+    const gap = Math.sqrt(root.w * root.h) * 0.015;
+    regions.forEach((a, i) => {
+      for (const b of regions.slice(i + 1)) {
+        const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        if (Math.min(w, h) < -gap || Math.max(w, h) <= 0) continue; // apart, or only a corner
+        touching++;
+        if (a.hue === b.hue) same++;
+      }
+    });
+    assert.ok(same <= touching * 0.04, `${same} of ${touching} neighbours share a colour`);
+  });
+}
+
+test('arrange: without cycles every arrow points forward, and thinning loses no connection', () => {
+  const next = random(7);
+  for (let round = 0; round < 30; round++) {
+    const kids = Array.from({ length: 4 + Math.floor(next() * 20) }, (_, i) => ({
+      type: 'dir',
+      path: `d${i}`,
+      lines: Math.floor(next() * 500),
+    }));
+    const secret = [...kids].sort(() => next() - 0.5);
+    const edges = new Map(kids.map((k) => [k, new Map()]));
+    secret.forEach((a, i) =>
+      secret.slice(i + 1).forEach((b) => next() < 0.25 && edges.get(a).set(b, 1 + Math.floor(next() * 9))),
+    );
+    const { order, edges: kept } = arrange(kids, edges);
+    assert.equal(new Set(order).size, kids.length);
+    const rank = new Map(order.map((k, i) => [k, i]));
+    for (const [a, b, , against] of kept) assert.ok(rank.get(a) < rank.get(b) && !against, `${a.path} > ${b.path} points back`);
+    const reach = (list) => {
+      const out = new Map(kids.map((k) => [k, new Set()]));
+      for (const a of [...order].reverse()) {
+        for (const [f, b] of list) {
+          if (f !== a) continue;
+          out.get(a).add(b);
+          for (const c of out.get(b)) out.get(a).add(c);
+        }
+      }
+      return [...out].map(([k, s]) => `${k.path}:${[...s].map((x) => x.path).sort()}`).sort();
+    };
+    assert.deepEqual(reach(kept), reach([...edges].flatMap(([a, m]) => [...m.keys()].map((b) => [a, b]))));
+  }
+});
+
+test('arrange: a cycle keeps all its nodes and marks the arrow that closes it', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((path) => ({ type: 'dir', path, lines: 1 }));
+  const { order, edges } = arrange(
+    [a, b, c],
+    new Map([
+      [a, new Map([[b, 9]])],
+      [b, new Map([[c, 9]])],
+      [c, new Map([[a, 1]])],
+    ]),
+  );
+  assert.deepEqual(order, [a, b, c]);
+  assert.deepEqual(
+    edges.filter((e) => e[3]),
+    [[c, a, 1, true]],
+  );
+});

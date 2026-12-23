@@ -4,13 +4,33 @@
   "description": "Zoom from a codebase's architecture all the way into its source, on one continuous map.",
   "type": "module",
   "license": "MIT",
-  "bin": { "cbvisual": "bin/cbvisual.js" },
-  "files": ["bin", "src", "viewer"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "cbvisual": "bin/cbvisual.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "viewer"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "start": "node bin/cbvisual.js",
+    "lint": "eslint . && prettier --check . && node tools/check-tracked.js",
+    "format": "prettier --write . && eslint --fix .",
+    "test": "node --test test/*.test.js",
+    "test:browser": "node --test test/browser/*.test.js"
   },
   "dependencies": {
     "@vscode/tree-sitter-wasm": "0.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "axe-core": "4.14.1",
+    "eslint": "10.17.0",
+    "globals": "17.15.1",
+    "playwright": "1.63.0",
+    "prettier": "3.10.3"
   }
 }

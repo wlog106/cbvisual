@@ -1,0 +1,67 @@
+// Write the viewer and the model as one self-contained HTML file, or as a page plus data.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+
+const VIEWER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'viewer');
+const read = (f) => fs.readFileSync(path.join(VIEWER, f), 'utf8');
+const IMPORT = /^import\s+\{[^}]*\}\s+from\s+'\.\/([\w-]+\.js)';\n/gm;
+
+/**
+ * The viewer is a handful of ES modules, but a page opened from disk may not load modules. So they
+ * are joined into one script: dependencies first, import lines and `export` keywords dropped.
+ * This works because no two modules use the same top-level name, which `bundle` checks.
+ */
+export function bundle(entry = 'main.js') {
+  const done = new Set();
+  const names = new Map();
+  let out = '';
+  const add = (file) => {
+    if (done.has(file)) return;
+    done.add(file);
+    const src = read(file);
+    for (const m of src.matchAll(IMPORT)) add(m[1]);
+    const body = src.replace(IMPORT, '').replace(/^export (?=(async )?(const|let|class|function)\b)/gm, '');
+    if (/^(import|export)\b/m.test(body))
+      throw new Error(`viewer/${file}: only \`import { a } from './b.js'\` and \`export <declaration>\` can be bundled`);
+    for (const [, name] of body.matchAll(/^(?:async )?(?:const|let|class|function) (\w+)/gm)) {
+      if (names.has(name)) throw new Error(`"${name}" is declared in both viewer/${names.get(name)} and viewer/${file}`);
+      names.set(name, file);
+    }
+    out += `// ---- viewer/${file}\n${body}\n`;
+  };
+  add(entry);
+  return out;
+}
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+}
+
+export function page(model, { inline = true } = {}) {
+  const css = read('style.css').replace(
+    /url\((fonts\/[^)]+)\)/g,
+    (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(VIEWER, f)).toString('base64')})`,
+  );
+  const packed = inline && zlib.gzipSync(JSON.stringify(model), { level: 9 }).toString('base64');
+  const parts = {
+    TITLE: escapeHtml(`${model.name} map`),
+    CSS: css,
+    JS: bundle().replace(/<\/script/gi, '<\\/script'),
+    DATA: inline ? `<script id="cbv-data" type="text/plain">${packed}</script>` : '',
+  };
+  return read('index.html').replace(/\/\*(CSS|JS)\*\/|\{\{(TITLE|DATA)\}\}/g, (_, a, b) => parts[a || b]);
+}
+
+export function writeSingle(model, out) {
+  fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
+  fs.writeFileSync(out, page(model));
+  return fs.statSync(out).size;
+}
+
+export function writeSite(model, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), page(model, { inline: false }));
+  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(model));
+}

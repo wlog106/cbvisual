@@ -1,0 +1,161 @@
+// A small line-aware tokenizer. It only needs to look right, so it knows comments, strings,
+// numbers and keywords, and nothing about grammar. Output per line: [column, text, class].
+import { charWidth, widthOf } from './layout.js';
+
+export const TOKENS = ['text', 'key', 'str', 'com', 'num', 'link', 'def'];
+const T = Object.fromEntries(TOKENS.map((name, i) => [name, i]));
+
+const words = (s) => new Set(s.trim().split(/\s+/));
+const C_WORDS = words(`
+  auto break case char const constexpr continue default do double else enum extern float for goto if inline int long
+  register return short signed sizeof static struct switch typedef union unsigned void volatile while bool true false
+  NULL nullptr class public private protected virtual override final template typename namespace using new delete this
+  operator try catch throw friend explicit noexcept`);
+const JS_WORDS = words(`
+  async await break case catch class const continue debugger default delete do else export extends finally for from
+  function get if import in instanceof interface let new null of return set static super switch this throw true false
+  try type typeof undefined var void while with yield enum implements private protected public readonly abstract as
+  declare namespace keyof infer never unknown any string number boolean`);
+const KEYWORDS = {
+  c: C_WORDS,
+  cpp: C_WORDS,
+  javascript: JS_WORDS,
+  typescript: JS_WORDS,
+  tsx: JS_WORDS,
+  go: words(`
+    break case chan const continue default defer else fallthrough for func go goto if import interface map package range
+    return select struct switch type var nil true false iota`),
+  python: words(`
+    and as assert async await break class continue def del elif else except finally for from global if import in is
+    lambda nonlocal not or pass raise return try while with yield None True False self match case`),
+  rust: words(`
+    as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut
+    pub ref return self Self static struct super trait true type unsafe use where while`),
+  java: words(`
+    abstract assert boolean break byte case catch char class const continue default do double else enum extends final
+    finally float for if implements import instanceof int interface long native new null package private protected
+    public record return short static super switch synchronized this throw throws transient true false try var void
+    volatile while yield`),
+  bash: words(`
+    if then else elif fi for while until do done case esac in function select return exit local export readonly declare
+    unset shift set source trap`),
+};
+
+// Groups: 1 comment, 2 string, 3 number, 4 word, 5 blanks, 6 punctuation, 7 newline.
+const rules = (comment, string, punctuation) =>
+  new RegExp(`(${comment})|(${string})|(\\b\\d[\\w.]*)|([A-Za-z_$][\\w$]*)|([^\\S\\n]+)|(${punctuation})|(\\n)`, 'g');
+const SLASH = '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)';
+const DOUBLE = '"(?:\\\\.|[^"\\\\\\n])*"?';
+const SINGLE = "'(?:\\\\.|[^'\\\\\\n])*'?";
+const BACKTICK = '`(?:\\\\[\\s\\S]|[^`\\\\])*`?';
+const TRIPLE = '"""[\\s\\S]*?(?:"""|$)|\'\'\'[\\s\\S]*?(?:\'\'\'|$)';
+const SLASH_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|${BACKTICK}`, '[^\\w\\s"\'`/$]+|\\/|\\$');
+const GO_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|\`[^\`]*\`?`, '[^\\w\\s"\'`/$]+|\\/|\\$');
+// Rust lifetimes ('a) would open a string that never closes.
+const RUST_RULES = rules(SLASH, `${DOUBLE}|'(?:\\\\[^\\n]+?|[^'\\\\\\n])'|'`, '[^\\w\\s"\'/$]+|\\/|\\$');
+const HASH_RULES = rules('#[^\\n]*', `${TRIPLE}|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"?|${SINGLE}`, '[^\\w\\s"\'#$]+|\\$');
+const RULES = { python: HASH_RULES, bash: HASH_RULES, '': HASH_RULES, rust: RUST_RULES, go: GO_RULES };
+const PROSE = /\.(md|markdown|txt|rst|adoc)$|LICENSE/;
+
+export function tokenize(f) {
+  f.tokens ||= !f.lang && PROSE.test(f.name) ? plainLines(f.src) : codeLines(f);
+  return f.tokens;
+}
+
+function plainLines(src) {
+  return src.split('\n').map((l) => (l.trim() ? [[0, untab(l), T.text]] : []));
+}
+
+function untab(s) {
+  return s.replace(/\t/g, '    ');
+}
+
+function codeLines(f) {
+  const keys = KEYWORDS[f.lang];
+  const re = RULES[f.lang] || SLASH_RULES;
+  const defs = new Set(f.syms.map((s) => `${s.line}:${s.col}`));
+  const lines = [[]];
+  let bol = 0; // offset of the start of the current line
+  let col = 0; // visual column
+  let next = 0; // next reference
+  const push = (text, cls) => {
+    if (text) lines[lines.length - 1].push([col, text, cls]);
+    col += widthOf(text, col);
+  };
+  const newline = (at) => {
+    lines.push([]);
+    bol = at;
+    col = 0;
+  };
+  re.lastIndex = 0;
+  for (let m = re.exec(f.src); m; m = re.exec(f.src)) {
+    const at = m.index;
+    const text = m[0];
+    while (next < f.refAt.length && f.refAt[next] < at) next++;
+    const linked = f.refAt[next] === at;
+    if (m[7]) newline(at + 1);
+    else if (m[5]) col += widthOf(text, col);
+    else if (m[1] || m[2]) {
+      let start = at;
+      for (const [i, part] of text.split('\n').entries()) {
+        if (i) newline(start);
+        const lead = /^[\t ]*/.exec(part)[0];
+        col += widthOf(lead, col);
+        push(untab(part.slice(lead.length)), m[1] ? T.com : linked ? T.link : T.str);
+        start += part.length + 1;
+      }
+    } else if (m[4]) {
+      push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : keys?.has(text) ? T.key : T.text);
+    } else push(text, m[3] ? T.num : T.text);
+  }
+  return lines;
+}
+
+/** Per line [indent, end], for the picture of a file seen from afar. */
+export function silhouette(f) {
+  if (!f.sil) {
+    const lines = f.src.split('\n');
+    f.sil = new Uint8Array(lines.length * 2);
+    lines.forEach((l, i) => {
+      const indent = widthOf(/^\s*/.exec(l)[0]);
+      f.sil[i * 2] = Math.min(255, indent);
+      f.sil[i * 2 + 1] = Math.min(255, indent + l.trim().length);
+    });
+  }
+  return f.sil;
+}
+
+function lineStarts(f) {
+  if (!f.starts) {
+    f.starts = [0];
+    for (let i = f.src.indexOf('\n'); i >= 0; i = f.src.indexOf('\n', i + 1)) f.starts.push(i + 1);
+  }
+  return f.starts;
+}
+
+/** The reference under a visual column: { to, line, v0, v1 }, or null. */
+export function refAtPoint(f, line, column) {
+  const starts = lineStarts(f);
+  const bol = starts[line];
+  const eol = line + 1 < starts.length ? starts[line + 1] - 1 : f.src.length;
+  let col = 0;
+  let at = bol;
+  for (; at < eol; at++) {
+    const w = charWidth(f.src.charCodeAt(at), col);
+    if (col + w > column) break;
+    col += w;
+  }
+  if (at >= eol || !f.refAt.length) return null;
+  let lo = 0;
+  let hi = f.refAt.length - 1;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (f.refAt[mid] <= at) lo = mid;
+    else hi = mid - 1;
+  }
+  const start = f.refAt[lo];
+  const end = start + f.refLen[lo];
+  if (start > at || end <= at) return null;
+  const v0 = widthOf(f.src.slice(bol, start));
+  return { to: f.refTo[lo], line, v0, v1: v0 + widthOf(f.src.slice(start, end), v0) };
+}

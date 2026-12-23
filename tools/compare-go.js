@@ -1,41 +1,76 @@
 // Differential test: cbvisual's Go references against go/types.
-//   (cd tools/oracle-go && go run . /path/to/module > /tmp/truth.tsv)
-//   node tools/compare-go.js /path/to/module /tmp/truth.tsv
+//
+//   (cd tools/oracle-go && go build -o /tmp/oracle-go .)
+//   /tmp/oracle-go path/to/module > /tmp/truth.tsv
+//   node tools/compare-go.js path/to/module /tmp/truth.tsv [--precision 99.9] [--recall 99.8] [--show 20]
 import fs from 'node:fs';
+import { parseArgs } from 'node:util';
 import { analyse } from '../src/analyse.js';
 
-const [root, truthFile, show] = process.argv.slice(2);
-const truth = new Map(), files = new Set();
-for (const l of fs.readFileSync(truthFile, 'utf8').split('\n')) {
-  const [a, b, kind] = l.split('\t');
-  if (a === 'FILE') files.add(b); else if (a) truth.set(a, { def: b, kind });
+const { values: limits, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    precision: { type: 'string', default: '0' },
+    recall: { type: 'string', default: '0' },
+    show: { type: 'string', default: '0' },
+  },
+});
+const [root, truthFile] = positionals;
+
+const truth = new Map(); // use -> { def, kind }
+const loaded = new Set(); // files the type checker saw; others are for another platform
+for (const line of fs.readFileSync(truthFile, 'utf8').split('\n')) {
+  const [a, b, kind] = line.split('\t');
+  if (a === 'FILE') loaded.add(b);
+  else if (a) truth.set(a, { def: b, kind });
 }
+
 const { table } = await analyse(root);
-const bytes = (f, line, col) => Buffer.byteLength(f.src.slice(f.ix.at[line], f.ix.at[line] + col)) + 1;
-const at = (f, line, col) => `${f.path}:${line + 1}:${bytes(f, line, col)}`;
-const mine = new Map();
+/** file:line:column as Go counts it, in bytes from 1. */
+const place = (f, line, col) => {
+  const bol = f.ix.at[line];
+  return `${f.path}:${line + 1}:${Buffer.byteLength(f.src.slice(bol, bol + col)) + 1}`;
+};
+const found = new Map();
 for (const f of table.files) {
-  if (f.lang !== 'go' || !files.has(f.path)) continue;
-  for (const [off, , target] of f.refs) {
+  if (f.lang !== 'go' || !loaded.has(f.path)) continue;
+  for (const [at, , target] of f.refs) {
     if (target < 0) continue;
-    const [l, c] = f.ix.pos(off), s = table.syms[target];
-    mine.set(at(f, l, c), at(s.file, s.line, s.col));
+    const s = table.syms[target];
+    found.set(place(f, ...f.ix.pos(at)), place(s.file, s.line, s.col));
   }
 }
-const stat = {}, miss = [], wrong = [], extra = [];
-for (const [use, t] of truth) {
-  const s = (stat[t.kind] ||= { truth: 0, found: 0, wrong: 0 });
-  s.truth++;
-  const m = mine.get(use);
-  if (m === t.def) s.found++; else if (m) { s.wrong++; wrong.push(`${use} -> ${m} (want ${t.def})`); } else miss.push(`${use} -> ${t.def} ${t.kind}`);
+
+const rows = {};
+const missing = [];
+const wrong = [];
+for (const [use, { def, kind }] of truth) {
+  const row = (rows[kind] ||= { truth: 0, right: 0, wrong: 0, missing: 0 });
+  row.truth++;
+  const mine = found.get(use);
+  if (mine === def) row.right++;
+  else if (mine) {
+    row.wrong++;
+    wrong.push(`${use} -> ${mine}, should be ${def}`);
+  } else {
+    row.missing++;
+    missing.push(`${use} -> ${def}`);
+  }
 }
-for (const [use, d] of mine) if (!truth.has(use)) extra.push(`${use} -> ${d}`);
-const tot = Object.values(stat).reduce((a, s) => ({ truth: a.truth + s.truth, found: a.found + s.found, wrong: a.wrong + s.wrong }), { truth: 0, found: 0, wrong: 0 });
-stat.TOTAL = tot;
-for (const s of Object.values(stat)) s.recall = (100 * s.found / s.truth).toFixed(2) + '%';
-console.table(stat);
-console.log(`references reported: ${mine.size}, correct: ${tot.found}, precision: ${(100 * tot.found / mine.size).toFixed(2)}%, extra: ${extra.length}`);
-if (show) for (const [n, a] of Object.entries({ miss, wrong, extra })) {
-  const step = Math.max(1, Math.floor(a.length / +show));
-  console.log(`\n${n} (${a.length})`); a.filter((_, i) => i % step === 0).slice(0, +show).forEach((x) => console.log('  ' + x));
+const invented = [...found].filter(([use]) => !truth.has(use)).map(([use, def]) => `${use} -> ${def}`);
+const right = Object.values(rows).reduce((t, r) => t + r.right, 0);
+const precision = (100 * right) / found.size;
+const recall = (100 * right) / truth.size;
+console.table(rows);
+console.log(`${truth.size} references. Precision ${precision.toFixed(3)}%, recall ${recall.toFixed(3)}%`);
+const show = Number(limits.show);
+if (show) {
+  for (const [title, list] of Object.entries({ missing, wrong, invented })) {
+    console.log(`\n${title}: ${list.length}`);
+    for (const l of list.slice(0, show)) console.log(`  ${l}`);
+  }
+}
+if (precision < Number(limits.precision) || recall < Number(limits.recall)) {
+  console.error(`\nBelow the limits: precision ${limits.precision}%, recall ${limits.recall}%`);
+  process.exit(1);
 }

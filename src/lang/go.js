@@ -3,15 +3,27 @@
 // Pass 2 walks function bodies with a scope chain, infers operand types and records references.
 import { parse, field, fields, child } from '../parse.js';
 
-const NAMED = 'n', LIST = 'l', MAP = 'm', FUNC = 'f', TUPLE = 't', STRUCT = 's', IFACE = 'i', TYPE = 'T', PKG = 'p';
-const BUILTIN_TYPES = new Set('bool string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr byte rune float32 float64 complex64 complex128 error any comparable'.split(' '));
+const NAMED = 'n',
+  LIST = 'l',
+  MAP = 'm',
+  FUNC = 'f',
+  TUPLE = 't',
+  STRUCT = 's',
+  IFACE = 'i',
+  TYPE = 'T',
+  PKG = 'p';
+const BUILTIN_TYPES = new Set(
+  'bool string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr byte rune float32 float64 complex64 complex128 error any comparable'.split(
+    ' ',
+  ),
+);
 
 export function analyseGo(table) {
   const files = table.files.filter((f) => f.lang === 'go');
   if (!files.length) return;
   const modules = readModules(table);
-  const pkgs = new Map();       // key -> { key, name, members: Map, }
-  const dirPkg = new Map();     // dir -> primary package key (never the _test one)
+  const pkgs = new Map(); // key -> { key, name, members: Map, }
+  const dirPkg = new Map(); // dir -> primary package key (never the _test one)
 
   // ---- pass 1: declarations -------------------------------------------------------------
   for (const f of files) {
@@ -29,11 +41,13 @@ export function analyseGo(table) {
       if (n.t === 'import_declaration') {
         const specs = n.k.flatMap((c) => (c.t === 'import_spec_list' ? c.k : [c])).filter((c) => c.t === 'import_spec');
         for (const sp of specs) {
-          const p = field(sp, 'path'), nm = field(sp, 'name');
+          const p = field(sp, 'path'),
+            nm = field(sp, 'name');
           f.go.rawImports.push({ path: text(p).slice(1, -1), alias: nm ? text(nm) : null, node: p });
         }
       } else if (n.t === 'function_declaration') {
-        const id = field(n, 'name'), nm = text(id);
+        const id = field(n, 'name'),
+          nm = text(id);
         const sym = table.def(f, nm, 'func', n, id);
         n.sym = sym;
         if (nm !== '_' && nm !== 'init') addMember(pkg, nm, { sym, kind: 'func', type: funcType(n, f), file: f });
@@ -46,7 +60,8 @@ export function analyseGo(table) {
       } else if (n.t === 'type_declaration') {
         for (const sp of n.k) {
           if (sp.t !== 'type_spec' && sp.t !== 'type_alias') continue;
-          const id = field(sp, 'name'), ty = field(sp, 'type');
+          const id = field(sp, 'name'),
+            ty = field(sp, 'type');
           const isIface = ty?.t === 'interface_type';
           const extent = n.k.length === 1 ? n : sp;
           const sym = table.def(f, text(id), isIface ? 'interface' : 'type', extent, id);
@@ -64,17 +79,29 @@ export function analyseGo(table) {
         }
       } else if (n.t === 'const_declaration' || n.t === 'var_declaration') {
         const kind = n.t === 'const_declaration' ? 'const' : 'var';
-        const specs = n.k.flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c])).filter((c) => c.t === 'const_spec' || c.t === 'var_spec');
+        const specs = n.k
+          .flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c]))
+          .filter((c) => c.t === 'const_spec' || c.t === 'var_spec');
         let lastType = null;
         for (const sp of specs) {
-          const ty = field(sp, 'type'), val = field(sp, 'value');
+          const ty = field(sp, 'type'),
+            val = field(sp, 'value');
           const names = fields(sp, 'name').filter((c) => c.t === 'identifier');
-          if (ty) lastType = typeExpr(ty, f); else if (val) lastType = null;
+          if (ty) lastType = typeExpr(ty, f);
+          else if (val) lastType = null;
           names.forEach((id, i) => {
             const nm = text(id);
             if (nm === '_') return;
             const sym = table.def(f, nm, kind, specs.length === 1 ? n : sp, id);
-            addMember(pkg, nm, { sym, kind, type: ty ? typeExpr(ty, f) : lastType, init: val, initIndex: i, initCount: names.length, file: f });
+            addMember(pkg, nm, {
+              sym,
+              kind,
+              type: ty ? typeExpr(ty, f) : lastType,
+              init: val,
+              initIndex: i,
+              initCount: names.length,
+              file: f,
+            });
           });
         }
       }
@@ -89,7 +116,10 @@ export function analyseGo(table) {
   for (const pkg of pkgs.values()) {
     for (const m of pkg.methods || []) {
       const t = pkg.members.get(m.recv);
-      if (t?.methods) { t.methods.has(m.name) || t.methods.set(m.name, m); table.syms[m.sym].parentType = t.sym; }
+      if (t?.methods) {
+        t.methods.has(m.name) || t.methods.set(m.name, m);
+        table.syms[m.sym].parentType = t.sym;
+      }
     }
   }
   for (const f of files) {
@@ -97,7 +127,10 @@ export function analyseGo(table) {
       const dir = resolveImport(im.path, modules);
       const target = dir === null ? null : dirPkg.get(dir);
       const alias = im.alias || target?.name || guessName(im.path);
-      if (im.alias === '.') { if (target) f.go.dot.push(target); continue; }
+      if (im.alias === '.') {
+        if (target) f.go.dot.push(target);
+        continue;
+      }
       if (alias !== '_') f.go.imports.set(alias, target || { external: im.path });
       if (!target) table.external(f, externalName(im.path));
     }
@@ -110,33 +143,52 @@ export function analyseGo(table) {
     const text = (x) => f.src.slice(x.s, x.e);
     const go = (x) => typeExpr(x, f, tparams);
     switch (n.t) {
-      case 'type_identifier': case 'identifier': return { k: 'id', name: text(n), f };
-      case 'qualified_type': return { k: 'q', pkg: text(n.k[0]), name: text(n.k[1]), f };
-      case 'pointer_type': case 'parenthesized_type': case 'negated_type': return go(n.k[0]);
-      case 'slice_type': case 'array_type': case 'implicit_length_array_type': return { k: LIST, e: go(field(n, 'element')) };
-      case 'channel_type': return { k: LIST, e: go(field(n, 'value')), chan: true };
-      case 'map_type': return { k: MAP, key: go(field(n, 'key')), e: go(field(n, 'value')) };
-      case 'generic_type': return go(field(n, 'type'));
-      case 'function_type': return funcType(n, f);
+      case 'type_identifier':
+      case 'identifier':
+        return { k: 'id', name: text(n), f };
+      case 'qualified_type':
+        return { k: 'q', pkg: text(n.k[0]), name: text(n.k[1]), f };
+      case 'pointer_type':
+      case 'parenthesized_type':
+      case 'negated_type':
+        return go(n.k[0]);
+      case 'slice_type':
+      case 'array_type':
+      case 'implicit_length_array_type':
+        return { k: LIST, e: go(field(n, 'element')) };
+      case 'channel_type':
+        return { k: LIST, e: go(field(n, 'value')), chan: true };
+      case 'map_type':
+        return { k: MAP, key: go(field(n, 'key')), e: go(field(n, 'value')) };
+      case 'generic_type':
+        return go(field(n, 'type'));
+      case 'function_type':
+        return funcType(n, f);
       case 'struct_type': {
         const out = { k: STRUCT, fields: new Map(), embeds: [] };
         for (const d of child(n, 'field_declaration_list')?.k || []) {
           if (d.t !== 'field_declaration') continue;
-          const ty = go(field(d, 'type')), names = fields(d, 'name');
+          const ty = go(field(d, 'type')),
+            names = fields(d, 'name');
           if (names.length) for (const nm of names) out.fields.set(text(nm), ty);
-          else if (ty) { out.embeds.push(ty); if (ty.name) out.fields.set(ty.name, ty); }
+          else if (ty) {
+            out.embeds.push(ty);
+            if (ty.name) out.fields.set(ty.name, ty);
+          }
         }
         return out;
       }
       case 'interface_type': {
         const out = { k: IFACE, methods: new Map(), embeds: [] };
         for (const m of n.k) {
-          if (m.t === 'method_elem' || m.t === 'method_spec') out.methods.set(text(field(m, 'name')), { type: funcType(m, f), file: f });
+          if (m.t === 'method_elem' || m.t === 'method_spec')
+            out.methods.set(text(field(m, 'name')), { type: funcType(m, f), file: f });
           else if (m.t === 'type_elem' || m.t === 'constraint_elem') for (const c of m.k) out.embeds.push(go(c));
         }
         return out;
       }
-      default: return null;
+      default:
+        return null;
     }
   }
   function funcType(n, f) {
@@ -145,7 +197,8 @@ export function analyseGo(table) {
     if (r.t !== 'parameter_list') return { k: FUNC, r: [typeExpr(r, f)] };
     const out = [];
     for (const p of r.k) {
-      const ty = typeExpr(field(p, 'type'), f), n2 = fields(p, 'name').length || 1;
+      const ty = typeExpr(field(p, 'type'), f),
+        n2 = fields(p, 'name').length || 1;
       for (let i = 0; i < n2; i++) out.push(ty);
     }
     return { k: FUNC, r: out };
@@ -163,7 +216,9 @@ export function analyseGo(table) {
     if (!m) for (const d of f.go.dot) if ((m = d.members.get(name))) break;
     return m || null;
   }
-  function memberType(m) { return { k: NAMED, m }; }
+  function memberType(m) {
+    return { k: NAMED, m };
+  }
 
   /** Turn a type expression into a value type whose outermost layer is known. */
   function resolve(t, depth = 0) {
@@ -174,7 +229,8 @@ export function analyseGo(table) {
       return m.alias ? resolve(m.type, depth + 1) || memberType(m) : memberType(m);
     }
     if (t.k === 'q') {
-      const p = t.f.go.imports.get(t.pkg), m = p?.members?.get(t.name);
+      const p = t.f.go.imports.get(t.pkg),
+        m = p?.members?.get(t.name);
       if (!m || m.kind !== 'type') return null;
       return m.alias ? resolve(m.type, depth + 1) || memberType(m) : memberType(m);
     }
@@ -201,10 +257,18 @@ export function analyseGo(table) {
           if (m) return { sym: m.sym, type: m.type };
         }
         const u = cur.k === NAMED ? under(cur.m.type) : cur;
-        if (cur.k === NAMED && cur.m.type && (cur.m.type.k === 'id' || cur.m.type.k === 'q') && resolve(cur.m.type)?.k === NAMED) {
+        if (
+          cur.k === NAMED &&
+          cur.m.type &&
+          (cur.m.type.k === 'id' || cur.m.type.k === 'q') &&
+          resolve(cur.m.type)?.k === NAMED
+        ) {
           // type A B: fields carry over, methods do not (interfaces do)
           const b = resolve(cur.m.type);
-          if (table.syms[b.m.sym].kind === 'interface') { next.push(b); continue; }
+          if (table.syms[b.m.sym].kind === 'interface') {
+            next.push(b);
+            continue;
+          }
         }
         if (u?.k === STRUCT) {
           if (u.fields.has(name)) return { type: u.fields.get(name) };
@@ -219,7 +283,10 @@ export function analyseGo(table) {
     }
     return null;
   }
-  const elem = (t) => { const u = under(t); return u?.k === LIST || u?.k === MAP ? u.e : null; };
+  const elem = (t) => {
+    const u = under(t);
+    return u?.k === LIST || u?.k === MAP ? u.e : null;
+  };
 
   // ---- expression types ---------------------------------------------------------------------
   function infer(n, env, f, depth = 0) {
@@ -227,8 +294,10 @@ export function analyseGo(table) {
     const go = (x) => infer(x, env, f, depth + 1);
     const text = (x) => f.src.slice(x.s, x.e);
     switch (n.t) {
-      case 'identifier': case 'type_identifier': {
-        const nm = text(n), v = env.get(nm);
+      case 'identifier':
+      case 'type_identifier': {
+        const nm = text(n),
+          v = env.get(nm);
         if (v !== undefined) return v;
         const p = f.go.imports.get(nm);
         if (p) return { k: PKG, p };
@@ -236,14 +305,19 @@ export function analyseGo(table) {
         if (m) return memberValue(m);
         return BUILTIN_TYPES.has(nm) ? { k: TYPE, t: null } : null;
       }
-      case 'selector_expression': case 'qualified_type': {
+      case 'selector_expression':
+      case 'qualified_type': {
         const o = go(n.k[0]);
-        if (o?.k === PKG) { const m = o.p.members?.get(text(n.k[1])); return m ? memberValue(m) : null; }
+        if (o?.k === PKG) {
+          const m = o.p.members?.get(text(n.k[1]));
+          return m ? memberValue(m) : null;
+        }
         if (o?.k === TYPE) return select(o.t, text(n.k[1]))?.type || null;
         return select(o, text(n.k[1]))?.type || null;
       }
       case 'call_expression': {
-        const fn = field(n, 'function'), args = field(n, 'arguments')?.k || [];
+        const fn = field(n, 'function'),
+          args = field(n, 'arguments')?.k || [];
         if (fn.t === 'identifier' && env.get(text(fn)) === undefined) {
           const b = text(fn);
           if (b === 'new' || b === 'make') return typeExpr(args[0], f);
@@ -256,29 +330,50 @@ export function analyseGo(table) {
         if (u?.k !== FUNC) return null;
         return u.r.length === 1 ? u.r[0] : { k: TUPLE, r: u.r };
       }
-      case 'parenthesized_expression': case 'unary_expression': {
+      case 'parenthesized_expression':
+      case 'unary_expression': {
         const t = go(n.k[0]);
         return f.src[n.s] === '<' ? elem(t) : t;
       }
-      case 'binary_expression': return go(field(n, 'left'));
+      case 'binary_expression':
+        return go(field(n, 'left'));
       case 'index_expression': {
         const o = go(field(n, 'operand'));
         if (o?.k === TYPE || under(o)?.k === FUNC) return o;
         return elem(o);
       }
-      case 'type_instantiation_expression': return go(n.k[0]);
-      case 'slice_expression': return go(field(n, 'operand'));
-      case 'composite_literal': { const t = field(n, 'type'); return typeExpr(t, f) && localType(typeExpr(t, f), env); }
-      case 'type_assertion_expression': return localType(typeExpr(field(n, 'type'), f), env);
-      case 'type_conversion_expression': return typeExpr(field(n, 'type'), f);
-      case 'func_literal': return funcType(n, f);
-      case 'slice_type': case 'map_type': case 'array_type': case 'pointer_type': case 'function_type': case 'channel_type': case 'interface_type': case 'struct_type':
+      case 'type_instantiation_expression':
+        return go(n.k[0]);
+      case 'slice_expression':
+        return go(field(n, 'operand'));
+      case 'composite_literal': {
+        const t = field(n, 'type');
+        return typeExpr(t, f) && localType(typeExpr(t, f), env);
+      }
+      case 'type_assertion_expression':
+        return localType(typeExpr(field(n, 'type'), f), env);
+      case 'type_conversion_expression':
+        return typeExpr(field(n, 'type'), f);
+      case 'func_literal':
+        return funcType(n, f);
+      case 'slice_type':
+      case 'map_type':
+      case 'array_type':
+      case 'pointer_type':
+      case 'function_type':
+      case 'channel_type':
+      case 'interface_type':
+      case 'struct_type':
         return { k: TYPE, t: typeExpr(n, f) };
-      default: return null;
+      default:
+        return null;
     }
   }
   function localType(t, env) {
-    if (t?.k === 'id') { const v = env.get(t.name); if (v !== undefined) return v?.k === TYPE ? v.t : null; }
+    if (t?.k === 'id') {
+      const v = env.get(t.name);
+      if (v !== undefined) return v?.k === TYPE ? v.t : null;
+    }
     return t;
   }
   const EMPTY = { get: () => undefined };
@@ -288,8 +383,12 @@ export function analyseGo(table) {
     if (m.init && !m.busy) {
       m.busy = true;
       const vals = m.init.k;
-      const t = m.initCount > 1 && vals.length === 1 ? infer(vals[0], EMPTY, m.file)?.r?.[m.initIndex] : infer(vals[m.initIndex], EMPTY, m.file);
-      m.type = t || null; m.busy = false;
+      const t =
+        m.initCount > 1 && vals.length === 1
+          ? infer(vals[0], EMPTY, m.file)?.r?.[m.initIndex]
+          : infer(vals[m.initIndex], EMPTY, m.file);
+      m.type = t || null;
+      m.busy = false;
       return m.type;
     }
     return null;
@@ -302,14 +401,23 @@ export function analyseGo(table) {
     const ref = (n, target, from) => table.ref(f, n, target, from);
 
     for (const im of f.go.rawImports) {
-      const dir = resolveImport(im.path, modules), t = dir === null ? null : dirPkg.get(dir);
+      const dir = resolveImport(im.path, modules),
+        t = dir === null ? null : dirPkg.get(dir);
       if (t) (f.pkgImports ||= []).push([im.node.s, im.node.e - im.node.s, dir]);
     }
 
     class Env {
-      constructor(up) { this.up = up; this.v = new Map(); }
-      get(n) { for (let e = this; e; e = e.up) if (e.v.has(n)) return e.v.get(n); return undefined; }
-      set(n, t) { if (n !== '_') this.v.set(n, t ?? null); }
+      constructor(up) {
+        this.up = up;
+        this.v = new Map();
+      }
+      get(n) {
+        for (let e = this; e; e = e.up) if (e.v.has(n)) return e.v.get(n);
+        return undefined;
+      }
+      set(n, t) {
+        if (n !== '_') this.v.set(n, t ?? null);
+      }
     }
     let from = -1;
 
@@ -344,29 +452,47 @@ export function analyseGo(table) {
       tparams(field(n, 'type_parameters'), e);
       const recv = field(n, 'receiver');
       if (recv) {
-        for (const a of recv.k) { const g = findGeneric(field(a, 'type')); if (g) for (const x of g.k) for (const y of x.t === 'type_elem' ? x.k : [x]) e.set(text(y), { k: TYPE, t: null }); }
+        for (const a of recv.k) {
+          const g = findGeneric(field(a, 'type'));
+          if (g) for (const x of g.k) for (const y of x.t === 'type_elem' ? x.k : [x]) e.set(text(y), { k: TYPE, t: null });
+        }
         params(recv, e);
       }
       params(field(n, 'parameters'), e);
       const r = field(n, 'result');
-      if (r?.t === 'parameter_list') params(r, e); else typeRef(r, e);
+      if (r?.t === 'parameter_list') params(r, e);
+      else typeRef(r, e);
       const b = field(n, 'body');
       if (b) walkAll(b.k, e);
     };
-    const findGeneric = (t) => { while (t && t.t !== 'generic_type') t = t.k[0]; return t && child(t, 'type_arguments'); };
+    const findGeneric = (t) => {
+      while (t && t.t !== 'generic_type') t = t.k[0];
+      return t && child(t, 'type_arguments');
+    };
     const assign = (left, right, env) => {
-      const L = left.k, R = right?.k || [];
+      const L = left.k,
+        R = right?.k || [];
       if (R.length === 1 && L.length > 1) {
-        const v = R[0], t = infer(v, env, f);
-        L.forEach((l, i) => { if (l.t === 'identifier') bind(env, text(l), t?.k === TUPLE ? t.r[i] : i === 0 ? t : null); });
+        const v = R[0],
+          t = infer(v, env, f);
+        L.forEach((l, i) => {
+          if (l.t === 'identifier') bind(env, text(l), t?.k === TUPLE ? t.r[i] : i === 0 ? t : null);
+        });
       } else {
         const ts = R.map((v) => infer(v, env, f));
-        L.forEach((l, i) => { if (l.t === 'identifier') bind(env, text(l), ts[i]); });
+        L.forEach((l, i) => {
+          if (l.t === 'identifier') bind(env, text(l), ts[i]);
+        });
       }
     };
     // `x, err := ...` re-uses names already in this scope: keep the known type.
-    const bind = (env, name, t) => { if (env.v.has(name) && !t) return; env.set(name, t); };
-    const walkAll = (ns, env) => { for (const n of ns) walk(n, env); };
+    const bind = (env, name, t) => {
+      if (env.v.has(name) && !t) return;
+      env.set(name, t);
+    };
+    const walkAll = (ns, env) => {
+      for (const n of ns) walk(n, env);
+    };
 
     const walk = (n, env) => {
       switch (n.t) {
@@ -378,34 +504,60 @@ export function analyseGo(table) {
           if (m) ref(n, m.sym, from);
           return;
         }
-        case 'type_identifier': case 'qualified_type': return typeRef(n, env);
+        case 'type_identifier':
+        case 'qualified_type':
+          return typeRef(n, env);
         case 'selector_expression': {
           const [o, fl] = n.k;
           const t = infer(o, env, f);
           walk(o, env);
           const name = text(fl);
-          if (t?.k === PKG) { const m = t.p.members?.get(name); if (m) ref(fl, m.sym, from); return; }
+          if (t?.k === PKG) {
+            const m = t.p.members?.get(name);
+            if (m) ref(fl, m.sym, from);
+            return;
+          }
           const s = t && select(t.k === TYPE ? t.t : t, name);
           if (s?.sym !== undefined) ref(fl, s.sym, from);
           return;
         }
-        case 'block': case 'for_statement': case 'if_statement': case 'expression_switch_statement': case 'expression_case': case 'default_case': case 'communication_case': case 'select_statement':
+        case 'block':
+        case 'for_statement':
+        case 'if_statement':
+        case 'expression_switch_statement':
+        case 'expression_case':
+        case 'default_case':
+        case 'communication_case':
+        case 'select_statement':
           return walkAll(n.k, new Env(env));
-        case 'func_literal': return func(n, env);
-        case 'function_type': params(field(n, 'parameters'), new Env(env)); { const r = field(n, 'result'); if (r?.t === 'parameter_list') params(r, new Env(env)); else typeRef(r, env); } return;
+        case 'func_literal':
+          return func(n, env);
+        case 'function_type':
+          params(field(n, 'parameters'), new Env(env));
+          {
+            const r = field(n, 'result');
+            if (r?.t === 'parameter_list') params(r, new Env(env));
+            else typeRef(r, env);
+          }
+          return;
         case 'short_var_declaration': {
-          const l = field(n, 'left'), r = field(n, 'right');
-          walk(r, env); assign(l, r, env);
+          const l = field(n, 'left'),
+            r = field(n, 'right');
+          walk(r, env);
+          assign(l, r, env);
           return;
         }
         case 'receive_statement': {
-          const l = field(n, 'left'), r = field(n, 'right');
+          const l = field(n, 'left'),
+            r = field(n, 'right');
           walk(r, env);
-          if (l && f.src.slice(l.e, r.s).includes(':=')) assign(l, { k: [r] }, env); else if (l) walk(l, env);
+          if (l && f.src.slice(l.e, r.s).includes(':=')) assign(l, { k: [r] }, env);
+          else if (l) walk(l, env);
           return;
         }
         case 'range_clause': {
-          const l = field(n, 'left'), r = field(n, 'right');
+          const l = field(n, 'left'),
+            r = field(n, 'right');
           walk(r, env);
           if (!l) return;
           if (!f.src.slice(l.e, r.s).includes(':=')) return walk(l, env);
@@ -416,33 +568,47 @@ export function analyseGo(table) {
           return;
         }
         case 'type_switch_statement': {
-          const e = new Env(env), alias = field(n, 'alias'), val = field(n, 'value'), init = field(n, 'initializer');
+          const e = new Env(env),
+            alias = field(n, 'alias'),
+            val = field(n, 'value'),
+            init = field(n, 'initializer');
           if (init) walk(init, e);
           if (val) walk(val, e);
-          const vt = val && infer(val, e, f), nm = alias && text(alias);
+          const vt = val && infer(val, e, f),
+            nm = alias && text(alias);
           for (const c of n.k) {
             if (c.t !== 'type_case' && c.t !== 'default_case') continue;
-            const ce = new Env(e), tys = fields(c, 'type');
+            const ce = new Env(e),
+              tys = fields(c, 'type');
             for (const t of tys) typeRef(t, e);
             if (nm) ce.set(nm, tys.length === 1 ? localType(typeExpr(tys[0], f), e) : vt);
-            walkAll(c.k.filter((x) => x.f !== 'type'), ce);
+            walkAll(
+              c.k.filter((x) => x.f !== 'type'),
+              ce,
+            );
           }
           return;
         }
-        case 'var_declaration': case 'const_declaration':
+        case 'var_declaration':
+        case 'const_declaration':
           for (const sp of n.k.flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c]))) {
             if (sp.t !== 'var_spec' && sp.t !== 'const_spec') continue;
-            const ty = field(sp, 'type'), val = field(sp, 'value'), names = fields(sp, 'name').filter((c) => c.t === 'identifier');
+            const ty = field(sp, 'type'),
+              val = field(sp, 'value'),
+              names = fields(sp, 'name').filter((c) => c.t === 'identifier');
             typeRef(ty, env);
             if (val) walk(val, env);
-            if (ty) { const t = localType(typeExpr(ty, f), env); for (const nm of names) env.set(text(nm), t); }
-            else if (val) assign({ k: names }, val, env);
+            if (ty) {
+              const t = localType(typeExpr(ty, f), env);
+              for (const nm of names) env.set(text(nm), t);
+            } else if (val) assign({ k: names }, val, env);
             else for (const nm of names) env.set(text(nm), null);
           }
           return;
         case 'type_declaration':
           for (const sp of n.k) {
-            const id = field(sp, 'name'); if (!id) continue;
+            const id = field(sp, 'name');
+            if (!id) continue;
             env.set(text(id), { k: TYPE, t: typeExpr(field(sp, 'type'), f) });
             typeRef(field(sp, 'type'), env);
           }
@@ -452,25 +618,43 @@ export function analyseGo(table) {
           typeRef(ty, env);
           return literal(field(n, 'body'), localType(typeExpr(ty, f), env), env);
         }
-        case 'field_declaration': { typeRef(field(n, 'type'), env); return; }
-        case 'method_elem': case 'method_spec': {
-          const e = new Env(env); params(field(n, 'parameters'), e);
-          const r = field(n, 'result'); if (r?.t === 'parameter_list') params(r, e); else typeRef(r, e);
+        case 'field_declaration': {
+          typeRef(field(n, 'type'), env);
           return;
         }
-        case 'labeled_statement': return walkAll(n.k.filter((c) => c.t !== 'label_name'), env);
-        case 'comment': case 'interpreted_string_literal': case 'raw_string_literal': case 'label_name': return;
-        default: walkAll(n.k, env);
+        case 'method_elem':
+        case 'method_spec': {
+          const e = new Env(env);
+          params(field(n, 'parameters'), e);
+          const r = field(n, 'result');
+          if (r?.t === 'parameter_list') params(r, e);
+          else typeRef(r, e);
+          return;
+        }
+        case 'labeled_statement':
+          return walkAll(
+            n.k.filter((c) => c.t !== 'label_name'),
+            env,
+          );
+        case 'comment':
+        case 'interpreted_string_literal':
+        case 'raw_string_literal':
+        case 'label_name':
+          return;
+        default:
+          walkAll(n.k, env);
       }
     };
     // `T{key: value}`: a key is a field name for structs, an expression for maps and arrays.
     const literal = (body, t, env) => {
       if (!body) return;
-      const u = under(t), et = u?.k === LIST || u?.k === MAP ? u.e : null;
+      const u = under(t),
+        et = u?.k === LIST || u?.k === MAP ? u.e : null;
       const item = (el, type) => {
         const x = el.t === 'literal_element' ? el.k[0] : el;
         if (!x) return;
-        if (x.t === 'literal_value') literal(x, type, env); else walk(x, env);
+        if (x.t === 'literal_value') literal(x, type, env);
+        else walk(x, env);
       };
       for (const c of body.k) {
         if (c.t === 'keyed_element') {
@@ -492,18 +676,22 @@ export function analyseGo(table) {
         func(n, null);
       } else if (n.t === 'type_declaration') {
         for (const sp of n.k) {
-          const id = field(sp, 'name'); if (!id) continue;
+          const id = field(sp, 'name');
+          if (!id) continue;
           from = symAt(f, id.s);
-          const e = new Env(null); tparams(field(sp, 'type_parameters'), e);
+          const e = new Env(null);
+          tparams(field(sp, 'type_parameters'), e);
           typeRef(field(sp, 'type'), e);
         }
       } else if (n.t === 'var_declaration' || n.t === 'const_declaration') {
         for (const sp of n.k.flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c]))) {
-          const id = sp.k.find((c) => c.f === 'name' && c.t === 'identifier'); if (!id) continue;
+          const id = sp.k.find((c) => c.f === 'name' && c.t === 'identifier');
+          if (!id) continue;
           from = symAt(f, id.s);
           const e = new Env(null);
           typeRef(field(sp, 'type'), e);
-          const v = field(sp, 'value'); if (v) walk(v, e);
+          const v = field(sp, 'value');
+          if (v) walk(v, e);
         }
       }
     }
@@ -534,7 +722,11 @@ function guessName(p) {
   const seg = p.split('/');
   let s = seg.pop();
   if (/^v\d+$/.test(s) && seg.length) s = seg.pop();
-  return s.replace(/\.v\d+$/, '').replace(/^go-/, '').replace(/-go$/, '').replace(/[-.].*$/, '');
+  return s
+    .replace(/\.v\d+$/, '')
+    .replace(/^go-/, '')
+    .replace(/-go$/, '')
+    .replace(/[-.].*$/, '');
 }
 function externalName(p) {
   const seg = p.split('/');

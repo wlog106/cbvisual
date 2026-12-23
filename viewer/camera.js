@@ -1,0 +1,151 @@
+// Where the viewer stands: world point at the top-left corner and pixels per world unit.
+import { LINE, boxOf } from './layout.js';
+
+const MAX_EM = 44; // the code font never needs to be larger than this, in pixels
+
+export class Camera {
+  constructor() {
+    this.x = 0;
+    this.y = 0;
+    this.k = 1;
+    this.w = 1; // viewport, in pixels
+    this.h = 1;
+    this.root = null;
+    this.smallest = 1; // smallest code font on the map, in world units
+    this.inset = { l: 0, t: 0, r: 0, b: 0 }; // parts of the viewport under panels
+    this.trip = null;
+  }
+
+  sx(x) {
+    return (x - this.x) * this.k;
+  }
+  sy(y) {
+    return (y - this.y) * this.k;
+  }
+  rect(n) {
+    const b = boxOf(n);
+    return { x: this.sx(b.x), y: this.sy(b.y), w: b.w * this.k, h: b.h * this.k };
+  }
+  /** World point under a pixel. */
+  at(px, py) {
+    return [this.x + px / this.k, this.y + py / this.k];
+  }
+  /** Centre of the part of the viewport not covered by panels, in pixels. */
+  middle() {
+    const i = this.inset;
+    return [i.l + (this.w - i.l - i.r) / 2, i.t + (this.h - i.t - i.b) / 2];
+  }
+
+  /** The whole view as [centre x, centre y, k]. */
+  get() {
+    return [this.x + this.w / 2 / this.k, this.y + this.h / 2 / this.k, this.k];
+  }
+  set([x, y, k]) {
+    this.k = k;
+    this.x = x - this.w / 2 / k;
+    this.y = y - this.h / 2 / k;
+  }
+
+  clampK(k) {
+    const min = 0.4 * Math.min(this.w / this.root.w, this.h / this.root.h);
+    return Math.min(MAX_EM / this.smallest, Math.max(min, k));
+  }
+
+  /** The view that fits a box between the panels. */
+  fit(b, k = null) {
+    const i = this.inset;
+    const w = Math.max(80, this.w - i.l - i.r);
+    const h = Math.max(80, this.h - i.t - i.b);
+    k = this.clampK(k ?? 0.94 * Math.min(w / b.w, h / b.h));
+    // Too big to fit at a given scale: start at its top left, where reading starts.
+    const cx = b.w * k > w * 0.96 ? b.x + (w * 0.48) / k : b.x + b.w / 2;
+    const cy = b.h * k > h * 0.86 ? b.y + (h * 0.44) / k : b.y + b.h / 2;
+    return [cx + (i.r - i.l) / 2 / k, cy + (i.b - i.t) / 2 / k, k];
+  }
+  /** Where to stand to look at a node: folders and files fit, symbols come up at reading size. */
+  viewOf(n) {
+    if (n.type !== 'sym') return this.fit(n);
+    return this.fit(boxOf(n), (this.w < 700 ? 11 : 13) / n.file.text.em);
+  }
+
+  zoomAt(px, py, factor) {
+    const [x, y] = this.at(px, py);
+    this.trip = null;
+    this.k = this.clampK(this.k * factor);
+    this.x = x - px / this.k;
+    this.y = y - py / this.k;
+  }
+  /** The view after zooming by a factor around the visible centre. */
+  zoomed(factor) {
+    const [px, py] = this.middle();
+    const [x, y] = this.at(px, py);
+    const k = this.clampK(this.k * factor);
+    return [x + (this.w / 2 - px) / k, y + (this.h / 2 - py) / k, k];
+  }
+  pan(dx, dy) {
+    const { root } = this;
+    const vw = this.w / this.k;
+    const vh = this.h / this.k;
+    this.trip = null;
+    // Always leave a quarter of the viewport on the map.
+    this.x = clamp(this.x - dx / this.k, root.x - vw * 0.75, root.x + root.w - vw * 0.25);
+    this.y = clamp(this.y - dy / this.k, root.y - vh * 0.75, root.y + root.h - vh * 0.25);
+  }
+
+  fly(to) {
+    const [x, y, k] = this.get();
+    const path = zoomPath([x, y, this.w / k], [to[0], to[1], this.w / to[2]]);
+    this.trip = { to, path, start: null, ms: Math.min(1500, 320 + path.length * 260) };
+  }
+  land() {
+    if (this.trip) this.set(this.trip.to);
+    this.trip = null;
+  }
+  /** Advance a flight. Returns true while it is still going. */
+  tick(now) {
+    if (!this.trip) return false;
+    const { path, ms } = this.trip;
+    this.trip.start ??= now;
+    const t = (now - this.trip.start) / ms;
+    if (t >= 1) {
+      this.land();
+      return false;
+    }
+    const [x, y, w] = path.at(t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2);
+    this.set([x, y, this.w / w]);
+    return true;
+  }
+
+  /** Height of a line of a file's text, in pixels. */
+  lineHeight(f) {
+    return f.text.em * LINE * this.k;
+  }
+}
+
+function clamp(v, a, b) {
+  return Math.min(Math.max(v, Math.min(a, b)), Math.max(a, b));
+}
+
+/** Smooth zoom-and-pan path (van Wijk and Nuij, 2003): pull back, travel, close in. */
+export function zoomPath([x0, y0, w0], [x1, y1, w1]) {
+  const rho = 1.25;
+  const r2 = rho * rho;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const d = Math.hypot(dx, dy);
+  if (d < 1e-6 * Math.min(w0, w1)) {
+    const s = Math.log(w1 / w0) / rho;
+    return { length: Math.abs(s), at: (t) => [x0 + t * dx, y0 + t * dy, w0 * Math.exp(rho * t * s)] };
+  }
+  const b0 = (w1 * w1 - w0 * w0 + r2 * r2 * d * d) / (2 * w0 * r2 * d);
+  const b1 = (w1 * w1 - w0 * w0 - r2 * r2 * d * d) / (2 * w1 * r2 * d);
+  const a0 = -Math.asinh(b0);
+  const a1 = -Math.asinh(b1);
+  const s = (a1 - a0) / rho;
+  const at = (t) => {
+    if (t >= 1) return [x1, y1, w1];
+    const u = (w0 / (r2 * d)) * (Math.cosh(a0) * Math.tanh(rho * t * s + a0) - Math.sinh(a0));
+    return [x0 + u * dx, y0 + u * dy, (w0 * Math.cosh(a0)) / Math.cosh(rho * t * s + a0)];
+  };
+  return { length: Math.abs(s), at };
+}

@@ -1,0 +1,125 @@
+// What is painted on the map, checked through the list of labels the renderer keeps.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { maps } from './helpers.js';
+
+const open = maps(['own', 'big']);
+
+/** Labels that cover each other, stick out of their box, or name the same thing twice. */
+const faults = (page) =>
+  page.evaluate(() => {
+    const { placed, cam } = cbv.view;
+    const out = [];
+    const title = (l) => `${l.kind} ${l.node.path || l.node.name}`;
+    const names = new Set();
+    for (const l of placed) {
+      if (names.has(l.node)) out.push(`twice: ${title(l)}`);
+      names.add(l.node);
+      if (l.kind === 'name') continue;
+      const r = cam.rect(l.node);
+      if (l.x < r.x - 1 || l.y < r.y - 1 || l.x + l.w > r.x + r.w + 1 || l.y + l.h > r.y + r.h + 1)
+        out.push(`outside its box: ${title(l)}`);
+    }
+    placed.forEach((a, i) => {
+      for (const b of placed.slice(i + 1)) {
+        const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+        if (w > 1 && h > 1.5) out.push(`${title(a)} over ${title(b)}`);
+      }
+    });
+    return { labels: placed.length, faults: [...new Set(out)] };
+  });
+
+for (const repo of ['own', 'big']) {
+  test(`${repo}: labels never collide, from the whole map down to one function`, () =>
+    open({ repo }, async (page) => {
+      const stops = await page.evaluate(() => {
+        const dirs = [];
+        const walk = (d) => {
+          for (const k of d.kids) {
+            if (k.type !== 'dir') continue;
+            dirs.push(k.path);
+            walk(k);
+          }
+        };
+        walk(cbv.root);
+        return dirs.filter((_, i) => i % Math.ceil(dirs.length / 12) === 0);
+      });
+      const seen = { labels: 0 };
+      const look = async (where) => {
+        await page.settle();
+        const r = await faults(page);
+        seen.labels += r.labels;
+        assert.deepEqual(r.faults, [], where);
+      };
+      await look('whole map');
+      for (const path of stops) {
+        await page.evaluate((p) => cbv.go(cbv.findFolder(p)), path);
+        await look(path);
+        // and at the odd scales between two resting places
+        for (const factor of [1.37, 1.37, 1.37, 1.37]) {
+          await page.evaluate((f) => cbv.zoom(f), factor);
+          await look(`${path}, closer`);
+        }
+      }
+      assert.ok(seen.labels > 300, `only ${seen.labels} labels seen`);
+    }));
+}
+
+test('drawing a large map stays quick at every scale', () =>
+  open({ repo: 'big' }, async (page) => {
+    const slow = await page.evaluate(async () => {
+      const out = [];
+      const { view } = cbv;
+      const time = (where) => {
+        const runs = [];
+        for (let i = 0; i < 7; i++) {
+          const t = performance.now();
+          view.draw();
+          view.g.getImageData(0, 0, 1, 1); // wait for the paint, not only for the calls
+          runs.push(performance.now() - t);
+        }
+        out.push([where, runs.sort((a, b) => a - b)[3]]);
+      };
+      time('whole map');
+      const big = cbv.graph.files.filter((f) => f.parent).sort((a, b) => b.lines - a.lines)[0];
+      for (let n = big; n; n = n.parent) {
+        view.cam.set(view.cam.viewOf(n));
+        time(n.path);
+      }
+      for (const px of [1, 3, 6.6, 8, 14]) {
+        const [x, y] = view.cam.viewOf(big);
+        view.cam.set([x, y, px / (big.text.em * 1.5)]);
+        time(`lines ${px} px high`);
+      }
+      return out;
+    });
+    const over = slow.filter(([, ms]) => ms > 120); // generous: CI has no GPU
+    assert.deepEqual(over, []);
+  }));
+
+test('everything on the map has a colour from the theme', () =>
+  open({}, async (page) => {
+    const bad = await page.evaluate(() => {
+      const wrong = new Set();
+      const { g } = cbv.view;
+      const proto = Object.getPrototypeOf(g);
+      for (const prop of ['fillStyle', 'strokeStyle']) {
+        const own = Object.getOwnPropertyDescriptor(proto, prop);
+        Object.defineProperty(g, prop, {
+          get: () => own.get.call(g),
+          set: (v) => {
+            if (typeof v !== 'string' || !CSS.supports('color', v)) wrong.add(String(v));
+            own.set.call(g, v);
+          },
+        });
+      }
+      for (const n of [cbv.root, ...cbv.root.kids, cbv.graph.files[20], cbv.graph.syms.find((s) => s.name === 'layout')]) {
+        cbv.select(n);
+        cbv.view.cam.set(cbv.view.cam.viewOf(n));
+        cbv.view.draw();
+      }
+      return [...wrong];
+    });
+    assert.deepEqual(bad, []);
+  }));
