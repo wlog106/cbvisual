@@ -47,7 +47,8 @@ if (o.help) {
   console.log(HELP);
   process.exit(0);
 }
-if (positionals.length !== 1) fail(HELP, 2);
+if (positionals.length > 1) fail(`One folder at a time: ${positionals.join(' ')}`, 2);
+if (!positionals.length) fail(HELP, 2);
 const dir = path.resolve(positionals[0]);
 if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`Not a folder: ${positionals[0]}`, 2);
 if (o.since !== undefined && !changesSince(dir, o.since)) fail(`Not a git revision in ${positionals[0]}: ${o.since}`, 2);

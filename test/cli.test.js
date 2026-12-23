@@ -1,0 +1,49 @@
+// The command line: what it writes, and what it leaves alone.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withProject } from './helpers.js';
+
+const BIN = path.join(import.meta.dirname, '..', 'bin', 'cbvisual.js');
+const project = { 'code/a.js': 'function a() {}\na();\n', 'page/index.html': '<h1>Mine</h1>', 'notes.html': 'mine' };
+const run = (cwd, ...args) => {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [BIN, ...args], { cwd, encoding: 'utf8' });
+  assert.doesNotMatch(stderr, /\n\s+at /, 'no stack traces');
+  return { status, out: stdout + stderr };
+};
+
+test('writes one page, or a site, and may write them again', () =>
+  withProject(project, (dir) => {
+    for (let i = 0; i < 2; i++) {
+      assert.equal(run(dir, 'code').status, 0);
+      assert.equal(run(dir, 'code', '--site', 'site').status, 0);
+    }
+    assert.match(fs.readFileSync(path.join(dir, 'code.map.html'), 'utf8'), /^<!DOCTYPE html>/);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'site')).sort(), ['data.json', 'index.html']);
+    assert.equal(run(dir, 'code', '--name', 'team/app: "x"').status, 0);
+    assert.ok(fs.existsSync(path.join(dir, 'team-app- -x-.map.html')));
+  }));
+
+test('leaves files alone that it did not write', () =>
+  withProject(project, (dir) => {
+    const site = run(dir, 'code', '--site', 'page');
+    assert.deepEqual([site.status, /not a map/.test(site.out)], [1, true]);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'page')), ['index.html'], 'nothing half done');
+    const file = run(dir, 'code', '-o', 'notes.html');
+    assert.deepEqual([file.status, /--force/.test(file.out)], [1, true]);
+    assert.equal(fs.readFileSync(path.join(dir, 'notes.html'), 'utf8'), 'mine');
+    assert.equal(run(dir, 'code', '-o', 'notes.html', '--force').status, 0);
+    assert.match(run(dir, 'code', '-o', 'page').out, /is a folder/);
+  }));
+
+test('says what is wrong with the arguments', () =>
+  withProject({ ...project, 'empty/x.bin': 'a\0b' }, (dir) => {
+    assert.match(run(dir, 'nowhere').out, /Not a folder: nowhere/);
+    assert.match(run(dir, 'code', 'page').out, /One folder at a time/);
+    assert.match(run(dir, 'empty').out, /No readable source files/);
+    assert.match(run(dir, 'code', '--since', 'main').out, /Not a git revision/);
+    assert.match(run(dir, 'code', '--serve', '--port', 'x').out, /Not a port/);
+    assert.equal(run(dir, '--help').status, 0);
+  }));
