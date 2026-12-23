@@ -18,10 +18,12 @@ const { values: limits, positionals } = parseArgs({
 const [root, truthFile] = positionals;
 
 const truth = new Map(); // use -> { def, kind }
+const kinTruth = new Set(); // 'type place -> interface place'
 const loaded = new Set(); // files the type checker saw; others are for another platform
 for (const line of fs.readFileSync(truthFile, 'utf8').split('\n')) {
   const [a, b, kind] = line.split('\t');
   if (a === 'FILE') loaded.add(b);
+  else if (a === 'IMPL') kinTruth.add(`${b} -> ${kind}`);
   else if (a) truth.set(a, { def: b, kind });
 }
 
@@ -58,14 +60,23 @@ for (const [use, { def, kind }] of truth) {
   }
 }
 const invented = [...found].filter(([use]) => !truth.has(use)).map(([use, def]) => `${use} -> ${def}`);
+const kin = new Set();
+for (const [sub, base] of table.kin) {
+  const [a, b] = [table.syms[sub], table.syms[base]];
+  if (b.kind === 'interface' && a.file.lang === 'go' && a.file.cls !== 1 && b.file.cls !== 1)
+    kin.add(`${a.file.path}:${a.line + 1} -> ${b.file.path}:${b.line + 1}`);
+}
+const kinWrong = [...kin].filter((x) => !kinTruth.has(x));
+const kinMissing = [...kinTruth].filter((x) => !kin.has(x));
 const right = Object.values(rows).reduce((t, r) => t + r.right, 0);
 const precision = (100 * right) / found.size;
 const recall = (100 * right) / truth.size;
 console.table(rows);
 console.log(`${truth.size} references. Precision ${precision.toFixed(3)}%, recall ${recall.toFixed(3)}%`);
+console.log(`${kinTruth.size} implementations. ${kin.size} found, ${kinWrong.length} wrong, ${kinMissing.length} missing`);
 const show = Number(limits.show);
 if (show) {
-  for (const [title, list] of Object.entries({ missing, wrong, invented })) {
+  for (const [title, list] of Object.entries({ missing, wrong, invented, kinWrong, kinMissing })) {
     console.log(`\n${title}: ${list.length}`);
     for (const l of list.slice(0, show)) console.log(`  ${l}`);
   }

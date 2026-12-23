@@ -14,6 +14,7 @@ export class Table {
       if (f.lang) f.ix = lineIndex(f.src);
     });
     this.syms = [];
+    this.kin = []; // [symbol, what it implements or extends], for types and for their methods
     this.byPath = new Map(files.map((f) => [f.path, f]));
   }
 

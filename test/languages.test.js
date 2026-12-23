@@ -305,3 +305,115 @@ test('bash: functions in sourced files', () =>
     },
     { 'run.sh:2 log_info': 'lib.sh:1', 'run.sh:3 ls': null },
   ));
+
+/** Pairs of "sub > base" by name, for types only. */
+const kinOf = (table) =>
+  table.kin
+    .map(([a, b]) => [table.syms[a], table.syms[b]])
+    .filter(([, b]) => /^(class|interface|type)$/.test(b.kind))
+    .map(([a, b]) => `${a.name} > ${b.name}`)
+    .sort();
+
+test('go: a type implements an interface only when every method fits', async () => {
+  const table = await check(
+    {
+      'go.mod': 'module m\n',
+      'api/api.go': `package api
+
+import "io"
+
+type Item = string
+type Source interface {
+	io.Closer
+	Get(name string) (Item, error)
+}
+type Sealed interface {
+	Name() string
+	private()
+}
+type Base struct{}
+
+func (Base) private() {}
+
+type Number interface{ ~int | ~float64 }
+type Nothing interface{}
+`,
+      'a.go': `package m
+
+import (
+	"m/api"
+	"os"
+)
+
+type Good struct{ *os.File }
+
+func (g *Good) Close() error                      { return nil }
+func (g *Good) Get(name string) (string, error)   { return "", nil }
+
+type WrongArgs struct{}
+
+func (WrongArgs) Close() error                    { return nil }
+func (WrongArgs) Get(names ...string) (string, error) { return "", nil }
+
+type ByEmbedding struct {
+	Good
+	api.Base
+}
+
+func (ByEmbedding) Name() string { return "" }
+
+type Unsealed struct{}
+
+func (Unsealed) Name() string { return "" }
+func (Unsealed) private()     {}
+
+type Twice struct {
+	Good
+	Copy
+}
+type Copy struct{ Good }
+
+type Clash struct {
+	Good
+	WrongArgs
+}
+`,
+    },
+    {},
+  );
+  assert.deepEqual(kinOf(table), [
+    'ByEmbedding > Sealed',
+    'ByEmbedding > Source',
+    'Copy > Source',
+    'Good > Source',
+    'Twice > Source',
+  ]);
+});
+
+test('classes know what they extend, in every language that has them', async () => {
+  const cases = [
+    {
+      'a.py': 'class A: pass\nclass B(A): pass\n',
+      'b.py': 'import a\nfrom a import B as C\nclass A(a.A): pass\nclass D(C, dict): pass\n',
+    },
+    {
+      'a.ts': 'export interface I extends J {}\nexport interface J {}\n',
+      'b.ts':
+        "import { I } from './a';\nimport * as a from './a';\nclass A<T> {}\nclass B extends A<string> implements I, a.J {}\n",
+    },
+    { 'a.js': 'class A {}\nclass B extends A {}\n' },
+    { 'A.java': 'package p;\ninterface I {}\nclass A {}\nclass B extends A implements I {}\ninterface K extends I {}\n' },
+    { 'a.cpp': 'namespace n { struct A {}; }\nstruct T {};\nclass B : public n::A, private T {};\n' },
+    { 'src/lib.rs': 'trait T {}\nstruct S;\nimpl T for S {}\nimpl Clone for S {}\n' },
+  ];
+  const got = [];
+  for (const files of cases) got.push(kinOf(await check(files, {})));
+  assert.deepEqual(got, [
+    ['A > A', 'B > A', 'D > B'],
+    ['B > A', 'B > I', 'B > J', 'I > J'],
+    ['B > A'],
+    ['B > A', 'B > I', 'K > I'],
+    ['B > A', 'B > T'],
+    ['S > T'],
+  ]);
+});

@@ -54,6 +54,7 @@ export function buildModel({ root, table, skipped }, opts = {}) {
       };
     }),
     dirDocs,
+    kin: table.kin.flat(),
     syms: {
       n: syms.map((s) => s.name),
       k: syms.map((s) => kindId.get(s.kind)),

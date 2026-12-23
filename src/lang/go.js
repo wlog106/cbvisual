@@ -13,6 +13,35 @@ const NAMED = 'n',
   IFACE = 'i',
   TYPE = 'T',
   PKG = 'p';
+// What well-known interfaces from outside ask for, since others are often built from them.
+const KNOWN = {
+  error: ['Error'],
+  any: [],
+  'fmt.Stringer': ['String'],
+  'io.Reader': ['Read'],
+  'io.Writer': ['Write'],
+  'io.Closer': ['Close'],
+  'io.ByteWriter': ['WriteByte'],
+  'io.StringWriter': ['WriteString'],
+  'io.Seeker': ['Seek'],
+  'io.ReaderAt': ['ReadAt'],
+  'io.WriterAt': ['WriteAt'],
+  'io.ReadWriter': ['Read', 'Write'],
+  'io.ReadCloser': ['Read', 'Close'],
+  'io.WriteCloser': ['Write', 'Close'],
+  'io.ReadSeeker': ['Read', 'Seek'],
+  'io.ReadSeekCloser': ['Read', 'Seek', 'Close'],
+  'io.ReadWriteCloser': ['Read', 'Write', 'Close'],
+  'sync.Mutex': ['Lock', 'Unlock', 'TryLock'],
+  'sync.RWMutex': ['Lock', 'Unlock', 'TryLock', 'RLock', 'RUnlock', 'TryRLock'],
+  'sort.Interface': ['Len', 'Less', 'Swap'],
+  'heap.Interface': ['Len', 'Less', 'Swap', 'Push', 'Pop'],
+  'http.Handler': ['ServeHTTP'],
+  'json.Marshaler': ['MarshalJSON'],
+  'json.Unmarshaler': ['UnmarshalJSON'],
+  'encoding.TextMarshaler': ['MarshalText'],
+  'encoding.TextUnmarshaler': ['UnmarshalText'],
+};
 const KEEP = 12_000_000; // characters of source whose trees are kept between the passes
 const BUILTIN_TYPES = new Set(
   'bool string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr byte rune float32 float64 complex64 complex128 error any comparable'.split(
@@ -72,7 +101,15 @@ export function analyseGo(table) {
           const isIface = ty?.t === 'interface_type';
           const extent = n.k.length === 1 ? n : sp;
           const sym = table.def(f, text(id), isIface ? 'interface' : 'type', extent, id);
-          const m = { sym, kind: 'type', type: typeExpr(ty, f), file: f, methods: new Map(), alias: sp.t === 'type_alias' };
+          const m = {
+            sym,
+            kind: 'type',
+            type: typeExpr(ty, f),
+            file: f,
+            methods: new Map(),
+            alias: sp.t === 'type_alias',
+            generic: Boolean(field(sp, 'type_parameters')),
+          };
           if (isIface) {
             for (const me of ty.k) {
               if (me.t !== 'method_elem' && me.t !== 'method_spec') continue;
@@ -211,7 +248,15 @@ export function analyseGo(table) {
         for (const m of n.k) {
           if (m.t === 'method_elem' || m.t === 'method_spec')
             out.methods.set(text(field(m, 'name')), { type: funcType(m, f), file: f });
-          else if (m.t === 'type_elem' || m.t === 'constraint_elem') for (const c of m.k) out.embeds.push(go(c));
+          else if (m.t === 'type_elem' || m.t === 'constraint_elem') {
+            // `~int | string` limits type parameters. Nothing implements it.
+            const only =
+              m.k.length === 1 && !/^(negated|slice|map|array|pointer|struct|function|channel)_type$/.test(m.k[0].t)
+                ? text(m.k[0])
+                : '';
+            if (!only || only === 'comparable' || (BUILTIN_TYPES.has(only) && !/^(error|any)$/.test(only))) out.constraint = true;
+            for (const c of m.k) out.embeds.push(go(c));
+          }
         }
         return out;
       }
@@ -224,7 +269,8 @@ export function analyseGo(table) {
     const list = (l) => {
       const out = [];
       for (const p of l?.k || []) {
-        const ty = typeExpr(field(p, 'type'), f);
+        const one = typeExpr(field(p, 'type'), f);
+        const ty = p.t === 'variadic_parameter_declaration' ? { k: LIST, e: one, dots: true } : one;
         for (let i = 0; i < (fields(p, 'name').length || 1); i++) out.push(ty);
       }
       return out;
@@ -270,43 +316,40 @@ export function analyseGo(table) {
     if (t?.k === NAMED && depth < 20) return under(t.m.type, depth + 1);
     return t;
   }
-  /** Find a field or method, following embedded types breadth-first as Go does. */
+  /** What a type itself has under a name. An interface answers for the interfaces it embeds. */
+  function ownMember(t, name, depth = 0) {
+    if (!t || depth > 8) return null;
+    if (t.k === NAMED && t.m.methods.has(name)) return t.m.methods.get(name);
+    const u = t.k === NAMED ? under(t.m.type) : t;
+    if (u?.k === STRUCT && u.fields.has(name)) return { type: u.fields.get(name) };
+    if (u?.k !== IFACE) return null;
+    if (u.methods.has(name)) return u.methods.get(name);
+    for (const e of u.embeds) {
+      const m = ownMember(resolve(e), name, depth + 1);
+      if (m) return m;
+    }
+    return null;
+  }
+  /** Find a field or method the way Go does: the shallowest wins, and two at one depth cancel out. */
   function select(t, name) {
     let level = [resolve(t)];
     const seen = new Set();
-    for (let d = 0; d < 6 && level.length; d++) {
+    for (let depth = 0; depth < 6 && level.length; depth++) {
+      const hits = [];
       const next = [];
       for (const cur of level) {
-        if (!cur) continue;
-        if (cur.k === NAMED) {
-          if (seen.has(cur.m)) continue;
-          seen.add(cur.m);
-          const m = cur.m.methods.get(name);
-          if (m) return { sym: m.sym, type: m.type };
-        }
+        if (!cur || (cur.k === NAMED && seen.has(cur.m))) continue;
+        if (cur.k === NAMED) seen.add(cur.m);
+        const m = ownMember(cur, name);
+        if (m) hits.push(m);
         const u = cur.k === NAMED ? under(cur.m.type) : cur;
-        if (
-          cur.k === NAMED &&
-          cur.m.type &&
-          (cur.m.type.k === 'id' || cur.m.type.k === 'q') &&
-          resolve(cur.m.type)?.k === NAMED
-        ) {
-          // type A B: fields carry over, methods do not (interfaces do)
-          const b = resolve(cur.m.type);
-          if (table.syms[b.m.sym].kind === 'interface') {
-            next.push(b);
-            continue;
-          }
-        }
-        if (u?.k === STRUCT) {
-          if (u.fields.has(name)) return { type: u.fields.get(name) };
-          for (const e of u.embeds) next.push(resolve(e));
-        } else if (u?.k === IFACE) {
-          const m = u.methods.get(name);
-          if (m) return { type: m.type, sym: m.sym };
-          for (const e of u.embeds) next.push(resolve(e));
-        }
+        if (u?.k === STRUCT) for (const e of u.embeds) next.push(resolve(e));
+        // `type A B` with B an interface keeps B's methods.
+        const base =
+          cur.k === NAMED && cur.m.type && (cur.m.type.k === 'id' || cur.m.type.k === 'q') ? resolve(cur.m.type) : null;
+        if (!m && base?.k === NAMED && table.syms[base.m.sym].kind === 'interface') next.push(base);
       }
+      if (hits.length) return hits.length === 1 ? { sym: hits[0].sym, type: hits[0].type } : null;
       level = next;
     }
     return null;
@@ -427,6 +470,78 @@ export function analyseGo(table) {
       return m.type;
     }
     return null;
+  }
+
+  // ---- who implements what ------------------------------------------------------------------
+  /** A spelling of a type that is equal for equal types, whichever file they are written in. */
+  function spell(t, depth = 0) {
+    if (!t || depth > 8) return '?';
+    const go = (x) => spell(x, depth + 1);
+    if (t.k === 'id' || t.k === 'q') {
+      const m = t.k === 'id' ? lookupPkg(t.f, t.name) : t.f.go.imports.get(t.pkg)?.members?.get(t.name);
+      if (m?.kind === 'type') return m.alias ? go(m.type) : `#${m.sym}`;
+      if (t.k === 'id') return t.name === 'any' ? 'interface' : t.name;
+      return `${t.f.go.imports.get(t.pkg)?.external ?? t.pkg}.${t.name}`;
+    }
+    if (t.k === NAMED) return `#${t.m.sym}`;
+    if (t.k === LIST) return `${t.dots ? '...' : t.chan ? 'chan ' : '[]'}${go(t.e)}`;
+    if (t.k === MAP) return `map[${go(t.key)}]${go(t.e)}`;
+    if (t.k === FUNC) return `func(${t.p.map(go)})(${t.r.map(go)})`;
+    if (t.k === SEQ) return `seq(${t.a.map(go)})`;
+    if (t.k === IFACE) return t.methods.size || t.embeds.length ? '?' : 'interface';
+    return t.k;
+  }
+  /** All methods an interface asks for, or null when part of it comes from outside and is unknown. */
+  function demands(t, depth = 0) {
+    const u = under(t);
+    if (u?.k !== IFACE || u.constraint || depth > 8) return null;
+    const own = resolve(t)?.k === NAMED ? resolve(t).m.methods : u.methods;
+    const out = new Map(own);
+    for (const e of u.embeds) {
+      const known =
+        e && (e.k === 'q' || e.k === 'id') && !under(e)?.methods && KNOWN[`${e.k === 'q' ? `${e.pkg}.` : ''}${e.name}`];
+      if (known) for (const name of known) out.set(name, null);
+      else {
+        const more = demands(e, depth + 1);
+        if (!more) return null;
+        for (const [name, m] of more) out.set(name, m);
+      }
+    }
+    return out;
+  }
+  /** Does a struct get this method from a well-known type it embeds? */
+  function embedsKnown(m, name) {
+    const u = under(m.type);
+    return u?.k === STRUCT && u.embeds.some((e) => e.k === 'q' && KNOWN[`${e.pkg}.${e.name}`]?.includes(name));
+  }
+  const concrete = [];
+  const interfaces = [];
+  for (const pkg of pkgs.values()) {
+    for (const m of pkg.members.values()) {
+      if (m.kind !== 'type' || m.alias || m.generic) continue;
+      if (under(m.type)?.k !== IFACE) concrete.push({ m, pkg });
+      else {
+        const wants = demands(memberType(m));
+        if (wants?.size) interfaces.push({ m, pkg, wants });
+      }
+    }
+  }
+  for (const { m, pkg, wants } of interfaces) {
+    const names = [...wants.keys()];
+    for (const c of concrete) {
+      const pairs = [];
+      const fits = names.every((name) => {
+        const want = wants.get(name);
+        const have = select(memberType(c.m), name);
+        if (have?.sym === undefined) return !want?.sym && embedsKnown(c.m, name);
+        // A private method only counts when it is the very one of the interface's own package.
+        if (!/^\p{Lu}/u.test(name) && table.syms[have.sym].file.go.pkg !== pkg) return false;
+        if (want && spell(have.type) !== spell(want.type)) return false;
+        if (want?.sym !== undefined) pairs.push([have.sym, want.sym]);
+        return true;
+      });
+      if (fits) table.kin.push([c.m.sym, m.sym], ...pairs);
+    }
   }
 
   // ---- pass 2: references --------------------------------------------------------------------

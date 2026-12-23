@@ -45,10 +45,18 @@ export class Graph {
       recv: S.o[id] || '',
       in: [],
       out: [],
+      subs: [], // what implements or extends it
+      bases: [], // what it implements or extends
       weight: 0,
     }));
     for (const s of this.syms) s.file.syms.push(s);
     this.readReferences(model);
+    for (let i = 0; i < model.kin.length; i += 2) {
+      const sub = this.syms[model.kin[i]];
+      const base = this.syms[model.kin[i + 1]];
+      sub.bases.push(base);
+      base.subs.push(sub);
+    }
   }
 
   /** Decode every reference once: per symbol, and summed per pair of files. */

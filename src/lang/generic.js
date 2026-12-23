@@ -136,6 +136,31 @@ class World {
     }
     for (const f of this.files) this.imports(f);
     for (const f of this.files) for (const w of f.wants) table.ref(f, w.node, this.resolve(f, w), w.from);
+    for (const f of this.files) this.family(f);
+  }
+
+  /** The symbol of a type written as Name, mod.Name or ns::Name. */
+  typeNamed(f, written) {
+    const at = /^(.*?)(?:\.|::)(\w+)$/.exec(written);
+    return at ? this.resolve(f, { name: at[2], q: { ns: at[1] } }) : this.bare(f, FAMILY[f.lang], written);
+  }
+
+  /** Classes and what they extend or implement, with the methods that override one another. */
+  family(f) {
+    const { table } = this;
+    const isType = (id) => id !== null && id >= 0 && /^(class|interface|type)$/.test(table.syms[id].kind);
+    const membersOf = (id) => table.syms[id].file.members.get(table.syms[id].name) || new Map();
+    for (const [name, bases] of f.bases) {
+      const sub = this.bare(f, FAMILY[f.lang], name);
+      if (!isType(sub)) continue;
+      for (const b of new Set(bases)) {
+        const base = b ? this.typeNamed(f, b) : null;
+        if (!isType(base) || base === sub) continue;
+        table.kin.push([sub, base]);
+        const theirs = membersOf(base);
+        for (const [m, id] of membersOf(sub)) if (theirs.has(m)) table.kin.push([id, theirs.get(m)]);
+      }
+    }
   }
 
   // Import specifier -> file. Also records file-to-file links and external packages.
@@ -349,7 +374,7 @@ class World {
   }
   memberOf(f, type, name, depth = 0) {
     if (depth > 6 || !type) return null;
-    const id = this.bare(f, FAMILY[f.lang], type);
+    const id = this.typeNamed(f, type);
     let file = f;
     if (id !== null && id < 0) return this.exported(this.table.files[~id], name);
     if (id !== null) {
@@ -586,7 +611,7 @@ const LANG = {
       if (base)
         x.f.bases.set(
           name,
-          base.k.filter((c) => /identifier|template_type/.test(c.t)).map((c) => x.text(c.t === 'template_type' ? c.k[0] : c)),
+          base.k.filter((c) => /identifier|template_type/.test(c.t)).map((c) => x.text(c).replace(/<[\s\S]*$/, '')),
         );
       x.within(id, () => {
         if (base) each(base, body);
@@ -856,7 +881,10 @@ const LANG = {
       const sup = field(n, 'superclasses');
       x.within(s, () => {
         if (sup) {
-          x.f.bases.set(name, sup.k.filter((c) => c.t === 'identifier' || c.t === 'attribute').map(lastName));
+          x.f.bases.set(
+            name,
+            sup.k.filter((c) => c.t === 'identifier' || c.t === 'attribute').map((c) => x.text(c)),
+          );
           body(sup);
         }
         const old = cls;
@@ -1043,6 +1071,13 @@ const LANG = {
       }
       return null;
     };
+    /** Names after `extends` and `implements`, without their type arguments. */
+    const baseNames = (n) =>
+      n.k.flatMap((c) => {
+        if (/^(extends_clause|implements_clause|extends_type_clause)$/.test(c.t)) return baseNames(c);
+        if (c.t === 'generic_type') return [x.text(field(c, 'name'))];
+        return /^(identifier|type_identifier|member_expression|nested_type_identifier)$/.test(c.t) ? [x.text(c)] : [];
+      });
     const pattern = (p, type) => {
       if (!p) return;
       if (p.t === 'identifier' || p.t === 'shorthand_property_identifier_pattern') return x.scope.set(x.text(p), type ?? null);
@@ -1100,8 +1135,7 @@ const LANG = {
       x.within(s, () => {
         const h = child(n, 'class_heritage');
         if (h) {
-          const b = find(h, (c) => c.t === 'identifier');
-          if (b) x.f.bases.set(name, [x.text(b)]);
+          x.f.bases.set(name, baseNames(h));
           body(h);
         }
         const old = cls;
@@ -1201,6 +1235,8 @@ const LANG = {
         case 'enum_declaration': {
           const id = field(n, 'name'),
             s = x.def(x.text(id), n.t === 'interface_declaration' ? 'interface' : 'type', ext, id);
+          const bases = child(n, 'extends_type_clause');
+          if (bases) x.f.bases.set(x.text(id), baseNames(bases));
           return x.within(s, () =>
             each(n, (c) => {
               if (c !== id) body(c);

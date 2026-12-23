@@ -8,7 +8,7 @@ export function isShown(n, root) {
   return f.type === 'file' ? f.parent !== null : within(f, root);
 }
 
-/** @returns {{ out: [node, count][], in: [node, count][], hidden: number }} most used first */
+/** @returns {{ out: [node, count][], in: [node, count][], subs: node[], bases: node[], hidden: number }} most used first */
 export function relationsOf(graph, root, n) {
   const out = new Map();
   const inn = new Map();
@@ -43,7 +43,8 @@ export function relationsOf(graph, root, n) {
     }
   }
   const sorted = (m) => [...m].sort((a, b) => b[1] - a[1]);
-  return { out: sorted(out), in: sorted(inn), hidden };
+  const kin = (list) => (list || []).filter((s) => isShown(s, root));
+  return { out: sorted(out), in: sorted(inn), subs: kin(n.subs), bases: kin(n.bases), hidden };
 }
 
 /** The box that stands for a file when seen from folder n: its coloured area, or a sibling of n. */

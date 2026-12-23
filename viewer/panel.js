@@ -87,6 +87,18 @@ export class Panel {
       this.section(words.uses, rel.out, make, { tone: 'out' }),
     ];
   }
+  /** Who implements or extends a type or method, and what it implements or extends itself. */
+  family(n) {
+    const { app } = this;
+    const { words } = app;
+    const make = (s) => this.row(s, { note: s.file.path });
+    const shown = (list) => list.filter((s) => isShown(s, app.root));
+    const abstract = n.kind === 'interface' || (n.up >= 0 && app.graph.syms[n.up].kind === 'interface');
+    return [
+      this.section(abstract ? words.subs : words.heirs, shown(n.subs), make, { tone: 'in' }),
+      this.section(words.bases, shown(n.bases), make, { tone: 'out' }),
+    ];
+  }
   libraries(n) {
     const names = librariesOf(n).slice(0, 14);
     if (!names.length) return [];
@@ -140,6 +152,7 @@ export class Panel {
       ),
       doc && h('p', {}, doc),
       h('pre', {}, signature(n)),
+      this.family(n),
       this.relations(n),
     ];
   }

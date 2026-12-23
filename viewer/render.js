@@ -132,7 +132,8 @@ export class View {
 
     const focus = this.selected || this.hover;
     const rel = this.trail ? null : focus && this.relations(focus);
-    const related = Boolean(rel && (rel.out.length || rel.in.length));
+    const others = rel ? [...rel.out.map((x) => x[0]), ...rel.in.map((x) => x[0]), ...rel.subs, ...rel.bases] : [];
+    const related = others.length > 0;
     // Once inside a selected folder, its inner structure matters more than its outside ties.
     let inside = 0;
     if (related && focus.type === 'dir') {
@@ -144,7 +145,7 @@ export class View {
 
     let keep = null;
     if (this.trail) keep = this.trail;
-    else if (this.selected && related) keep = [focus, ...rel.out.map((x) => x[0]), ...rel.in.map((x) => x[0])];
+    else if (this.selected && related) keep = [focus, ...others];
     const veil = keep ? this.drawVeil(focus, keep) : 0;
     const near = [];
     for (const l of this.labels) {
@@ -483,8 +484,17 @@ export class View {
     };
     draw(rel.in, theme.in, false);
     draw(rel.out, theme.out, true);
+    // Implementing or extending is a tie of its own kind: dashed.
+    g.globalAlpha = 0.9 * strength;
+    for (const n of rel.subs.slice(0, MAX_RELATIONS)) this.tie(cam.rect(n), at, theme.in, cam.rect(n));
+    for (const n of rel.bases.slice(0, MAX_RELATIONS)) this.tie(at, cam.rect(n), theme.out, cam.rect(n));
     g.globalAlpha = 1;
     this.outline(focus, theme.pick, this.selected === focus ? 2.5 : 1.5);
+  }
+
+  tie(from, to, color, framed) {
+    this.ring(framed, color);
+    this.arrow(from, to, color, 1.8, true);
   }
 
   drawTrail() {
