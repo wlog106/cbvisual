@@ -24,7 +24,7 @@ export function analyseGo(table) {
   if (!files.length) return;
   const modules = readModules(table);
   const pkgs = new Map(); // key -> { key, name, members: Map, }
-  const dirPkg = new Map(); // dir -> primary package key (never the _test one)
+  const dirPkg = new Map(); // dir -> the package an import of that folder means
 
   // ---- pass 1: declarations -------------------------------------------------------------
   for (const f of files) {
@@ -32,11 +32,13 @@ export function analyseGo(table) {
     const text = (n) => f.src.slice(n.s, n.e);
     const clause = child(root, 'package_clause');
     const name = clause ? text(clause.k[0]) : 'main';
-    const key = f.dir + (name.endsWith('_test') ? '#test' : '');
-    if (!pkgs.has(key)) pkgs.set(key, { key, name, members: new Map(), base: f.dir });
+    // A folder can hold more than its package: foo_test beside foo, and tools marked `ignore`.
+    const key = `${f.dir}#${name}`;
+    if (!pkgs.has(key)) pkgs.set(key, { key, name, members: new Map(), dir: f.dir, standing: 0 });
     const pkg = pkgs.get(key);
-    f.go = { pkg, imports: new Map(), dot: [] };
-    if (!key.endsWith('#test') && !(dirPkg.has(f.dir) && f.cls === 1)) dirPkg.set(f.dir, pkg);
+    f.go = { pkg, imports: new Map(), dot: [], version: moduleOf(f.dir, modules)?.go ?? Infinity };
+    if (!name.endsWith('_test')) pkg.standing += builtOnLinux(f) ? 1 : 0.01;
+    if (!dirPkg.has(f.dir) || pkg.standing > dirPkg.get(f.dir).standing) dirPkg.set(f.dir, pkg);
     f.go.rawImports = [];
     for (const n of root.k) {
       if (n.t === 'import_declaration') {
@@ -225,7 +227,6 @@ export function analyseGo(table) {
   function lookupPkg(f, name) {
     const p = f.go.pkg;
     let m = p.dups?.get(`${name}@${f.id}`) || p.members.get(name);
-    if (!m && p.key.endsWith('#test')) return null;
     if (!m) for (const d of f.go.dot) if ((m = d.members.get(name))) break;
     return m || null;
   }
@@ -735,11 +736,11 @@ function parseGo(src) {
 const OTHER_OS =
   /_(windows|darwin|freebsd|netbsd|openbsd|dragonfly|solaris|illumos|aix|plan9|android|ios|js|wasip1)(_[a-z0-9]+)?(_test)?\.go$/;
 const OTHER_ARCH = /_(386|arm|arm64|ppc64|ppc64le|mips|mipsle|mips64|mips64le|riscv64|s390x|loong64|wasm)(_test)?\.go$/;
-const HOST = /^(linux|amd64|unix|gc|cgo|go1(\.\d+)?)$/;
+const HOST = /^(linux|amd64|unix|gc|cgo)$/;
 
-/** Which of several definitions of one name to show: program over tests, then what Linux would build. */
+/** Which of several definitions of one name to show: what Linux would build, and program over tests. */
 function standing(f) {
-  f.go.standing ??= (f.cls === 0 ? 2 : 0) + (builtOnLinux(f) ? 1 : 0);
+  f.go.standing ??= (builtOnLinux(f) ? 4 : 0) + [2, 0, 1, 0][f.cls];
   return f.go.standing;
 }
 function builtOnLinux(f) {
@@ -751,6 +752,8 @@ function builtOnLinux(f) {
   const unit = () => {
     const w = words[i++];
     if (w === '!') return !unit();
+    const since = /^go1\.(\d+)$/.exec(w);
+    if (since) return Number(since[1]) <= f.go.version;
     if (w !== '(') return HOST.test(w);
     const v = either();
     i++; // the closing bracket
@@ -780,9 +783,16 @@ function readModules(table) {
   for (const f of table.files) {
     if (!/(^|\/)go\.mod$/.test(f.path)) continue;
     const m = /^module\s+"?([^\s"]+)/m.exec(f.src);
-    if (m) out.push({ path: m[1], dir: f.dir });
+    const go = /^go\s+1\.(\d+)/m.exec(f.src);
+    if (m) out.push({ path: m[1], dir: f.dir, go: go ? Number(go[1]) : Infinity });
   }
   return out.sort((a, b) => b.path.length - a.path.length);
+}
+function moduleOf(dir, modules) {
+  let best = null;
+  for (const m of modules)
+    if ((!m.dir || dir === m.dir || dir.startsWith(`${m.dir}/`)) && (!best || m.dir.length > best.dir.length)) best = m;
+  return best;
 }
 function resolveImport(p, modules) {
   for (const m of modules) {
