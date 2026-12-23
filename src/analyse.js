@@ -7,9 +7,10 @@ import { analyseGeneric } from './lang/generic.js';
 
 export async function analyse(root) {
   root = path.resolve(root);
-  const { files, skipped } = scan(root);
+  const { files, skipped, packages } = scan(root);
   await initParser(new Set(files.map((f) => f.lang).filter(Boolean)));
   const table = new Table(files);
+  table.packages = packages;
   analyseGo(table);
   analyseGeneric(table);
   for (const f of table.tooDeep) skipped.push([f.path, 'nested too deeply to find all names in it']);

@@ -59,7 +59,7 @@ export function analyseGo(table) {
   // ---- pass 1: declarations -------------------------------------------------------------
   let kept = 0;
   for (const f of files) {
-    const root = parseGo(f.src);
+    const root = table.guard(f, () => parseGo(f.src)) || { k: [] };
     // The trees are needed again below. Keep them while memory allows, parse again after that.
     if ((kept += f.src.length) < KEEP) f.go = { tree: root };
     const text = (n) => f.src.slice(n.s, n.e);
@@ -545,7 +545,8 @@ export function analyseGo(table) {
   }
 
   // ---- pass 2: references --------------------------------------------------------------------
-  for (const f of files) {
+  for (const f of files) table.guard(f, () => references(f));
+  function references(f) {
     const root = f.go.tree || parseGo(f.src);
     f.go.tree = null;
     const text = (n) => f.src.slice(n.s, n.e);

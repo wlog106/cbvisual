@@ -2,34 +2,7 @@
 // the line of its definition, or null where no arrow may be drawn.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { analyse } from '../src/analyse.js';
-
-async function check(files, expect) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbv-'));
-  try {
-    for (const [p, src] of Object.entries(files)) {
-      fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
-      fs.writeFileSync(path.join(dir, p), src);
-    }
-    const { table } = await analyse(dir);
-    const got = {};
-    for (const f of table.files)
-      for (const [o, l, t] of f.refs) {
-        const s = t < 0 ? null : table.syms[t];
-        got[`${f.path}:${f.ix.pos(o)[0] + 1} ${f.src.slice(o, o + l)}`] = s
-          ? `${s.file.path}:${s.line + 1}`
-          : table.files[~t].path;
-      }
-    for (const [use, def] of Object.entries(expect))
-      assert.equal(got[use] ?? null, def, `${use}\n${JSON.stringify(got, null, 1)}`);
-    return table;
-  } finally {
-    fs.rmSync(dir, { recursive: true });
-  }
-}
+import { check } from './helpers.js';
 
 test('go: methods through fields, returns, embedding, interfaces and ranges', () =>
   check(
@@ -205,7 +178,7 @@ test('c++: out-of-class methods and typed receivers', () =>
       'q.cpp':
         '#include "q.hpp"\nnamespace a {\nvoid Queue::push(int v) {\n  n_ += size();\n}\n}\nint main() {\n  a::Queue q;\n  q.push(1);\n}\n',
     },
-    { 'q.cpp:9 push': 'q.hpp:4', 'q.cpp:8 Queue': 'q.hpp:2' },
+    { 'q.cpp:9 push': 'q.cpp:3', 'q.cpp:8 Queue': 'q.hpp:2' },
   ));
 
 test('python: imports, self, constructors and attributes', () =>

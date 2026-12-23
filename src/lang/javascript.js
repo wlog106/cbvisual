@@ -401,9 +401,9 @@ export function walkJavascript(root, x) {
               const nm = field(i, 'name');
               if (!nm) continue;
               x.use(nm);
-              const a = /\sas\s+(\w+)\s*$/.exec(x.text(i)); // not by its node: words like `true` have none
-              if (a) (x.f.alias ||= []).push([a[1], x.text(nm)]);
             }
+          // From the text: the grammar does not know that a word like `true` may be an alias.
+          for (const [, name, as] of x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) (x.f.alias ||= []).push([as, name]);
         }
         if (/^export\s+default\b/.test(x.f.src.slice(n.s, n.s + 30)) && x.f.syms[before])
           x.f.top.set('default', x.f.syms[before].id);
@@ -513,7 +513,7 @@ export function walkJavascript(root, x) {
     switch (n.t) {
       case 'conditional_type': {
         // The names that `infer` introduces hold in the first branch only.
-        const names = inferred(field(n, 'right') || NOTHING);
+        const names = inferred({ k: [field(n, 'right')].filter(Boolean) });
         for (const c of n.k) {
           if (c.f !== 'consequence' && c.f !== 'right') body(c);
           else

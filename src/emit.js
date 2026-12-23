@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const VIEWER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'viewer');
 const read = (f) => fs.readFileSync(path.join(VIEWER, f), 'utf8');
+const MARK = '<meta name="generator" content="cbvisual">'; // in viewer/index.html
 const IMPORT = /^import\s+\{[^}]*\}\s+from\s+'\.\/([\w-]+\.js)';\n/gm;
 
 /**
@@ -59,14 +60,25 @@ export function page(model, { inline = true, live = false } = {}) {
   return read('index.html').replace(/\/\*(CSS|JS)\*\/|\{\{(TITLE|DATA)\}\}/g, (_, a, b) => parts[a || b]);
 }
 
-export function writeSingle(model, out) {
+/** A file somebody else wrote is not ours to replace. */
+function guardFile(file, force) {
+  if (force || !fs.existsSync(file)) return;
+  if (fs.statSync(file).isDirectory()) throw new Error(`${file} is a folder`);
+  const head = fs.readFileSync(file, 'utf8').slice(0, 2000);
+  if (head.includes(MARK) || /^\{"v":\d+,"name":/.test(head)) return;
+  throw new Error(`${file} exists and is not a map. Use --force to replace it.`);
+}
+
+export function writeSingle(model, out, { force = false } = {}) {
+  guardFile(out, force);
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, page(model));
   return fs.statSync(out).size;
 }
 
-export function writeSite(model, dir) {
+export function writeSite(model, dir, { force = false } = {}) {
+  const files = { 'index.html': page(model, { inline: false }), 'data.json': JSON.stringify(model) };
+  for (const name of Object.keys(files)) guardFile(path.join(dir, name), force);
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'index.html'), page(model, { inline: false }));
-  fs.writeFileSync(path.join(dir, 'data.json'), JSON.stringify(model));
+  for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, name), text);
 }

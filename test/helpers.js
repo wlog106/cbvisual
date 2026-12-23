@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import assert from 'node:assert/strict';
 import { analyse } from '../src/analyse.js';
 import { buildModel } from '../src/model.js';
 import { Graph } from '../viewer/graph.js';
@@ -26,6 +27,32 @@ export async function withProject(files, fn) {
 export async function modelOf(dir, name = 'sample') {
   return buildModel(await analyse(dir), { name });
 }
+
+/**
+ * Analyse a small project and check where its arrows lead. A use is 'file:line name'; what is
+ * expected is 'file:line' for all uses of that name on that line, a list of them, or null for none.
+ */
+export function check(files, expect) {
+  return withProject(files, async (dir) => {
+    const { table } = await analyse(dir);
+    const got = {};
+    for (const f of table.files) {
+      for (const [o, l, t] of [...f.refs].sort((a, b) => a[0] - b[0])) {
+        const s = t < 0 ? null : table.syms[t];
+        const use = `${f.path}:${f.ix.pos(o)[0] + 1} ${f.src.slice(o, o + l)}`;
+        (got[use] ||= []).push(s ? `${s.file.path}:${s.line + 1}` : table.files[~t].path);
+      }
+    }
+    for (const [use, want] of Object.entries(expect)) {
+      const found = Array.isArray(want) ? got[use] : [...new Set(got[use])];
+      assert.deepEqual(found, want === null ? [] : [want].flat(), `${use}\n${JSON.stringify(got, null, 1)}`);
+    }
+    return table;
+  });
+}
+
+/** A block of source text, without the line break that opens the template. */
+export const text = ([source]) => source.replace(/^\n/, '');
 
 /** Small deterministic random numbers, so a failure can be repeated. */
 export function random(seed) {

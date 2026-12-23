@@ -3,6 +3,10 @@ import { field, fields, child } from '../parse.js';
 import { isTaken } from './preprocessor.js';
 import { SKIP, each } from './walk.js';
 
+const NOTHING = { k: [] };
+const OTHER = { other: true }; // a type known not to be a class of the repository
+const SMART = /^(unique_ptr|shared_ptr|weak_ptr|optional|reference_wrapper|atomic)$/; // reached through with -> or *
+
 export function walkC(root, x) {
   const cpp = x.f.lang === 'cpp';
   /** Define a name. Of several definitions, the one in the #if branch that is compiled counts. */
@@ -55,16 +59,101 @@ export function walkC(root, x) {
     return null;
   };
   const isStatic = (n) => n.k.some((c) => c.t === 'storage_class_specifier' && x.text(c) === 'static');
-  const typeName = (n) => {
-    const t = field(n, 'type');
+  // ---- types, in the form of World.typeOf (C++ only: C has no methods to find) ----
+  const typeOf = (t) => {
     if (!t) return null;
-    if (/_specifier$/.test(t.t)) return x.text(field(t, 'name')) || null;
-    return t.t === 'type_identifier' ? x.text(t) : t.t === 'qualified_identifier' ? x.text(t.k[t.k.length - 1]) : null;
+    switch (t.t) {
+      case 'type_identifier':
+        return x.text(t);
+      case 'struct_specifier':
+      case 'union_specifier':
+      case 'class_specifier':
+        return x.text(field(t, 'name')) || null;
+      case 'type_descriptor':
+        return typeOf(field(t, 'type'));
+      case 'template_type': {
+        const first = field(t, 'arguments')?.k[0];
+        return SMART.test(x.text(field(t, 'name'))) ? typeOf(first) : x.text(field(t, 'name'));
+      }
+      case 'qualified_identifier': {
+        const inner = field(t, 'name');
+        const scope = x.text(field(t, 'scope'));
+        if (inner?.t === 'template_type' && SMART.test(x.text(field(inner, 'name')))) return typeOf(inner);
+        return scope === 'std' ? OTHER : `${scope}::${x.text(inner).replace(/<[\s\S]*$/, '')}`;
+      }
+      case 'primitive_type':
+      case 'sized_type_specifier':
+        return OTHER;
+      default:
+        return null; // auto
+    }
+  };
+  const typeName = (n) => typeOf(field(n, 'type'));
+  const valueType = (v) => {
+    if (!v || !cpp) return null;
+    switch (v.t) {
+      case 'this':
+        return clsOf(x.scope);
+      case 'identifier': {
+        const t = x.typeOf(x.text(v));
+        if (t !== undefined) return t;
+        const cls = clsOf(x.scope);
+        return cls ? { in: cls, field: x.text(v) } : { var: x.text(v) };
+      }
+      case 'field_expression': {
+        const t = valueType(field(v, 'argument'));
+        return t && { in: t, field: x.text(field(v, 'field')) };
+      }
+      case 'pointer_expression':
+      case 'parenthesized_expression':
+        return valueType(v.k.at(-1));
+      case 'new_expression':
+      case 'cast_expression':
+      case 'compound_literal_expression':
+        return typeOf(field(v, 'type'));
+      case 'call_expression': {
+        const fn = field(v, 'function');
+        const cls = clsOf(x.scope);
+        const name = x.text(fn);
+        if (fn.t === 'identifier') return cls ? { call: { in: cls, field: name }, or: { call: name } } : { call: name };
+        if (fn.t === 'template_function')
+          return /_cast$|^make_(unique|shared)$/.test(x.text(field(fn, 'name'))) ? typeOf(field(fn, 'arguments')?.k[0]) : null;
+        if (fn.t === 'qualified_identifier') {
+          const f = field(fn, 'name');
+          if (f?.t === 'template_function' && /^make_(unique|shared)$/.test(x.text(field(f, 'name'))))
+            return typeOf(field(f, 'arguments')?.k[0]);
+          return { call: { in: x.text(field(fn, 'scope')), field: x.text(f) }, or: { call: name } };
+        }
+        if (fn.t !== 'field_expression') return null;
+        const t = valueType(field(fn, 'argument'));
+        return t && { call: { in: t, field: x.text(field(fn, 'field')) } };
+      }
+      case 'string_literal':
+      case 'number_literal':
+      case 'lambda_expression':
+        return OTHER;
+      default:
+        return null;
+    }
+  };
+  /** How many arguments a call gives, when this node is what is called. */
+  const argsOf = (n) => {
+    let top = n;
+    while (/^(qualified_identifier|template_function|field_expression)$/.test(top.p?.t) && top.p.k.at(-1) === top) top = top.p;
+    return cpp && top.p?.t === 'call_expression' && top.p.k[0] === top
+      ? field(top.p, 'arguments')?.k.filter((c) => c.t !== 'comment').length
+      : undefined;
+  };
+  const noteArity = (id, owner, name, fd) => {
+    const list = (field(fd, 'parameters')?.k || []).filter((p) => /parameter/.test(p.t) && x.text(p) !== 'void');
+    const open = /\.\.\./.test(x.text(field(fd, 'parameters')));
+    x.overload(owner, name, id, list.filter((p) => p.t === 'parameter_declaration').length, open ? Infinity : list.length);
   };
   const locals = (n) => {
     for (const d of fields(n, 'declarator')) {
       const id = declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
-      if (id) x.scope.set(x.text(id), typeName(n));
+      const v = d.t === 'init_declarator' ? field(d, 'value') : null;
+      if (id) x.scope.set(x.text(id), typeName(n) || valueType(v));
     }
   };
 
@@ -91,6 +180,10 @@ export function walkC(root, x) {
     if (/^[A-Z_\d]+$/.test(name) && x.world.defined.names.has(name)) return each(n, body); // PRIV(name)(…) {: named by a macro
     const ext = n.p.t === 'template_declaration' ? n.p : n;
     const sym = define(name, own ? 'method' : 'func', ext, at, own);
+    if (cpp) {
+      noteArity(sym, own, name, fd);
+      x.f.returns.set(`${own || ''}.${name}`, typeName(n));
+    }
     naming = id;
     if (isStatic(n) && !own) x.f.priv.add(name);
     x.within(sym, () =>
@@ -103,13 +196,19 @@ export function walkC(root, x) {
         const ps = field(fd, 'parameters');
         for (const p of ps?.k || []) {
           const d = declName(field(p, 'declarator'));
-          if (d) x.scope.set(x.text(d), typeName(p));
+          if (d) x.scope.set(x.text(d), typeName(p) || OTHER);
         }
         const b = field(n, 'body');
         if (b) body(b);
         for (const c of n.k) if (c.t === 'field_initializer_list') body(c);
       }),
     );
+  };
+  /** A method that a class declares. Its body, if it has one, is somewhere else. */
+  const announce = (m, d, id, owner) => {
+    const s = x.def(x.text(id), /=\s*0\s*;?\s*$/.test(x.text(m)) ? 'method' : 'proto', m, id, owner);
+    noteArity(s, owner, x.text(id), isFunc(d));
+    x.f.returns.set(`${owner}.${x.text(id)}`, typeName(m));
   };
   const typeBody = (n, extent, alias) => {
     const nm = field(n, 'name') || alias,
@@ -128,37 +227,42 @@ export function walkC(root, x) {
         name,
         base.k.filter((c) => /identifier|template_type/.test(c.t)).map((c) => x.text(c).replace(/<[\s\S]*$/, '')),
       );
-    x.within(id, () => {
-      if (base) each(base, body);
-      constants(b, id);
-      for (const m of b.k) {
-        if (m.t === 'enumerator') continue;
-        if (m.t === 'function_definition') func(m, name);
-        else if (m.t === 'template_declaration') {
-          const fd = child(m, 'function_definition');
-          if (fd) func(fd, name);
-        } else if (m.t === 'field_declaration') {
-          const ty = typeName(m);
-          for (const d of fields(m, 'declarator')) {
-            const i = declName(d);
-            if (!i) continue;
-            if (
-              isFunc(d) && d.t !== 'function_declarator'
-                ? false
-                : isFunc(d) && field(isFunc(d), 'declarator')?.t !== 'parenthesized_declarator'
-            )
-              x.def(x.text(i), 'method', m, i, name);
-            else x.f.fieldTypes.set(`${name}.${x.text(i)}`, ty);
-          }
-          const t = field(m, 'type');
-          if (t) {
-            if (/_specifier$/.test(t.t) && field(t, 'body')) typeBody(t, t);
-            else body(t);
-          }
-          for (const d of fields(m, 'declarator')) body(d);
-        } else body(m);
-      }
-    });
+    x.within(id, () =>
+      x.scoped(() => {
+        x.scope.cls = name;
+        if (base) each(base, body);
+        constants(b, id);
+        for (const m of b.k) {
+          if (m.t === 'enumerator') continue;
+          if (m.t === 'function_definition') func(m, name);
+          else if (m.t === 'template_declaration') {
+            const fd = child(m, 'function_definition');
+            if (fd) func(fd, name);
+          } else if (m.t === 'field_declaration') {
+            const ty = typeName(m);
+            for (const d of fields(m, 'declarator')) {
+              const i = declName(d);
+              if (!i) continue;
+              if (
+                isFunc(d) && d.t !== 'function_declarator'
+                  ? false
+                  : isFunc(d) && field(isFunc(d), 'declarator')?.t !== 'parenthesized_declarator'
+              )
+                announce(m, d, i, name);
+              else x.f.fieldTypes.set(`${name}.${x.text(i)}`, ty || OTHER);
+            }
+            const t = field(m, 'type');
+            if (t) {
+              if (/_specifier$/.test(t.t) && field(t, 'body')) {
+                const inner = typeBody(t, t);
+                if (inner >= 0) x.member(name, x.text(field(t, 'name')), inner);
+              } else body(t);
+            }
+            for (const d of fields(m, 'declarator')) body(d);
+          } else body(m);
+        }
+      }),
+    );
     return id;
   };
   const macro = (n) => {
@@ -183,8 +287,9 @@ export function walkC(root, x) {
         return func(n, null);
       case 'namespace_definition': {
         const i = field(n, 'name');
-        if (i) for (const s of x.text(i).split('::')) x.world.namespaces.add(s);
-        return each(n, top);
+        const names = i ? x.text(i).split('::') : [];
+        for (const s of names) x.world.namespaces.add(s);
+        return x.inSpace(names.at(-1) || '', () => each(n, top));
       }
       case 'template_declaration':
       case 'linkage_specification':
@@ -262,10 +367,15 @@ export function walkC(root, x) {
   const body = (n) => {
     if (!n || SKIP.has(n.t)) return;
     switch (n.t) {
-      case 'identifier':
-        return n === naming ? undefined : x.use(n);
+      case 'identifier': {
+        if (n === naming) return undefined;
+        const cls = cpp && clsOf(x.scope);
+        if (!cls) return x.scope.get(x.text(n)) === undefined ? x.want(n, undefined, undefined, argsOf(n)) : undefined;
+        // In a method, a bare name is first of all a member of the class.
+        return x.scope.get(x.text(n)) === undefined ? x.want(n, { types: [cls] }, undefined, argsOf(n)) : undefined;
+      }
       case 'type_identifier':
-        return n === naming ? undefined : x.want(n, { tag: true });
+        return n === naming ? undefined : x.want(n, { tag: true, cls: cpp ? clsOf(x.scope) : null });
       case 'namespace_identifier':
         return;
       case 'preproc_def':
@@ -281,6 +391,11 @@ export function walkC(root, x) {
       case 'lambda_expression':
         return x.scoped(() => {
           if (n.t === 'for_range_loop') locals(n);
+          const ps = n.t === 'lambda_expression' && field(field(n, 'declarator') || NOTHING, 'parameters');
+          for (const p of (ps || NOTHING).k) {
+            const d = declName(field(p, 'declarator'));
+            if (d) x.scope.set(x.text(d), typeName(p) || OTHER);
+          }
           each(n, body);
         });
       case 'declaration': {
@@ -304,8 +419,9 @@ export function walkC(root, x) {
         const s = field(n, 'scope'),
           m = field(n, 'name');
         if (m.t === 'qualified_identifier') return body(m);
+        if (n === naming) return s?.t === 'namespace_identifier' ? x.want(s, { tag: true }) : body(s);
         if (s) {
-          x.want(m.t === 'template_function' ? m.k[0] : m, { ns: x.text(s) });
+          x.want(m.t === 'template_function' ? m.k[0] : m, { ns: x.text(s).replace(/<[\s\S]*$/, '') }, undefined, argsOf(m));
           if (/^[A-Z]/.test(x.text(s))) x.want(s, { tag: true });
         }
         return;
@@ -315,8 +431,8 @@ export function walkC(root, x) {
           m = field(n, 'field');
         body(o);
         if (n.p.t !== 'call_expression' || n.p.k[0] !== n || !m) return;
-        const t = o.t === 'this' ? (x.scope.get('this') ?? clsOf(x.scope)) : o.t === 'identifier' ? x.typeOf(x.text(o)) : null;
-        if (x.f.lang === 'cpp') x.want(m, t ? { type: t } : { any: true });
+        const t = valueType(o);
+        if (t) x.want(m, { type: t }, undefined, argsOf(m));
         return;
       }
       case 'field_identifier':

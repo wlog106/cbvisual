@@ -13,7 +13,8 @@ const HELP = `cbvisual <folder> [options]
       --serve        show the map in the browser and redraw it when the code changes
       --port <n>     port for --serve (default: 4170)
       --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
-      --name <name>  title of the map (default: the folder's name)
+            --name <name>  title of the map (default: the folder's name)
+      --force        replace files that are not maps
   -v, --verbose      list the files that were left out
   -h, --help         show this text
 `;
@@ -33,6 +34,7 @@ try {
       port: { type: 'string', default: '4170' },
       since: { type: 'string' },
       name: { type: 'string' },
+      force: { type: 'boolean' },
       verbose: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -73,12 +75,16 @@ if (o.serve) {
   const { skipped } = result;
   if (skipped.length) console.log(`${skipped.length} files left out${o.verbose ? ':' : ' (-v lists them)'}`);
   if (o.verbose) for (const [file, why] of skipped) console.log(`  ${file}: ${why}`);
-  if (o.site) {
-    writeSite(model, o.site);
-    console.log(`Wrote ${path.join(o.site, 'index.html')}`);
-  } else {
-    const out = o.out || `${model.name}.map.html`;
-    const size = writeSingle(model, out);
-    console.log(`Wrote ${out} (${(size / 1e6).toFixed(1)} MB)`);
+  try {
+    if (o.site) {
+      writeSite(model, o.site, o);
+      console.log(`Wrote ${path.join(o.site, 'index.html')}`);
+    } else {
+      const out = o.out || `${model.name.replace(/[\\/:*?"<>|]/g, '-')}.map.html`;
+      const size = writeSingle(model, out, o);
+      console.log(`Wrote ${out} (${(size / 1e6).toFixed(1)} MB)`);
+    }
+  } catch (e) {
+    fail(e.message, 1);
   }
 }

@@ -58,8 +58,15 @@ export class World {
       for (const [name, id] of f.types) if (f.top.get(name) !== id) add(this.names, fam, name, id);
       for (const m of f.members.values()) for (const [name, id] of m) add(this.memberNames, fam, name, id);
     }
+    this.announced = new Map(); // "Type.method" -> what declarations say about numbers of arguments
+    for (const f of this.files) {
+      for (const [key, list] of f.overloads) {
+        const said = list.filter((o) => table.syms[o.id].kind === 'proto');
+        if (said.length) this.announced.set(key, [...(this.announced.get(key) || []), ...said]);
+      }
+    }
     for (const f of this.files) this.imports(f);
-    for (const f of this.files) for (const w of f.wants) table.ref(f, w.node, this.resolve(f, w), w.from);
+    for (const f of this.files) for (const w of f.wants) table.ref(f, w.node, this.settle(f, w), w.from);
     for (const f of this.files) this.family(f);
   }
 
@@ -212,7 +219,13 @@ export class World {
         for (let i = 1; i < dots; i++) d = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '';
         return at(join(d, rest)) || null;
       }
+      // An absolute import starts above the package a file is in, so `import json` in a package that
+      // has a json.py means the library.
       let d = f.dir;
+      while (this.table.packages.has(d)) {
+        if (!d) return null;
+        d = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '';
+      }
       for (;;) {
         const x = at(join(d, rest));
         if (x) return x;
@@ -223,7 +236,16 @@ export class World {
         ? this.bySuffix(f, rest, fam) || this.bySuffix(f, `${rest}/__init__`, fam)
         : at(`src/${rest}`) || null;
     }
-    if (fam === 'java') return this.bySuffix(f, spec.replace(/\./g, '/'), fam);
+    if (fam === 'java') {
+      const parts = spec.split('.');
+      // a.b.Outer.Inner and static a.b.Outer.name live in Outer.java
+      for (const n of [parts.length, parts.length - 1]) {
+        if (n < 1 || !/^[A-Z]/.test(parts[n - 1])) continue;
+        const x = this.bySuffix(f, parts.slice(0, n).join('/'), fam);
+        if (x) return x;
+      }
+      return null;
+    }
     if (fam === 'sh') {
       const s = spec.replace(/^["']|["']$/g, '').replace(/^\$\{?\w+\}?\//, '');
       return P.get(join(f.dir, s)) || this.bySuffix(f, s.replace(/\.[^./]+$/, ''), fam);
@@ -294,8 +316,31 @@ export class World {
     return typed ? this.exported(typed, name, seen) : null;
   }
 
-  resolve(f, { name, q, node }) {
+  settle(f, want) {
+    const id = this.resolve(f, want);
+    if (id === null || id < 0 || want.args === undefined) return id;
+    // Of several overloads, the one that takes this many arguments; if that is not clear, none.
+    const s = this.table.syms[id];
+    const all = s.file.overloads.get(`${s.recv || ''}.${s.name}`);
+    if (!all || all.length < 2) return id;
+    // Defaults stand in the declaration, which C++ keeps apart from the body.
+    const said = this.announced.get(`${s.recv || ''}.${s.name}`) || [];
+    const least = (o) => Math.min(o.least, ...said.filter((d) => d.most === o.most).map((d) => d.least));
+    const fit = all.filter((o) => least(o) <= want.args && want.args <= o.most);
+    return fit.length === 1 ? fit[0].id : null;
+  }
+  resolve(f, { name, q, node, space }) {
     const fam = FAMILY[f.lang];
+    if (q?.tag && q.cls) {
+      const own = this.memberOf(f, q.cls, name); // a type that the class itself declares
+      if (own !== null && own >= 0 && isType(this.table.syms[own])) return own;
+    }
+    if (!q || q.tag || (fam === 'c' && q.types && this.memberOf(f, q.types[0], name) === null)) {
+      for (let s = space; s; s = s.up) {
+        const id = s.top.get(name);
+        if (id !== undefined && (fam !== 'c' || this.fitsC(id, Boolean(q?.tag)))) return id;
+      }
+    }
     if (!q || q.tag) return fam === 'c' ? this.bareC(f, name, Boolean(q), node?.s) : this.bare(f, fam, name);
     if (q.ns !== undefined) {
       const b = f.bind.get(q.ns);
@@ -310,6 +355,9 @@ export class World {
         return this.memberOf(b.file, b.name, name) ?? this.memberOf(f, { var: q.ns }, name);
       }
       if (fam === 'rs') {
+        if (/^(std|core|alloc)(::|$)/.test(q.ns)) return null;
+        const inner = f.spaces.find((s) => s.name === q.ns)?.top.get(name);
+        if (inner !== undefined) return inner;
         const t = this.locate(f, fam, q.ns);
         const r = t && this.exported(t, name);
         if (r !== null && r !== undefined) return r;
@@ -324,9 +372,24 @@ export class World {
         return declared || isClass || GLOBAL.has(q.ns) || q.ns.includes('.') ? null : this.onlyOwner(fam, name);
       }
       const last = q.ns.split(/::|\./).pop();
+      if (fam === 'c') {
+        for (const g of this.closure(f)) {
+          for (const s of g.spaces || []) if (s.name === last && s.top.has(name)) return s.top.get(name);
+        }
+      }
       const r = this.memberOf(f, last, name);
       if (r !== null) return r;
-      return fam === 'rs' || (fam === 'c' && this.namespaces.has(last)) ? this.bare(f, fam, name, true) : null;
+      // A path into this crate that leads through something not understood: a name of its own is enough.
+      if (fam === 'rs') return /^(crate|self|super)(::|$)/.test(q.ns) ? this.bare(f, fam, name, true) : null;
+      return fam === 'c' && this.namespaces.has(last) ? this.bare(f, fam, name, true) : null;
+    }
+    if (q.types) {
+      for (const t of q.types) {
+        const r = this.memberOf(f, t, name);
+        if (r !== null) return r;
+      }
+      if (fam === 'c') return this.declared(f, q.types[0], name, 'fieldTypes') ? null : this.bareC(f, name, false, node?.s);
+      return f.bind.has(name) || /^[A-Z]/.test(name) ? this.bare(f, fam, name) : null;
     }
     // A known type that has no such member: a plain field, or somebody else's class. No arrow.
     if (q.type) return this.memberOf(f, q.type, name);
@@ -341,6 +404,14 @@ export class World {
     if (this.files.some((g) => FAMILY[g.lang] === fam && g.fields.has(name))) return null;
     const c = this.memberNames.get(`${fam} ${name}`);
     return c?.length === 1 ? c[0] : null;
+  }
+  /** C++ declares a method in its class and may define it elsewhere: the definition is what one looks for. */
+  bodyOf(f, id) {
+    const { syms } = this.table;
+    const { recv, name } = syms[id];
+    const all = this.memberNames.get(`c ${name}`) || [];
+    const c = all.filter((s) => syms[s].recv === recv && syms[s].kind !== 'proto');
+    return c.length ? nearestSym(this.table, f, c) : null;
   }
   /**
    * What type an expression has. Types are written as the walkers find them:
@@ -371,12 +442,14 @@ export class World {
       if (typeof type.call !== 'string') {
         const { in: owner, field: name } = type.call;
         const made = this.declared(f, owner, name, 'returns', depth);
-        return made?.type.self ? { f, type: owner } : made;
+        if (made?.type.self) return { f, type: owner };
+        if (made?.type.promise?.self) return { f, type: { promise: owner } };
+        return made || (type.or ? { f, type: type.or } : null); // clone() and the like, unless it has its own
       }
       const id = this.typeNamed(f, type.call);
       if (id === null || id < 0) return null;
       const s = this.table.syms[id];
-      if (s.kind === 'class') return { f: s.file, type: s.name };
+      if (s.kind === 'class' || (s.kind === 'type' && FAMILY[f.lang] === 'c')) return { f: s.file, type: s.name };
       const t = s.file.returns.get(`.${s.name}`);
       if (t) return { f: s.file, type: t };
       const same = s.file.fieldTypes.get(`.${s.name}`); // const make = Maker.create
@@ -423,6 +496,7 @@ export class World {
       type = this.table.syms[id].name;
     }
     const own = file.members?.get(type)?.get(name);
+    if (own !== undefined && this.table.syms[own].kind === 'proto') return this.bodyOf(f, own) ?? own;
     if (own !== undefined) return own;
     if (id === null && !file.members?.has(type)) return null;
     for (const b of file.bases?.get(type) || []) {
@@ -450,6 +524,11 @@ export class World {
     const own = f.top.get(name);
     if (own !== undefined && table.syms[own].kind !== 'proto') return own;
     const b = f.bind.get(name);
+    if (b?.file && b.name && fam === 'java') {
+      // import a.B, or import static a.B.name
+      const outer = b.file.path.split('/').pop().replace('.java', '');
+      return this.exported(b.file, b.name) ?? this.memberOf(b.file, outer, b.name);
+    }
     if (b) return !b.file ? null : b.name ? this.exported(b.file, b.name) : ~b.file.id;
     if (fam === 'c') return this.bareC(f, name, false);
     if (fam === 'sh') {
@@ -463,8 +542,14 @@ export class World {
       if (r !== null) return r;
     }
     if (fam === 'java') {
-      const c = (this.names.get(`java ${name}`) || []).filter((s) => table.syms[s].file.dir === f.dir);
-      if (c.length) return c[0];
+      // The same package first, then the packages imported whole. Nested classes need their outer one.
+      const all = (this.names.get(`java ${name}`) || []).filter((s) => table.syms[s].parent < 0);
+      const dirs = f.star.filter((s) => s.all).map((s) => `/${s.spec.replaceAll('.', '/')}`);
+      for (const fits of [(g) => g.dir === f.dir, (g) => dirs.some((d) => `/${g.dir}`.endsWith(d))]) {
+        const c = all.filter((s) => fits(table.syms[s].file));
+        if (c.length) return c.length === 1 ? c[0] : null;
+      }
+      return null;
     }
     if (fam === 'rs' && (loose || /^[A-Z]|!$/.test(name))) {
       const c = this.names.get(`rs ${name}`) || [];

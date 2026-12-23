@@ -44,14 +44,16 @@ export function analyseGeneric(table) {
 
 class Ctx {
   constructor(table, world, f) {
-    Object.assign(this, { table, world, f, from: -1, cls: null, scope: new Scope(null) });
+    Object.assign(this, { table, world, f, from: -1, cls: null, scope: new Scope(null), space: null });
     f.top = new Map(); // name -> symbol id at file level
     f.types = new Map(); // the same for types only: in C, `struct ring` and a function `ring` may both exist
     f.defs = new Map(); // in C: name -> all its definitions, in the order of the file
+    f.overloads = new Map(); // "Type.method", or ".function" -> [{ id, least, most }] numbers of arguments
     f.fields = new Set(); // names of fields that classes of this file declare
     f.members = new Map(); // type name -> Map(member -> symbol id)
     f.fieldTypes = new Map(); // "Type.field", or ".variable" -> its type, in the form of World.typeOf
     f.returns = new Map(); // "Type.method", or ".function" -> what it returns
+    f.spaces = []; // modules and namespaces written inside the file: { name, top, up }
     f.bind = new Map(); // imported name -> { spec, name }  (name null = the module itself)
     f.star = []; // wildcard imports / includes
     f.priv = new Set(); // names not visible outside the file
@@ -65,18 +67,39 @@ class Ctx {
     const parent = owner ? (this.f.top.get(owner) ?? -1) : -1;
     const id = this.table.def(this.f, name, kind, node, nameNode, parent);
     if (owner) this.member(owner, name, id);
-    else if (!this.f.top.has(name) || kind !== 'proto') this.f.top.set(name, id);
+    else if (this.space) {
+      if (!this.space.top.has(name) || kind !== 'proto') this.space.top.set(name, id);
+      if (!this.f.top.has(name)) this.f.top.set(name, id); // never in place of what the file itself defines
+    } else if (!this.f.top.has(name) || kind !== 'proto' || this.isInner(this.f.top.get(name))) this.f.top.set(name, id);
     if (owner) this.table.syms[id].recv = owner;
     return id;
+  }
+  /** Is this symbol known from inside a module of the file only? */
+  isInner(id) {
+    return this.f.spaces.some((s) => [...s.top.values()].includes(id));
+  }
+  /** Read a module or namespace that is written inside the file. */
+  inSpace(name, fn) {
+    this.space = { name, top: new Map(), up: this.space };
+    this.f.spaces.push(this.space);
+    fn();
+    this.space = this.space.up;
   }
   member(owner, name, id) {
     if (!this.f.members.has(owner)) this.f.members.set(owner, new Map());
     const m = this.f.members.get(owner);
     if (!m.has(name)) m.set(name, id);
   }
-  /** q: undefined for a bare name, {type}, {ns}, {any: true} for a member access, {tag: true} for a type. */
-  want(node, q, name = this.text(node)) {
-    this.f.wants.push({ node, name, q, from: this.from });
+  /** q: undefined for a bare name, {type}, {ns}, {any: true} for a member access,
+   * {types} for a name that one of several classes may own, {tag: true} for a type. */
+  want(node, q, name = this.text(node), args = undefined) {
+    this.f.wants.push({ node, name, q, from: this.from, args, space: this.space });
+  }
+  /** Remember how many arguments a method or function takes, to tell overloads apart. */
+  overload(owner, name, id, least, most) {
+    const key = `${owner || ''}.${name}`;
+    if (!this.f.overloads.has(key)) this.f.overloads.set(key, []);
+    this.f.overloads.get(key).push({ id, least, most });
   }
   within(sym, fn) {
     const o = this.from;
