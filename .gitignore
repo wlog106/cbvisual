@@ -1,0 +1,4 @@
+node_modules/
+# Generated maps embed the full source of whatever repo they were made from.
+/out/
+*.map.html

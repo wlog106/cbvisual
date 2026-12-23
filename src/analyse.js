@@ -1,0 +1,16 @@
+import path from 'node:path';
+import { scan } from './scan.js';
+import { initParser } from './parse.js';
+import { Table } from './table.js';
+import { analyseGo } from './lang/go.js';
+import { analyseGeneric } from './lang/generic.js';
+
+export async function analyse(root) {
+  root = path.resolve(root);
+  const { files, skipped } = scan(root);
+  await initParser(new Set(files.map((f) => f.lang).filter(Boolean)));
+  const table = new Table(files);
+  analyseGo(table);
+  analyseGeneric(table);
+  return { root, table, skipped };
+}
