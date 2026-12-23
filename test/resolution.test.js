@@ -294,6 +294,35 @@ export function read(parser, other) {
     { 'm.js:7 eat': 'p.js:2', 'm.js:8 eat': 'p.js:2' },
   ));
 
+test('ts: methods of interfaces, and fields that hide them', () =>
+  check(
+    {
+      't.ts': text`
+export interface Clock {
+  now(): number;
+  tick(n: number): void;
+  tick(n: string): void;
+  inner: Clock;
+}
+export type Shape = { area(): number };
+`,
+      'm.ts': text`
+import type { Clock, Shape } from './t';
+export function go(c: Clock, s: Shape) {
+  c.now();
+  c.inner.tick(1);
+  s.area();
+}
+class Fake implements Clock {
+  now: () => number = () => 1;
+  tick() { this.now(); }
+  inner = this;
+}
+`,
+    },
+    { 'm.ts:3 now': 't.ts:2', 'm.ts:4 tick': 't.ts:3', 'm.ts:5 area': 't.ts:7', 'm.ts:9 now': 'm.ts:8' },
+  ));
+
 test("py: a field is not another class's method", () =>
   check(
     {

@@ -282,7 +282,10 @@ export function walkJavascript(root, x) {
           } else if (/field_definition$/.test(m.t) && mid) {
             if (ty) body(ty);
             const t = typeOf(ty) || valueType(v);
-            if (!isFn(v)) x.f.fields.add(x.text(mid));
+            if (!isFn(v)) {
+              x.f.fields.add(x.text(mid));
+              x.f.ownFields.add(`${name}.${x.text(mid)}`);
+            }
             if (t && !isFn(v)) x.f.fieldTypes.set(`${name}.${x.text(mid)}`, t);
             if (isFn(v)) {
               const ms = x.def(x.text(mid), 'method', m, mid, name);
@@ -294,6 +297,23 @@ export function walkJavascript(root, x) {
         cls = old;
       }),
     );
+  };
+  /** What an interface or an object type promises: methods are things to point at, fields have types. */
+  const shape = (list, owner) => {
+    for (const m of list.k) {
+      const id = field(m, 'name');
+      const key = id && `${owner}.${x.text(id)}`;
+      if (m.t === 'method_signature' && id?.t === 'property_identifier') {
+        const known = x.f.members.get(owner)?.get(x.text(id)); // several signatures of one method
+        returns(m, key);
+        x.within(known ?? x.def(x.text(id), 'method', m, id, owner), () => body(m));
+        continue;
+      }
+      const t = m.t === 'property_signature' && id && typeOf(field(m, 'type'));
+      if (t) x.f.fieldTypes.set(key, t);
+      if (m.t === 'property_signature' && id) x.f.ownFields.add(key);
+      body(m);
+    }
   };
   const imp = (n) => {
     const src = field(n, 'source');
@@ -430,7 +450,9 @@ export function walkJavascript(root, x) {
           x.scoped(() => {
             typeParams(n);
             each(n, (c) => {
-              if (c !== id && c.f !== 'type_parameters') body(c);
+              if (c === id || c.f === 'type_parameters') return;
+              if (/^(interface_body|object_type)$/.test(c.t)) shape(c, x.text(id));
+              else body(c);
             });
           }),
         );

@@ -498,6 +498,7 @@ export class World {
     const own = file.members?.get(type)?.get(name);
     if (own !== undefined && this.table.syms[own].kind === 'proto') return this.bodyOf(f, own) ?? own;
     if (own !== undefined) return own;
+    if (file.ownFields?.has(`${type}.${name}`)) return null; // a field here, whatever a base type has
     if (id === null && !file.members?.has(type)) return null;
     for (const b of file.bases?.get(type) || []) {
       const r = b === type ? null : this.memberOf(file, b, name, depth + 1);

@@ -51,6 +51,7 @@ class Ctx {
     f.types = new Map(); // the same for types only: in C, `struct ring` and a function `ring` may both exist
     f.defs = new Map(); // in C: name -> all its definitions, in the order of the file
     f.overloads = new Map(); // "Type.method", or ".function" -> [{ id, least, most }] numbers of arguments
+    f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
     f.members = new Map(); // type name -> Map(member -> symbol id)
     f.fieldTypes = new Map(); // "Type.field", or ".variable" -> its type, in the form of World.typeOf
