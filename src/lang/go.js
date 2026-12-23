@@ -13,6 +13,7 @@ const NAMED = 'n',
   IFACE = 'i',
   TYPE = 'T',
   PKG = 'p';
+const KEEP = 12_000_000; // characters of source whose trees are kept between the passes
 const BUILTIN_TYPES = new Set(
   'bool string int int8 int16 int32 int64 uint uint8 uint16 uint32 uint64 uintptr byte rune float32 float64 complex64 complex128 error any comparable'.split(
     ' ',
@@ -27,8 +28,11 @@ export function analyseGo(table) {
   const dirPkg = new Map(); // dir -> the package an import of that folder means
 
   // ---- pass 1: declarations -------------------------------------------------------------
+  let kept = 0;
   for (const f of files) {
     const root = parseGo(f.src);
+    // The trees are needed again below. Keep them while memory allows, parse again after that.
+    if ((kept += f.src.length) < KEEP) f.go = { tree: root };
     const text = (n) => f.src.slice(n.s, n.e);
     const clause = child(root, 'package_clause');
     const name = clause ? text(clause.k[0]) : 'main';
@@ -36,7 +40,7 @@ export function analyseGo(table) {
     const key = `${f.dir}#${name}`;
     if (!pkgs.has(key)) pkgs.set(key, { key, name, members: new Map(), dir: f.dir, standing: 0 });
     const pkg = pkgs.get(key);
-    f.go = { pkg, imports: new Map(), dot: [], version: moduleOf(f.dir, modules)?.go ?? Infinity };
+    f.go = { tree: f.go?.tree, pkg, imports: new Map(), dot: [], version: moduleOf(f.dir, modules)?.go ?? Infinity };
     if (!name.endsWith('_test')) pkg.standing += builtOnLinux(f) ? 1 : 0.01;
     if (!dirPkg.has(f.dir) || pkg.standing > dirPkg.get(f.dir).standing) dirPkg.set(f.dir, pkg);
     f.go.rawImports = [];
@@ -116,12 +120,22 @@ export function analyseGo(table) {
     if (old) (pkg.dups ||= new Map()).set(`${name}@${m.file.id}`, m).set(`${name}@${old.file.id}`, old);
   }
 
+  // A type and its methods may come in several variants, one per platform or build tag. Each variant
+  // of the type takes the methods written beside it, then the ones that stand higher.
   for (const pkg of pkgs.values()) {
-    for (const m of pkg.methods || []) {
-      const t = pkg.members.get(m.recv);
-      if (t?.methods) {
-        t.methods.has(m.name) || t.methods.set(m.name, m);
-        table.syms[m.sym].parentType = t.sym;
+    if (!pkg.methods) continue;
+    const variants = new Map();
+    for (const [name, t] of [...pkg.members, ...(pkg.dups || [])]) {
+      if (t.kind !== 'type') continue;
+      const key = name.split('@')[0];
+      if (!variants.has(key)) variants.set(key, new Set());
+      variants.get(key).add(t);
+    }
+    for (const m of pkg.methods) {
+      for (const t of variants.get(m.recv) || []) {
+        const worth = (x) => standing(x.file) + (x.file === t.file ? 8 : 0);
+        const old = t.methods.get(m.name);
+        if (!old || worth(m) > worth(old)) t.methods.set(m.name, m);
       }
     }
   }
@@ -417,7 +431,8 @@ export function analyseGo(table) {
 
   // ---- pass 2: references --------------------------------------------------------------------
   for (const f of files) {
-    const root = parseGo(f.src);
+    const root = f.go.tree || parseGo(f.src);
+    f.go.tree = null;
     const text = (n) => f.src.slice(n.s, n.e);
     const ref = (n, target, from) => table.ref(f, n, target, from);
 
@@ -683,9 +698,12 @@ export function analyseGo(table) {
         if (c.t === 'keyed_element') {
           const [key, val] = c.k.filter((x) => x.t !== 'comment');
           const kid = key?.t === 'literal_element' ? key.k[0] : key;
-          const isField = kid?.t === 'identifier' && (u ? u.k === STRUCT : true);
+          const name = kid?.t === 'identifier' ? text(kid) : null;
+          // Of a type from outside we do not know whether it is a struct or a map. But a struct's
+          // private fields cannot be set from here, so a lower-case key is a constant or variable.
+          const isField = name !== null && (u ? u.k === STRUCT : !(t?.k === 'q' && /^\p{Ll}/u.test(name)));
           if (key && !isField) item(key, u?.key || null);
-          if (val) item(val, isField && u ? u.fields.get(text(kid)) : et);
+          if (val) item(val, isField && u ? u.fields.get(name) : et);
         } else if (c.t !== 'comment') item(c, et);
       }
     };
