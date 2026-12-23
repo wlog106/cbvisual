@@ -50,6 +50,7 @@ export class Graph {
       weight: 0,
     }));
     for (const s of this.syms) s.file.syms.push(s);
+    this.readChanges(model.changes);
     this.readReferences(model);
     for (let i = 0; i < model.kin.length; i += 2) {
       const sub = this.syms[model.kin[i]];
@@ -57,6 +58,16 @@ export class Graph {
       sub.bases.push(base);
       base.subs.push(sub);
     }
+  }
+
+  /** Lines that differ from an earlier revision, when the map was made with --since. */
+  readChanges(changes) {
+    this.changes = changes || null;
+    for (const f of this.files) {
+      f.changed = changes?.lines[f.id] || null;
+      f.changedLines = f.changed ? f.changed.reduce((t, [a, b]) => t + b - a + 1, 0) : 0;
+    }
+    for (const s of this.syms) s.changed = Boolean(s.file.changed?.some(([a, b]) => a <= s.l1 && b >= s.l0));
   }
 
   /** Decode every reference once: per symbol, and summed per pair of files. */

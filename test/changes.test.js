@@ -1,0 +1,153 @@
+// What changed since a revision, and the live map that follows the code.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { changesSince, listTracked } from '../src/git.js';
+import { changedLines } from '../src/diff.js';
+import { build, serve } from '../src/serve.js';
+import { random, withProject } from './helpers.js';
+
+const run = (dir, ...args) =>
+  execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' });
+const commit = (dir, message) => {
+  run(dir, 'add', '-A');
+  run(dir, 'commit', '-qm', message);
+};
+const lines = (n) => Array.from({ length: n }, (_, i) => `x${i} = ${i}`).join('\n');
+
+test('changed lines are found in files with any name, and new and removed files are told apart', () =>
+  withProject(
+    { 'a.py': lines(20), 'gone.py': 'x = 1\n', 'with blank "and" ü.py': lines(3), 'same.py': 'y = 1\n' },
+    async (dir) => {
+      run(dir, 'init', '-qb', 'main');
+      commit(dir, 'one');
+      const at = path.join.bind(null, dir);
+      const next = lines(20).split('\n');
+      next[4] = 'changed = 1';
+      next.splice(10, 2); // take out two lines
+      next.push('added = 1', 'added = 2');
+      fs.writeFileSync(at('a.py'), next.join('\n'));
+      fs.writeFileSync(at('with blank "and" ü.py'), `z = 1\n${lines(3)}`);
+      fs.rmSync(at('gone.py'));
+      fs.writeFileSync(at('new.py'), 'a = 1\nb = 2\n');
+      fs.writeFileSync(at('picture.xyz'), 'not on the map');
+      const c = changesSince(dir, 'main');
+      assert.deepEqual(c.files.get('a.py'), [
+        [4, 4],
+        [10, 10],
+        [18, 19],
+      ]);
+      assert.deepEqual(c.files.get('with blank "and" ü.py'), [[0, 0]]);
+      assert.deepEqual(c.removed, ['gone.py']);
+      const { model } = await build(dir, { since: 'main' });
+      const id = (p) => model.files.findIndex((f) => f.p === p);
+      assert.deepEqual(model.changes.lines[id('new.py')], [[0, 1]]);
+      assert.equal(model.changes.lines[id('same.py')], undefined);
+      assert.deepEqual(model.changes.unseen, ['picture.xyz']);
+      assert.equal(changesSince(dir, 'no-such-branch'), null);
+      // On a branch, count from where it left main, even when main has moved on.
+      run(dir, 'checkout', '-qb', 'work');
+      commit(dir, 'two');
+      run(dir, 'checkout', '-q', 'main');
+      fs.writeFileSync(at('same.py'), 'y = 2\n');
+      commit(dir, 'three');
+      run(dir, 'checkout', '-q', 'work');
+      assert.deepEqual([...changesSince(dir, 'main').files.keys()].sort(), [
+        'a.py',
+        'new.py',
+        'picture.xyz',
+        'with blank "and" ü.py',
+      ]);
+    },
+  ));
+
+test('the lines called new are exactly the ones a diff would need', () => {
+  const next = random(5);
+  for (let round = 0; round < 400; round++) {
+    const pick = () => 'abcdefgh'[Math.floor(next() * (2 + (round % 7)))];
+    const a = Array.from({ length: 1 + Math.floor(next() * 30) }, pick);
+    const b =
+      round % 3
+        ? a.flatMap((c) => (next() < 0.15 ? [] : next() < 0.2 ? [c, pick()] : [c]))
+        : Array.from({ length: 1 + Math.floor(next() * 30) }, pick);
+    if (!b.length) continue;
+    const ranges = changedLines(a.join('\n'), b.join('\n'));
+    const marked = new Set(ranges.flatMap(([p, q]) => Array.from({ length: q - p + 1 }, (_, i) => p + i)));
+    // Whatever is not marked must appear in the old text, in the same order.
+    let at = 0;
+    b.forEach((c, i) => {
+      if (marked.has(i)) return;
+      at = a.indexOf(c, at) + 1;
+      assert.ok(at > 0, `${a.join('')} > ${b.join('')}: ${JSON.stringify(ranges)}`);
+    });
+    if (a.join('') !== b.join('')) assert.ok(marked.size, 'a change went unnoticed');
+    ranges.forEach(([p, q], i) => assert.ok(p <= q && q < b.length && (!i || p > ranges[i - 1][1] + 1)));
+  }
+  assert.deepEqual(changedLines('a\r\nb\r\n', 'a\nb'), []);
+  assert.deepEqual(changedLines('', 'a\nb'), [[0, 1]]);
+  assert.deepEqual(changedLines('a\nb\nc', 'a\nc'), [[1, 1]]);
+});
+
+test('a repository cannot make git run its own programs', () =>
+  withProject({ 'a.py': 'x = 1\n', '.gitattributes': '*.py diff=evil filter=evil\n' }, async (dir) => {
+    run(dir, 'init', '-qb', 'main');
+    commit(dir, 'one');
+    const mark = path.join(dir, 'ran');
+    const evil = `touch ${mark}; cat`;
+    for (const [k, v] of Object.entries({
+      'core.fsmonitor': evil,
+      'diff.external': evil,
+      'diff.evil.command': evil,
+      'diff.evil.textconv': evil,
+      'core.pager': evil,
+      'filter.evil.clean': evil,
+      'filter.evil.smudge': evil,
+      'filter.evil.process': evil,
+    }))
+      run(dir, 'config', k, v);
+    fs.writeFileSync(path.join(dir, 'a.py'), 'x = 2\n');
+    assert.deepEqual(changesSince(dir, 'main').files.get('a.py'), [[0, 0]]);
+    assert.ok(listTracked(dir).includes('a.py'));
+    assert.equal(fs.existsSync(mark), false, 'a program from the repository ran');
+  }));
+
+const get = (url, headers = {}) =>
+  new Promise((done, fail) => {
+    http
+      .get(url, { headers }, (res) => {
+        const parts = [];
+        res
+          .on('data', (d) => parts.push(d))
+          .on('end', () => done({ status: res.statusCode, body: Buffer.concat(parts), headers: res.headers }));
+      })
+      .on('error', fail);
+  });
+
+test('the live map redraws when a file changes, and answers only to its own name', () =>
+  withProject({ 'a.py': 'def one():\n    pass\n' }, async (dir) => {
+    const log = [];
+    const live = await serve(dir, { port: 0, log: (l) => log.push(l) });
+    try {
+      const { port } = new URL(live.url);
+      const at = `http://127.0.0.1:${port}`;
+      const data = async () => JSON.parse(await (await fetch(`${at}/data.json`)).text());
+      assert.deepEqual((await data()).syms.n, ['one']);
+      assert.match((await get(`${at}/`)).body.toString(), /id="cbv-live"/);
+      assert.equal((await get(`${at}/data.json`, { Host: `evil.example:${port}` })).status, 403);
+      assert.equal((await get(`${at}/a.py`)).status, 404);
+      const stop = new AbortController();
+      const events = await fetch(`${at}/events`, { signal: stop.signal });
+      const reader = events.body.getReader();
+      await reader.read();
+      fs.writeFileSync(path.join(dir, 'a.py'), 'def one():\n    pass\n\ndef two():\n    one()\n');
+      assert.match(new TextDecoder().decode((await reader.read()).value), /event: change/);
+      stop.abort();
+      assert.deepEqual((await data()).syms.n, ['one', 'two']);
+      assert.match(log[0], /Redrawn: 1 files, 2 symbols/);
+    } finally {
+      live.close();
+    }
+  }));

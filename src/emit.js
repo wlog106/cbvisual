@@ -39,7 +39,8 @@ function escapeHtml(s) {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 }
 
-export function page(model, { inline = true } = {}) {
+/** `live` makes the page listen for changes from src/serve.js. */
+export function page(model, { inline = true, live = false } = {}) {
   const css = read('style.css').replace(
     /url\((fonts\/[^)]+)\)/g,
     (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(VIEWER, f)).toString('base64')})`,
@@ -49,7 +50,11 @@ export function page(model, { inline = true } = {}) {
     TITLE: escapeHtml(`${model.name} map`),
     CSS: css,
     JS: bundle().replace(/<\/script/gi, '<\\/script'),
-    DATA: inline ? `<script id="cbv-data" type="text/plain">${packed}</script>` : '',
+    DATA: inline
+      ? `<script id="cbv-data" type="text/plain">${packed}</script>`
+      : live
+        ? '<script id="cbv-live" type="text/plain"></script>'
+        : '',
   };
   return read('index.html').replace(/\/\*(CSS|JS)\*\/|\{\{(TITLE|DATA)\}\}/g, (_, a, b) => parts[a || b]);
 }

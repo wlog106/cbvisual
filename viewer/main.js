@@ -1,14 +1,13 @@
 // Puts the pieces together and holds the state they share.
 import { $, h, num, prefs } from './dom.js';
 import { CLASS_NAME, CODE, Graph, fileOf } from './graph.js';
-import { layout } from './layout.js';
+import { boxOf, layout, linesBox } from './layout.js';
 import { View } from './render.js';
 import { CODE_FONT, UI_FONT } from './theme.js';
 import { isShown, relationsOf } from './relations.js';
 import { LANGUAGES } from './strings.js';
 import { fullName } from './search.js';
 import { findPath } from './trace.js';
-import { linesBox } from './layout.js';
 import { Panel } from './panel.js';
 import { Finder } from './finder.js';
 import { Input } from './input.js';
@@ -26,6 +25,7 @@ class App {
     this.past = [];
     this.future = [];
     this.related = new Map();
+    this.showingChanges = Boolean(this.graph.changes);
     this.crumbs = '';
     this.path = null; // { from, to, steps } while a path is shown
     this.language = prefs.read().language in LANGUAGES ? prefs.read().language : 'en';
@@ -60,6 +60,12 @@ class App {
     this.related.clear();
     this.root = layout(this.graph.tree(this.shown), this.aspect);
     this.view.setRoot(this.root);
+    this.markChanges();
+  }
+  markChanges() {
+    const { changes } = this.graph;
+    this.view.changes = this.showingChanges && changes ? this.graph.files.filter((f) => f.changed && f.parent) : null;
+    this.view.redraw();
   }
   relations(n) {
     if (n === this.root) return null;
@@ -74,6 +80,59 @@ class App {
     const sheet = innerWidth <= NARROW;
     if (sheet) this.view.cam.inset = { l: 0, r: 0, t: 104, b: this.folded ? 64 : innerHeight * 0.42 + 56 };
     else this.view.cam.inset = { l: 0, r: this.folded ? 0 : PANEL, t: 60, b: 54 };
+  }
+
+  // ---- keeping one's place ------------------------------------------------------------------------
+  /** A name for a node that also finds it in a later map of the same repository. */
+  nameOf(n) {
+    if (n.type !== 'sym') return { type: n.type, path: n.path };
+    const same = n.file.syms.filter((s) => fullName(s) === fullName(n));
+    return { type: 'sym', path: n.file.path, name: fullName(n), nth: same.indexOf(n) };
+  }
+  findNamed(id) {
+    if (!id) return null;
+    if (id.type === 'dir') return id.path ? this.findFolder(id.path) : this.root;
+    const f = this.graph.files.find((x) => x.path === id.path);
+    if (!f?.parent || id.type === 'file') return f?.parent ? f : null;
+    return f.syms.filter((s) => fullName(s) === id.name)[id.nth] || null;
+  }
+  /** Run something that lays the map out again, and stay with what is in the middle of the view. */
+  rebuild(change) {
+    const { cam } = this.view;
+    const { selected } = this.view;
+    const id = selected && this.nameOf(selected);
+    const [cx, cy, k] = cam.get();
+    const whole = cam.fit(this.root);
+    const atHome = Math.abs(k / whole[2] - 1) < 0.02;
+    const middle = this.smallestInView();
+    const holds = this.nameOf(middle);
+    const a = boxOf(middle);
+    const spot = [(cx - a.x) / a.w, (cy - a.y) / a.h, k * a.w];
+    change();
+    this.view.hover = null;
+    this.select(this.findNamed(id));
+    cam.trip = null;
+    const now = this.findNamed(holds);
+    if (atHome || !now) cam.set(cam.fit(this.root));
+    else {
+      const b = boxOf(now);
+      cam.set([b.x + spot[0] * b.w, b.y + spot[1] * b.h, cam.clampK(spot[2] / b.w)]);
+    }
+    this.view.redraw();
+  }
+  /** Take in a newer model of the same repository, and point out what is different. */
+  update(model) {
+    const before = new Map(this.graph.files.map((f) => [f.path, f.src]));
+    this.rebuild(() => {
+      this.graph = new Graph(model);
+      this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
+      this.build();
+      this.showClasses();
+      this.showHistory();
+    });
+    this.past.length = this.future.length = 0; // they point into the old map
+    this.showHistory();
+    this.view.flash(this.graph.files.filter((f) => f.parent && before.get(f.path) !== f.src));
   }
 
   // ---- moving around --------------------------------------------------------------------------------
@@ -157,14 +216,7 @@ class App {
       return;
     }
     this.shown = next;
-    const { selected } = this.view;
-    const path = selected?.type === 'dir' ? selected.path : null;
-    this.build();
-    let again = selected && !path && isShown(selected, this.root) ? selected : null;
-    if (path) again = this.findFolder(path);
-    this.view.hover = null;
-    this.select(again);
-    this.view.fly(this.view.cam.viewOf(again || this.root));
+    this.rebuild(() => this.build());
   }
   findFolder(path) {
     let n = this.root;
@@ -233,6 +285,22 @@ class App {
       box.checked = this.shown[c];
       return h('label', {}, box, h('span', {}, this.words[name]), h('small', {}, num(this.counts[c])));
     });
+    const { changes } = this.graph;
+    if (changes) {
+      const box = h('input', {
+        type: 'checkbox',
+        id: 'show-changes',
+        onchange: (e) => {
+          this.showingChanges = e.target.checked;
+          this.markChanges();
+        },
+      });
+      box.checked = this.showingChanges;
+      const count = Object.keys(changes.lines).length;
+      boxes.push(
+        h('label', { class: 'changes' }, box, h('span', {}, this.words.changes(changes.since)), h('small', {}, num(count))),
+      );
+    }
     $('layers').replaceChildren(...boxes.filter(Boolean));
   }
   showPrefs() {
@@ -257,17 +325,19 @@ class App {
     );
     if (focused && $('prefs').contains($(focused))) $(focused).focus();
   }
-  /** Name the smallest box that still fills a good part of the view, and all that hold it. */
-  showCrumbs() {
+  /** The smallest box in the middle that still fills a good part of the view. */
+  smallestInView() {
     const { cam } = this.view;
-    const outer = (n) => (n.type === 'sym' ? n.file : n.parent);
     let n = this.view.pick(...cam.middle()) || this.root;
-    for (; n !== this.root; n = outer(n)) {
+    for (; n !== this.root; n = holderOf(n)) {
       const r = cam.rect(n);
       if (r.w > cam.w * 0.42 || r.h > cam.h * 0.5) break;
     }
+    return n;
+  }
+  showCrumbs() {
     const chain = [];
-    for (; n; n = outer(n)) chain.unshift(n);
+    for (let n = this.smallestInView(); n; n = holderOf(n)) chain.unshift(n);
     const key = chain.map((c) => `${c.type}${c.id ?? c.path}`).join('>');
     if (key === this.crumbs) return;
     this.crumbs = key;
@@ -310,6 +380,10 @@ class App {
   }
 }
 
+function holderOf(n) {
+  return n.type === 'sym' ? n.file : n.parent;
+}
+
 /** The box around several nodes. */
 function around(nodes) {
   const boxes = nodes.flatMap((n) => (n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [n]));
@@ -342,6 +416,10 @@ async function start() {
     await new Promise((done) => setTimeout(done)); // let the message paint before the long part
     self.cbv = new App(model);
     $('boot').remove();
+    if ($('cbv-live')) {
+      const refresh = async () => self.cbv.update(await loadModel());
+      new EventSource('events').addEventListener('change', refresh);
+    }
   } catch (e) {
     console.error(e);
     note.textContent = `${words.failed}: ${e.message}`;

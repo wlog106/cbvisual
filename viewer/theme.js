@@ -23,6 +23,7 @@ export const THEMES = {
     veil: 'oklch(0.93 0.006 100)',
     out: 'oklch(0.58 0.21 35)',
     onOut: 'oklch(1 0 0)',
+    change: 'oklch(0.6 0.2 142)',
     in: 'oklch(0.5 0.2 262)',
     pick: 'oklch(0.24 0.01 260)',
     code: {
@@ -54,6 +55,7 @@ export const THEMES = {
     veil: 'oklch(0.17 0.008 265)',
     out: 'oklch(0.74 0.17 48)',
     onOut: 'oklch(0.2 0.02 48)',
+    change: 'oklch(0.86 0.21 130)',
     in: 'oklch(0.72 0.14 245)',
     pick: 'oklch(0.98 0 0)',
     code: {

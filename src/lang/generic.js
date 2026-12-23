@@ -359,8 +359,8 @@ class World {
     }
     if (q.type) {
       const r = this.memberOf(f, q.type, name);
-      if (r !== null) return r;
-      if (q.sure) return null;
+      // The type is ours and has no such member: then it is a plain field, not somebody else's method.
+      if (r !== null || this.typeNamed(f, q.type) !== null) return r;
     }
     // Unknown receiver: accept only a name that has a single owner in the repo.
     if (name.length < 4 || COMMON.has(name)) return null;

@@ -1,7 +1,7 @@
 // Find the files worth mapping and put each one in a class.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { listTracked } from './git.js';
 
 export const CLASS = { code: 0, test: 1, generated: 2, docs: 3 };
 
@@ -55,20 +55,10 @@ const HEAD_LINE = /^\s*($|\/\/|\/\*|\*|#|--|;|<!--|"""|'''|package\b|['"]use str
 const MAX_CODE = 2_000_000,
   MAX_TEXT = 200_000;
 
-function listFiles(root) {
-  try {
-    const top = execFileSync('git', ['-C', root, 'rev-parse', '--show-toplevel'], { stdio: ['ignore', 'pipe', 'ignore'] });
-    if (top.length) {
-      return execFileSync('git', ['-C', root, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
-        maxBuffer: 1 << 28,
-      })
-        .toString()
-        .split('\0')
-        .filter(Boolean);
-    }
-  } catch {
-    /* not a git checkout: walk it */
-  }
+/** Paths of all files, relative to root: what git knows of, or else whatever is there. */
+export function listFiles(root) {
+  const tracked = listTracked(root);
+  if (tracked) return tracked;
   const out = [];
   const walk = (rel) => {
     for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {

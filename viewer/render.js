@@ -7,6 +7,7 @@ import { clip, fitName, hasHeader, headerSize, setFont } from './labels.js';
 import { CODE_FONT, THEMES } from './theme.js';
 
 const TEXT_ON = 6.5; // line height in pixels at which text replaces line shapes
+const FLASH_MS = 2600;
 const MAX_LINKS = 90;
 const MAX_RELATIONS = 120;
 
@@ -27,11 +28,19 @@ export class View {
     this.link = null; // reference under the pointer, while reading
     this.mark = null; // { file, line } of the last jump
     this.trail = null; // [{ node, how }] of a traced path
+    this.changes = null; // changed files, while they are shown
     this.relations = () => null; // set by the app
     this.onframe = () => {};
     this.lineWord = 'lines';
     this.colors = new Map();
     this.queued = false;
+    this.fresh = null; // { nodes, start }: files that just changed under a live map
+  }
+
+  /** Point out nodes for a moment. */
+  flash(nodes) {
+    this.fresh = nodes.length ? { nodes, start: performance.now() } : null;
+    this.redraw();
   }
 
   setRoot(root) {
@@ -146,10 +155,13 @@ export class View {
     let keep = null;
     if (this.trail) keep = this.trail.map((s) => s.node);
     else if (this.selected && related) keep = [focus, ...others];
-    const veil = keep ? this.drawVeil(focus, keep) : 0;
+    else if (!this.selected && this.changes) keep = this.changes;
+    const veil = keep ? this.drawVeil(this.trail || this.selected ? focus : null, keep) : 0;
     const near = [];
+    const above = new Set(); // folders that hold something kept: they say where it is
+    if (veil) for (const n of keep) for (let p = outer(n); p; p = outer(p)) above.add(p);
     for (const l of this.labels) {
-      if (veil && inAny(l.node, keep)) near.push(l);
+      if (veil && (above.has(l.node) || inAny(l.node, keep))) near.push(l);
       else this.drawLabel(l, 1 - veil * 1.2);
     }
     if (related) this.drawRelations(focus, rel, 1 - inside * 0.7);
@@ -157,6 +169,18 @@ export class View {
     for (const l of near) this.drawLabel(l, 1);
     if (this.hint) this.outline(this.hint, theme.pick, 2.5);
     if (this.link) this.underline(this.link);
+    if (this.fresh) this.drawFresh();
+  }
+  drawFresh() {
+    const left = 1 - (performance.now() - this.fresh.start) / FLASH_MS;
+    if (left <= 0) {
+      this.fresh = null;
+      return;
+    }
+    this.g.globalAlpha = Math.min(1, left * 2);
+    for (const n of this.fresh.nodes) this.outline(n, this.theme.change, 3 + 5 * left);
+    this.g.globalAlpha = 1;
+    this.redraw();
   }
 
   // ---- boxes ------------------------------------------------------------------------------------------
@@ -181,18 +205,19 @@ export class View {
   }
 
   drawFile(f, r, named) {
+    const lh = this.cam.lineHeight(f);
     const { g, theme, cam } = this;
     const faded = isFaded(f);
     const hue = f.region.hue;
     g.fillStyle = faded ? theme.faded : this.tint('sheet', hue);
     fillBox(g, r, 3);
     if (Math.min(r.w, r.h) >= 16) {
-      const lh = cam.lineHeight(f);
       this.drawBlocks(f, lh);
       if (lh > 0.32 && lh < TEXT_ON) this.drawShapes(f, lh);
       if (lh >= TEXT_ON) this.drawText(f, lh);
       if (named && hasHeader(f, cam.k) && lh < TEXT_ON && r.w > 90) this.nameSymbols(f, lh);
     }
+    if (this.changes && f.changed) this.drawChanges(f, r, lh);
     if (named) this.labels.push({ node: f, kind: hasHeader(f, cam.k) ? 'head' : 'centre', r, hue: faded ? null : hue });
   }
 
@@ -291,6 +316,29 @@ export class View {
       g.globalAlpha = 1;
     });
     g.textRendering = 'auto';
+  }
+
+  /** Changed lines: a band across each, never so thin that it gets lost, and a frame round the file. */
+  drawChanges(f, r, lh) {
+    const { g, theme, cam } = this;
+    const { gw } = this.textFrame(f);
+    g.fillStyle = theme.change;
+    for (const [a, b] of f.changed) {
+      for (const p of linesBox(f, a, b)) {
+        const x = cam.sx(p.x);
+        const y = cam.sy(p.y);
+        const w = p.w * cam.k;
+        const h = Math.max(2, p.h * cam.k);
+        if (x > cam.w || y > cam.h || x + w < 0 || y + h < 0) continue;
+        g.globalAlpha = lh < TEXT_ON ? 0.55 : 0.16;
+        g.fillRect(x, y, w, h);
+        g.globalAlpha = 1;
+        g.fillRect(x, y, Math.max(2, gw * 0.4), h);
+      }
+    }
+    g.strokeStyle = theme.change;
+    g.lineWidth = 1.5;
+    g.strokeRect(r.x, r.y, r.w, r.h);
   }
 
   /** Names over the blocks of a file, for as long as its text cannot be read. */

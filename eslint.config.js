@@ -27,6 +27,17 @@ export default [
     },
   },
   {
+    // A repository can make git run programs. src/git.js knows how to prevent that; nothing else does.
+    files: ['src/**', 'bin/**'],
+    ignores: ['src/git.js'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: ['child_process', 'node:child_process'].map((name) => ({ name, message: 'Run git through src/git.js' })) },
+      ],
+    },
+  },
+  {
     files: ['src/**', 'bin/**', 'test/**', 'tools/**', 'eslint.config.js'],
     languageOptions: { globals: globals.node },
   },

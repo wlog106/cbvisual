@@ -1,6 +1,7 @@
 // The panel on the right: what the selected thing is, what it uses and what uses it.
 import { $, h, num } from './dom.js';
 import { docOf, signature } from './excerpt.js';
+import { filesIn } from './graph.js';
 import { entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
 import { fullName } from './search.js';
 import { mentionOf } from './trace.js';
@@ -113,6 +114,33 @@ export class Panel {
       ),
     ];
   }
+  /** What changed inside a node since the revision the map was compared with. */
+  changes(n) {
+    const { app } = this;
+    const { words, graph } = app;
+    if (!graph.changes) return [];
+    const { since, removed, unseen } = graph.changes;
+    if (n.type === 'file') {
+      const list = n.syms.filter((s) => s.changed && s.kind !== 'proto');
+      return this.section(words.changedHere, list, (s) => this.row(s), { tone: 'change' });
+    }
+    const files = filesIn(n).filter((f) => f.changed);
+    const make = (f) => this.row(f, { count: words.changedCount(num(f.changedLines)), note: f.dir });
+    const list = this.section(
+      words.changes(since),
+      files.sort((a, b) => b.changedLines - a.changedLines),
+      make,
+      { tone: 'change' },
+    );
+    if (n !== app.root) return list;
+    const names = (all) => all.slice(0, 12).join(', ') + (all.length > 12 ? ', …' : '');
+    return [
+      list,
+      !files.length && !removed.length && !unseen.length && h('p', { class: 'sub' }, words.noChanges(since)),
+      removed.length > 0 && h('p', { class: 'sub' }, words.removed(names(removed))),
+      unseen.length > 0 && h('p', { class: 'sub' }, words.unseen(names(unseen))),
+    ];
+  }
   /** Things to do with the selected node. */
   actions(n) {
     const { app } = this;
@@ -130,6 +158,7 @@ export class Panel {
       this.facts(n.path !== n.name && n.path, `${num(n.count)} ${words.files}`, `${num(n.lines)} ${words.lines}`),
       n.doc && h('p', {}, n.doc),
       this.actions(n),
+      this.changes(n),
       this.relations(n),
       this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path })),
       this.libraries(n),
@@ -143,6 +172,7 @@ export class Panel {
       this.facts(n.dir, `${num(n.lines)} ${words.lines}`),
       n.doc && h('p', {}, n.doc),
       this.actions(n),
+      this.changes(n),
       this.section(words.contents, top, (s) => this.row(s, { count: s.weight ? num(s.weight) : '' }), { max: 14 }),
       this.relations(n),
       this.libraries(n),
@@ -219,6 +249,7 @@ export class Panel {
         langs.map(([lang, n]) => h('span', {}, h('b', {}, lang), ` ${percent(n / total)}`)),
       ),
       h('p', { class: 'sub' }, `${words.help} ${words.order}`),
+      this.changes(root),
       this.section(words.entry, entryPoints(graph), (s) => this.row(s, { name: s.file.path }), { max: 6 }),
       this.section(words.leaned, mostLeanedOn(graph), ([r, n]) => this.row(r, { count: words.leanedNote(n) })),
       this.section(words.hot, hot, (s) => this.row(s, { count: num(s.weight), note: s.file.path })),

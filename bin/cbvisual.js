@@ -2,17 +2,26 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
-import { analyse } from '../src/analyse.js';
-import { buildModel } from '../src/model.js';
+import { changesSince } from '../src/git.js';
+import { build, serve } from '../src/serve.js';
 import { writeSingle, writeSite } from '../src/emit.js';
 
 const HELP = `cbvisual <folder> [options]
 
   -o, --out <file>   output file (default: <name>.map.html in the current folder)
-      --site <dir>   write index.html + data.json into a folder instead
-      --name <name>  title shown on the map (default: folder name)
+      --site <dir>   write index.html and data.json into a folder instead
+      --serve        show the map in the browser and redraw it when the code changes
+      --port <n>     port for --serve (default: 4170)
+      --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
+      --name <name>  title of the map (default: the folder's name)
   -v, --verbose      list the files that were left out
+  -h, --help         show this text
 `;
+const fail = (message, code) => {
+  console.error(message);
+  process.exit(code);
+};
+
 let args;
 try {
   args = parseArgs({
@@ -20,46 +29,56 @@ try {
     options: {
       out: { type: 'string', short: 'o' },
       site: { type: 'string' },
+      serve: { type: 'boolean' },
+      port: { type: 'string', default: '4170' },
+      since: { type: 'string' },
       name: { type: 'string' },
       verbose: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
   });
 } catch (e) {
-  console.error(`${e.message}\n\n${HELP}`);
-  process.exit(2);
+  fail(`${e.message}\n\n${HELP}`, 2);
 }
-const {
-  values: o,
-  positionals: [dir],
-} = args;
-if (o.help || !dir) {
-  (o.help ? console.log : console.error)(HELP);
-  process.exit(o.help ? 0 : 2);
+const { values: o, positionals } = args;
+if (o.help) {
+  console.log(HELP);
+  process.exit(0);
 }
-if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) {
-  console.error(`Not a folder: ${dir}`);
-  process.exit(2);
-}
+if (positionals.length !== 1) fail(HELP, 2);
+const dir = path.resolve(positionals[0]);
+if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`Not a folder: ${positionals[0]}`, 2);
+if (o.since !== undefined && !changesSince(dir, o.since)) fail(`Not a git revision in ${positionals[0]}: ${o.since}`, 2);
 
-const t0 = Date.now();
-const result = await analyse(dir);
-if (!result.table.files.length) {
-  console.error('No readable source files found.');
-  process.exit(1);
-}
-const model = buildModel(result, { name: o.name });
-const refs = model.files.reduce((a, f) => a + f.r.length / 4, 0);
-console.log(
-  `${model.files.length} files, ${model.syms.n.length} symbols, ${refs} references (${((Date.now() - t0) / 1000).toFixed(1)} s)`,
-);
-if (result.skipped.length) console.log(`${result.skipped.length} files left out${o.verbose ? ':' : ' (-v lists them)'}`);
-if (o.verbose) for (const [p, why] of result.skipped) console.log(`  ${p}: ${why}`);
-if (o.site) {
-  writeSite(model, o.site);
-  console.log(`Wrote ${path.join(o.site, 'index.html')}`);
+const summary = (model) => {
+  const refs = model.files.reduce((t, f) => t + f.r.length / 4, 0);
+  return `${model.files.length} files, ${model.syms.n.length} symbols, ${refs} references`;
+};
+
+if (o.serve) {
+  const port = Number(o.port);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) fail(`Not a port: ${o.port}`, 2);
+  try {
+    const { url, model } = await serve(dir, { port, name: o.name, since: o.since, log: console.log });
+    console.log(summary(model));
+    console.log(`Open ${url} (Ctrl C stops)`);
+  } catch (e) {
+    fail(e.code === 'EADDRINUSE' ? `Port ${port} is taken. Choose another with --port.` : e.message, 1);
+  }
 } else {
-  const out = o.out || `${model.name}.map.html`;
-  const size = writeSingle(model, out);
-  console.log(`Wrote ${out} (${(size / 1e6).toFixed(1)} MB)`);
+  const started = Date.now();
+  const { result, model } = await build(dir, { name: o.name, since: o.since });
+  if (!model.files.length) fail('No readable source files found.', 1);
+  console.log(`${summary(model)} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  const { skipped } = result;
+  if (skipped.length) console.log(`${skipped.length} files left out${o.verbose ? ':' : ' (-v lists them)'}`);
+  if (o.verbose) for (const [file, why] of skipped) console.log(`  ${file}: ${why}`);
+  if (o.site) {
+    writeSite(model, o.site);
+    console.log(`Wrote ${path.join(o.site, 'index.html')}`);
+  } else {
+    const out = o.out || `${model.name}.map.html`;
+    const size = writeSingle(model, out);
+    console.log(`Wrote ${out} (${(size / 1e6).toFixed(1)} MB)`);
+  }
 }

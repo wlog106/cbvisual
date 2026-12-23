@@ -1,9 +1,23 @@
 // Turn the analysis into the compact JSON the viewer reads.
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { headOf } from './git.js';
 import { summarise } from './docs.js';
 
-export function buildModel({ root, table, skipped }, opts = {}) {
+/** Changed lines by file id, with the files that are gone or not on the map named apart. */
+function changesFor(files, { since, base, files: changed, removed }) {
+  const lines = {};
+  const known = new Set();
+  for (const f of files) {
+    const ranges = changed.get(f.path);
+    if (!ranges) continue;
+    known.add(f.path);
+    const last = f.src.split('\n').length - 1;
+    lines[f.id] = ranges.map(([a, b]) => [Math.min(a, last), Math.min(b, last)]);
+  }
+  return { since, base, lines, removed, unseen: [...changed.keys()].filter((p) => !known.has(p)) };
+}
+
+export function buildModel({ root, table, skipped }, { name, changes = null } = {}) {
   const { files, syms } = table;
   const kinds = [...new Set(syms.map((s) => s.kind))],
     kindId = new Map(kinds.map((k, i) => [k, i]));
@@ -17,18 +31,11 @@ export function buildModel({ root, table, skipped }, opts = {}) {
     if (base === '__init__.py' && f.doc) dirDocs[f.dir] = f.doc;
   }
   for (const f of files) if (/(^|\/)readme(\.md)?$/i.test(f.path) && f.doc) dirDocs[f.dir] ||= f.doc;
-  let commit = '';
-  try {
-    commit = execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim();
-  } catch {
-    /* no git */
-  }
   return {
     v: 1,
-    name: opts.name || path.basename(root),
-    commit,
+    name: name || path.basename(root),
+    commit: headOf(root),
+    changes: changes && changesFor(files, changes),
     skipped: skipped.length,
     langs,
     kinds,

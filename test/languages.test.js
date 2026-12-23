@@ -231,6 +231,15 @@ test('python: imports, self, constructors and attributes', () =>
     },
   ));
 
+test('a field is not mistaken for a method of the same name in another class', async () => {
+  const js =
+    'class A {\n  constructor() { this.changes = 1; this.other = 2; }\n  go() { return this.changes + this.other.changes(); }\n}\nclass B {\n  changes() {}\n}\n';
+  await check({ 'a.js': js }, { 'a.js:2 changes': null, 'a.js:3 changes': 'a.js:6' });
+  const py =
+    'class A:\n    def __init__(self):\n        self.changes = 1\n    def go(self):\n        return self.changes\n\nclass B:\n    def changes(self):\n        pass\n';
+  await check({ 'a.py': py }, { 'a.py:3 changes': null, 'a.py:5 changes': null });
+});
+
 test('typescript: named, default, namespace and re-exported imports', () =>
   check(
     {
