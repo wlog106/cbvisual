@@ -2,9 +2,21 @@
 
 A map of a codebase that you can zoom, from the architecture down to the source text.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/map-dark.webp">
+  <img src="docs/map-light.webp" alt="A map of CrowdSec: packages as coloured areas, with arrows from users to what they use">
+</picture>
+
 Everything lies on one canvas. From far away you see packages and which ones lean on which. Closer in, a package opens
 into files, files into functions, and at the end you are reading the code itself. Nothing is a separate page, so you
 always know where you are.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/code-dark.webp">
+  <img src="docs/code-light.webp" alt="The same map, zoomed in until one function can be read">
+</picture>
+
+<sup>Both pictures show [CrowdSec](https://github.com/crowdsecurity/crowdsec) 1.8.3.</sup>
 
 ```bash
 npm install
@@ -14,10 +26,16 @@ node bin/cbvisual.js path/to/repo
 This writes `<repo>.map.html`: one file with the map, the source and the viewer in it. It opens offline in any browser.
 It also contains all of the repository's source, so share it only where you would share the repository.
 
+```bash
+node bin/cbvisual.js path/to/repo --serve         # follows the code while you work on it
+node bin/cbvisual.js path/to/repo --since main    # marks what a branch has changed
+```
+
 ## Reading the map
 
 - **Arrows** point from the code that uses something to the code it uses. Users are placed above and to the left of what
   they use, so foundations collect at the bottom right. Dashed arrows go against that order, which means there is a cycle.
+  Only the strongest are drawn; the slider in the panel sets how many.
 - **Size** follows the amount of code, but less than proportionally, so small packages stay visible.
 - **Colour** only tells neighbours apart, as on a political map. Grey means tests, generated code or docs.
 
@@ -26,30 +44,47 @@ It also contains all of the repository's source, so share it only where you woul
 | Scroll, pinch, or `+` and `-` | Zoom |
 | Drag, or the arrow keys | Move |
 | Click a box | See what it uses (orange) and what uses it (blue) |
-| Double-click | Go in |
+| Click an arrow | See the references that it stands for |
+| Double-click, or `Enter` | Go in |
 | Click a name in the source | Go to its definition |
-| `/` or `Ctrl K` | Find a file or symbol |
+| `/` or `Ctrl K` | Search: `parse`, `scan.js`, `Config.Load`, `scan.js:40` |
 | `Alt ←` and `Alt →` | Go back and forward |
 | `0` | See the whole map |
 
+Whatever is selected has two buttons in the panel. **Find a path…** shows the shortest way in which one thing reaches
+another, through calls, implementations and types. **Show only neighbours** leaves out everything that has nothing to
+do with it. The address of the page follows the selection, so a link leads to the same function.
+
 The switches for light and dark, and for English and Chinese, are at the foot of the panel.
 
-## Languages
+## How far the arrows can be trusted
 
 Go, C, C++, Python, JavaScript, TypeScript, Rust, Java and Bash get symbols and arrows. Other text files are shown
-without them.
+without them. The rule is that a missing arrow is better than a wrong one: when a name cannot be settled, none is drawn.
 
-For Go, every reference is compared with the Go type checker in CI. On CrowdSec (about 200,000 lines of Go) 99.9% of
-the references are found and 99.97% of those reported are right. The other languages are resolved by scope and imports,
-without types; when a name is ambiguous the arrow is left out.
+Where a language has a tool that knows for certain, the arrows are compared with it, name by name, in CI:
+
+| Language | Compared with | On | Arrows that are right | Uses that have one |
+| --- | --- | --- | --- | --- |
+| Go | the Go type checker | CrowdSec, Hugo, Prometheus, x/tools | 100.0% | 99.7 to 99.97% |
+| TypeScript, JavaScript | the TypeScript checker | zod, RxJS, Svelte, ESLint and 5 more | 99.4% | 95.5% |
+| Python | pyright | httpx, Jinja, Rich, Scrapy, Flask, Requests | 99.8% | 96.0% |
+| C | libclang | libgit2, zstd, Lua, zlib, nanoMODBUS | 96.8% | 94.7% |
+
+In C, most of the remaining wrong ones point into another `#if` branch than the build that they were compared with. C++,
+Rust, Java and Bash are resolved with scopes, imports and simple types, and are checked only on small cases.
 
 ## Options
 
 ```
 cbvisual <folder>
-  -o, --out <file>   output file (default: <name>.map.html)
-      --site <dir>   write index.html and data.json instead of one file
+  -o, --out <file>   output file (default: <name>.map.html in the current folder)
+      --site <dir>   write index.html and data.json into a folder instead
+      --serve        show the map in the browser and redraw it when the code changes
+      --port <n>     port for --serve (default: 4170)
+      --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
       --name <name>  title of the map (default: the folder's name)
+      --force        replace files that are not maps
   -v, --verbose      list the files that were left out
 ```
 

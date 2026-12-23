@@ -19,14 +19,18 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
 
 ## Layout of the code
 
-- `src/scan.js` finds files and sorts them into code, tests, generated, docs. `src/docs.js` finds their one-line summary.
-- `src/lang/go.js` is a small type inferer for Go. `src/lang/generic.js` handles C, C++, Python, JS, TS, Rust, Java and
-  Bash with scopes and import tables. When a name cannot be settled, no arrow is drawn: a missing arrow is better than
-  a wrong one.
+- `src/scan.js` finds files and sorts them into code, tests, generated, docs. `src/docs.js` finds their one-line summary,
+  `src/entries.js` the files that start a program.
+- `src/lang/go.js` is a small type inferer for Go. The other languages share `generic.js` (scopes, what each file defines
+  and imports) and `resolve.js` (what a name means, once all files are read). `c.js`, `python.js`, `javascript.js`,
+  `java.js`, `rust.js` and `bash.js` walk the syntax trees; `preprocessor.js` decides which `#if` branch counts. When a
+  name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.
+- `src/git.js` is the only file that runs git, with everything switched off that could run other programs. `src/diff.js`
+  finds changed lines, `src/serve.js` serves the live map.
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.
 - `viewer/` runs in the browser: `graph.js` (tree and edges), `layout.js` (treemap in dependency order), `render.js`
-  (canvas), `camera.js`, `labels.js`, `panel.js`, `finder.js`, `input.js`, `main.js`. All words are in `strings.js`,
-  all canvas colours in `theme.js`.
+  (canvas), `camera.js`, `labels.js`, `panel.js`, `relations.js` (what the panel lists), `trace.js` (paths), `finder.js`
+  and `search.js`, `input.js`, `main.js`. All words are in `strings.js`, all canvas colours in `theme.js`.
 
 The viewer has no build step and no dependencies. Its modules may only use `import { a } from './b.js'` and
 `export <declaration>`, and top-level names must be unique across them, because `emit.js` joins them as text.
@@ -35,8 +39,13 @@ The viewer has no build step and no dependencies. Its modules may only use `impo
 
 ```bash
 npm run lint          # ESLint with the project's own rules, Prettier, no maps in git
-npm test              # languages, layout, colours, text
-npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed (needs Chromium)
+npm test              # languages, layout, colours, text, command line
+npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed, live map (needs Chromium)
 ```
 
-Accuracy for Go is measured against the Go type checker; the commands are at the top of `tools/compare-go.js`.
+A wrong or missing arrow becomes a case in `test/resolution.test.js`. How right the arrows are is measured against the
+compilers: `tools/compare-go.js` for Go, `tools/accuracy/run.js` for TypeScript, Python and C. The commands are at the
+top of each. CI fails below their limits; raise the limits when the numbers go up.
+
+In browser tests, wait for a frame (`page.settle()`) before asking what is under the pointer, and take numbers from the
+map itself rather than writing them down: these tests run on this repository, so its layout changes with every commit.
