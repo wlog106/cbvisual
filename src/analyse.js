@@ -12,5 +12,6 @@ export async function analyse(root) {
   const table = new Table(files);
   analyseGo(table);
   analyseGeneric(table);
+  for (const f of table.tooDeep) skipped.push([f.path, 'nested too deeply to find all names in it']);
   return { root, table, skipped };
 }

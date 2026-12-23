@@ -14,8 +14,20 @@ export class Table {
       if (f.lang) f.ix = lineIndex(f.src);
     });
     this.syms = [];
+    this.tooDeep = []; // files nested deeper than the stack is
     this.kin = []; // [symbol, what it implements or extends], for types and for their methods
     this.byPath = new Map(files.map((f) => [f.path, f]));
+  }
+
+  /** Run fn on a file. One absurdly nested file must not cost the whole map: it is then shown as plain text. */
+  guard(file, fn) {
+    try {
+      return fn();
+    } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
+      if (!this.tooDeep.includes(file)) this.tooDeep.push(file);
+      return undefined;
+    }
   }
 
   /** nameNode is where a jump lands; node is the full extent drawn on the map. */

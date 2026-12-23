@@ -1,0 +1,30 @@
+// What the walkers of all languages share.
+
+/** Languages that can refer to each other. */
+export const FAMILY = {
+  c: 'c',
+  cpp: 'c',
+  python: 'py',
+  javascript: 'js',
+  typescript: 'js',
+  tsx: 'js',
+  rust: 'rs',
+  java: 'java',
+  bash: 'sh',
+};
+
+export const SKIP = new Set([
+  'comment',
+  'line_comment',
+  'block_comment',
+  'string_literal',
+  'char_literal',
+  'raw_string_literal',
+  'number_literal',
+  'integer',
+  'float',
+  'system_lib_string',
+]);
+export const each = (n, fn) => {
+  for (const c of n.k) fn(c);
+};
