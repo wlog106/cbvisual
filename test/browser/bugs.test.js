@@ -92,8 +92,7 @@ test('double-clicking gets one to readable text, wherever one starts', () =>
       await landed(page);
     }
     const height = await page.evaluate(() => {
-      const n = cbv.view.pick(...cbv.view.cam.middle());
-      return cbv.view.cam.lineHeight(n.file || n);
+      return cbv.view.cam.lineHeight(cbv.graph.files.find((f) => f.path === 'viewer/theme.js'));
     });
     assert.ok(height > 11, `lines are ${height} px high`);
   }));
@@ -260,7 +259,8 @@ test('an arrow can be pointed at and clicked: it shows what it stands for', () =
   open({}, async (page) => {
     const [x, y, from, to] = await page.evaluate(() => {
       cbv.view.draw();
-      const { a, b, p, m, q } = cbv.view.arrows.reduce((best, r) => {
+      const between = cbv.view.arrows.filter((r) => cbv.root.areaLinks.some((l) => l[0] === r.a && l[1] === r.b));
+      const { a, b, p, m, q } = between.reduce((best, r) => {
         const long = (v) => Math.hypot(v.q.x - v.p.x, v.q.y - v.p.y);
         return long(r) > long(best) ? r : best;
       });

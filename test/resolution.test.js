@@ -553,6 +553,106 @@ int b = SIZE;
     { 'm.c:2 SIZE': 'm.c:1', 'm.c:5 SIZE': 'm.c:4' },
   ));
 
+test('c: what a header defines depends on what was defined before', () =>
+  check(
+    {
+      'conf.h': text`
+#ifndef CONF_H
+#define CONF_H
+#define WIDE 1
+#if defined(__STDC__) && !defined(MODERN)
+#  define MODERN
+#endif
+#ifdef MODERN
+typedef unsigned long word;
+#else
+typedef unsigned word;
+#endif
+#if BITS == 8 || LONG_MAX < 0x7fffffff
+#define STEP 1
+#elif defined(MODERN) && (WIDE + 1) >> 1
+#define STEP 2
+#else
+#define STEP 3
+#endif
+#ifndef FAR
+#  define FAR
+#endif
+#endif
+`,
+      'm.c': text`
+#include "conf.h"
+word FAR f(void) {
+  return STEP;
+}
+`,
+    },
+    { 'm.c:2 word': 'conf.h:8', 'm.c:2 FAR': 'conf.h:20', 'm.c:3 STEP': 'conf.h:15' },
+  ));
+
+test('c: names in brackets or made by a macro', () =>
+  check(
+    {
+      'q.h': text`
+#define PRIV(n) _x_##n
+#define ATTR __attribute__((visibility("default")))
+#define EXT(type) ATTR type
+#define N 3
+#define CALLBACK(n) (*n)
+typedef int U32;
+EXT(int) get(U32 a);
+extern int (gettop) (U32 L);
+int (one) (U32 *L);
+typedef int CALLBACK(done_cb)(const char *a);
+struct s { int CALLBACK(write)(U32 st); };
+`,
+      'q.c': text`
+#include "q.h"
+int f(U32 rep[N], int (*cb)(U32 x)) { return get(1) + gettop(2) + one(0); }
+const int PRIV(table)[] = { N };
+int PRIV(go)(int a) { return PRIV(table)[0]; }
+int get(U32 a) { return a; }
+int gettop(U32 a) { return a; }
+int one(U32 *a) { return 1; }
+done_cb last;
+`,
+    },
+    {
+      'q.c:2 U32': 'q.h:6',
+      'q.c:2 N': 'q.h:4',
+      'q.c:2 get': 'q.c:5',
+      'q.c:2 gettop': 'q.c:6',
+      'q.c:2 one': 'q.c:7',
+      'q.c:4 table': 'q.c:3',
+      'q.c:4 PRIV': 'q.h:1',
+      'q.c:8 done_cb': 'q.h:10',
+    },
+  ));
+
+test('c: a type in several headers, and a macro over a function', () =>
+  check(
+    {
+      'a/oid.h': text`
+typedef struct oid {
+  int id;
+} oid;
+`,
+      'a/array.h': 'typedef struct oid oid;\n',
+      'inner.h': text`
+#define is_error is_error_inline
+static inline int is_error_inline(int c) { return c; }
+`,
+      'err.c': 'int is_error(int c) { return c; }\n',
+      'a/m.c': text`
+#include "array.h"
+#include "oid.h"
+#include "../inner.h"
+int f(oid *o) { return is_error(o->id); }
+`,
+    },
+    { 'a/m.c:4 oid': 'a/oid.h:1', 'a/m.c:4 is_error': 'inner.h:1' },
+  ));
+
 test('cpp: classes, namespaces, overloads and typed receivers', () =>
   check(
     {

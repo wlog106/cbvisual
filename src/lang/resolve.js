@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { CLASS } from '../scan.js';
 import { BUILTIN, COMMON } from './names.js';
-import { FAMILY } from './walk.js';
+import { FAMILY, common } from './walk.js';
 
 const TEST = CLASS.test;
 const GLOBAL = new Set(
@@ -572,7 +572,13 @@ export class World {
   /** Of several definitions, those that the build shown here compiles and that parsed well. */
   liveOnes(list) {
     const { syms } = this.table;
-    for (const good of [(s) => !syms[s].lost, (s) => syms[s].live !== 0]) if (list.some(good)) list = list.filter(good);
+    const level = (s) => syms[s].live ?? 2;
+    const best = Math.max(...list.map(level));
+    // `struct git_oid;` or its typedef in one header, the struct itself in another
+    const whole = (s) => syms[s].l1 > syms[s].l0;
+    list = list.filter((s) => level(s) === best);
+    if (list.every((s) => isType(syms[s])) && list.some(whole)) list = list.filter(whole);
+    if (list.some((s) => !syms[s].lost)) list = list.filter((s) => !syms[s].lost);
     return list;
   }
   /** A definition in the same file. The preprocessor reads downwards: the last one above the use counts. */
@@ -582,23 +588,36 @@ export class World {
     const { syms } = this.table;
     if (!tag && list.some((s) => !isType(syms[s]))) list = list.filter((s) => !isType(syms[s]));
     list = this.liveOnes(list);
-    return list.findLast((s) => f.ix.at[syms[s].line] + syms[s].col <= at) ?? list[0];
+    const last = list.findLast((s) => f.ix.at[syms[s].line] + syms[s].col <= at);
+    if (last !== undefined) return last;
+    // Functions may be called above their body. A macro or a type cannot: a header has it too.
+    const id = list[0];
+    const isWord = syms[id].kind === 'macro' || isType(syms[id]) || syms[id].live === 0;
+    const other = isWord ? this.bareC1(f, name, tag, f) : null;
+    return other !== null && syms[other].kind === syms[id].kind ? other : id;
   }
-  bareC1(f, name, tag) {
+  bareC1(f, name, tag, except = null) {
     const { syms } = this.table;
     const reach = this.closure(f);
     const isHeader = (g) => /\.(h|hh|hpp|hxx|inl)$/.test(g.path);
     const visible = (s) => {
       const g = syms[s].file;
-      if (reach.has(g)) return isHeader(g) || !g.priv.has(name); // static in a header: a copy for everyone
+      if (f.included.has(g)) return isHeader(g) || !g.priv.has(name); // static in a header: a copy for everyone
+      if (reach.has(g)) return !g.priv.has(name) && /^(func|method|var|proto)$/.test(syms[s].kind);
       return !g.priv.has(name) && /^(func|var)$/.test(syms[s].kind) && (g.cls !== TEST || f.cls === TEST);
     };
-    const all = (this.names.get(`c ${name}`) || []).filter((s) => this.fitsC(s, tag) && visible(s));
+    const all = (this.names.get(`c ${name}`) || []).filter((s) => syms[s].file !== except && this.fitsC(s, tag) && visible(s));
     // Nothing that this file includes declares it: strlen, errno and the like. But some headers
     // count on being included after others.
     if (!all.some((s) => reach.has(syms[s].file))) return this.throughIncluder(f, name, tag);
     let c = all.filter((s) => syms[s].kind !== 'proto');
-    if (!tag && c.some((s) => !isType(syms[s]))) c = c.filter((s) => !isType(syms[s]));
+    if (c.some((s) => syms[s].live !== 0)) c = c.filter((s) => syms[s].live !== 0);
+    // What this file reads itself comes before what it may be linked with.
+    if (c.some((s) => f.included.has(syms[s].file))) c = c.filter((s) => f.included.has(syms[s].file));
+    // Words are replaced before anything is called: a macro comes before a function of its name.
+    const macros = c.filter((s) => syms[s].kind === 'macro' && reach.has(syms[s].file) && isHeader(syms[s].file));
+    if (macros.length) c = macros;
+    else if (!tag && c.some((s) => !isType(syms[s]))) c = c.filter((s) => !isType(syms[s]));
     c = this.liveOnes(c);
     if (!c.length) return nearestSym(this.table, f, all);
     if (c.length === 1) return c[0];
@@ -630,6 +649,7 @@ export class World {
           seen.add(s.file);
           stack.push(s.file);
         }
+    f.included = new Set(seen);
     // foo.h is implemented by foo.c next to it
     for (const h of [...seen])
       for (const x of this.stem.get(
@@ -643,13 +663,6 @@ export class World {
   }
 }
 
-function common(a, b) {
-  const x = a.split('/'),
-    y = b.split('/');
-  let i = 0;
-  while (i < x.length && x[i] === y[i]) i++;
-  return i;
-}
 function nearest(f, c) {
   if (c.length < 2) return c[0] || null;
   return c.map((x) => [common(f.dir, x.dir) * 100 - x.path.split('/').length, x]).sort((a, b) => b[0] - a[0])[0][1];

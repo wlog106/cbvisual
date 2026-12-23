@@ -1,0 +1,10 @@
+{
+  "name": "cbvisual-accuracy",
+  "private": true,
+  "type": "module",
+  "description": "The type checkers that arrows are compared with. Kept apart so that nobody else has to install them.",
+  "dependencies": {
+    "pyright": "1.1.414",
+    "typescript": "5.9.3"
+  }
+}

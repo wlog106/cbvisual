@@ -1,6 +1,6 @@
 // C and C++ share one grammar and one walker.
 import { field, fields, child } from '../parse.js';
-import { isTaken } from './preprocessor.js';
+
 import { SKIP, each } from './walk.js';
 
 const NOTHING = { k: [] };
@@ -9,22 +9,28 @@ const SMART = /^(unique_ptr|shared_ptr|weak_ptr|optional|reference_wrapper|atomi
 
 export function walkC(root, x) {
   const cpp = x.f.lang === 'cpp';
+  const levelOf = (n) => x.world.branches.level(x.f, x.f.ix.pos(n.s)[0]);
+  const nameType = (name, id) => {
+    const { syms } = x.table;
+    if (!(syms[x.f.types.get(name)]?.live > syms[id].live)) x.f.types.set(name, id);
+  };
   /** Define a name. Of several definitions, the one in the #if branch that is compiled counts. */
   const define = (name, kind, node, nameNode, owner = null) => {
     const { syms } = x.table;
     const old = owner ? undefined : syms[x.f.top.get(name)];
     const id = x.def(name, kind, node, nameNode, owner);
     const sym = syms[id];
-    sym.live = isTaken(node, x.f.src, x.world.defined, cpp);
+    sym.live = levelOf(node);
     sym.lost = isLost(node);
     if (owner) return id;
     if (kind !== 'proto') x.f.defs.set(name, [...(x.f.defs.get(name) || []), id]);
     const isType = kind === 'type' || kind === 'class';
-    if (isType && !(syms[x.f.types.get(name)]?.live > sym.live)) x.f.types.set(name, id);
+    if (isType) nameType(name, id);
     // A function and a struct of the same name are two things; the bare name means the function.
     if (old && old.kind !== 'proto' && (old.live > sym.live || (isType && old.kind === 'func'))) x.f.top.set(name, old.id);
     return id;
   };
+
   const constants = (list, owner) => {
     for (const m of list.k) {
       if (m.t !== 'enumerator') continue;
@@ -38,25 +44,42 @@ export function walkC(root, x) {
     for (let q = n.p; q; q = q.p) if (q.t === 'ERROR') return true;
     return false;
   };
+  const isNamedByMacro = (name) => /^[A-Z_\d]+$/.test(name) && x.world.defined.names.has(name);
+  const NAMES = /^(identifier|field_identifier|type_identifier|qualified_identifier|destructor_name|operator_name)$/;
   const declName = (n) => {
-    while (
-      n &&
-      !['identifier', 'field_identifier', 'type_identifier', 'qualified_identifier', 'destructor_name', 'operator_name'].includes(
-        n.t,
-      )
-    ) {
-      const d = field(n, 'declarator') || n.k.find((c) => /declarator$|identifier$/.test(c.t));
-      if (!d) return null;
-      n = d;
-    }
-    return n;
+    while (n && !NAMES.test(n.t)) n = field(n, 'declarator') || n.k.find((c) => /declarator$|identifier$/.test(c.t)) || null;
+    return (n && wrapped(n)) || n;
   };
+  /**
+   * The name inside `int PRIV(name)(int a)`, `typedef int GIT_CALLBACK(name)(void)` or
+   * `extern int (name)(void)`, which the grammar takes for a function that returns a function.
+   */
+  const wrapped = (n) => {
+    const p = n.p;
+    if (p?.t !== 'function_declarator' || (p.p.t !== 'function_declarator' && !isNamedByMacro(x.text(n)))) return null;
+    const list = field(p, 'parameters')?.k || [];
+    if (list.length !== 1 || list[0].k.length !== 1 || list[0].k[0].t !== 'type_identifier') return null;
+    if (isNamedByMacro(x.text(n)) && !wrappers.has(n.s)) {
+      wrappers.add(n.s);
+      x.want(n);
+    }
+    return list[0].k[0];
+  };
+  const wrappers = new Set(); // where macros such as PRIV were noted already
   const isFunc = (n) => {
     while (n) {
-      if (n.t === 'function_declarator') return n;
+      if (n.t === 'function_declarator') {
+        const inner = field(n, 'declarator');
+        return n.p.t !== 'function_declarator' && inner && NAMES.test(inner.t) && wrapped(inner) ? null : n;
+      }
       n = field(n, 'declarator') || (/declarator$/.test(n.t) ? n.k.find((c) => /declarator$/.test(c.t)) : null);
     }
     return null;
+  };
+  /** `int (*f)(void)` is a variable, `int (f)(void)` a function that no macro may replace. */
+  const isPointer = (fd) => {
+    const d = field(fd, 'declarator');
+    return d?.t === 'parenthesized_declarator' && d.k[0]?.t !== 'identifier';
   };
   const isStatic = (n) => n.k.some((c) => c.t === 'storage_class_specifier' && x.text(c) === 'static');
   // ---- types, in the form of World.typeOf (C++ only: C has no methods to find) ----
@@ -177,7 +200,7 @@ export function walkC(root, x) {
       name = x.text(q);
       at = q;
     }
-    if (/^[A-Z_\d]+$/.test(name) && x.world.defined.names.has(name)) return each(n, body); // PRIV(name)(…) {: named by a macro
+
     const ext = n.p.t === 'template_declaration' ? n.p : n;
     const sym = define(name, own ? 'method' : 'func', ext, at, own);
     if (cpp) {
@@ -219,7 +242,7 @@ export function walkC(root, x) {
     const id = define(name, n.t === 'class_specifier' ? 'class' : 'type', extent, nm);
     if (alias) {
       x.f.top.set(x.text(alias), id);
-      x.f.types.set(x.text(alias), id);
+      nameType(x.text(alias), id);
     }
     const base = child(n, 'base_class_clause');
     if (base)
@@ -243,12 +266,8 @@ export function walkC(root, x) {
             for (const d of fields(m, 'declarator')) {
               const i = declName(d);
               if (!i) continue;
-              if (
-                isFunc(d) && d.t !== 'function_declarator'
-                  ? false
-                  : isFunc(d) && field(isFunc(d), 'declarator')?.t !== 'parenthesized_declarator'
-              )
-                announce(m, d, i, name);
+              // In C these are fields that point to functions.
+              if (cpp && d.t === 'function_declarator' && !isPointer(d)) announce(m, d, i, name);
               else x.f.fieldTypes.set(`${name}.${x.text(i)}`, ty || OTHER);
             }
             const t = field(m, 'type');
@@ -267,9 +286,11 @@ export function walkC(root, x) {
   };
   const macro = (n) => {
     const id = field(n, 'name');
+    if (/^(const|inline|static|extern|volatile|register|restrict|signed|void|int|bool|true|false)$/.test(x.text(id))) return; // for old compilers
     const v = field(n, 'value');
     const first = x.f.src.slice(n.p.s, n.p.s + 200);
-    const guard = !v && /^\s*#\s*(?:ifndef\s+|if\s+!\s*defined\s*\(?\s*)(\w+)/.exec(first)?.[1];
+    const guard =
+      !v && n.p.e - n.p.s > x.f.src.length / 2 && /^\s*#\s*(?:ifndef\s+|if\s+!\s*defined\s*\(?\s*)(\w+)/.exec(first)?.[1];
     if (v || n.t === 'preproc_function_def' || guard !== x.text(id)) define(x.text(id), 'macro', n, id);
   };
   const top = (n) => {
@@ -278,7 +299,7 @@ export function walkC(root, x) {
         const p = field(n, 'path');
         if (!p) return;
         const spec = x.text(p).replace(/^["<]|[">]$/g, '');
-        return void x.f.star.push({ spec, node: p, live: isTaken(n, x.f.src, x.world.defined, cpp) });
+        return void x.f.star.push({ spec, node: p, live: levelOf(n) });
       }
       case 'preproc_def':
       case 'preproc_function_def':
@@ -315,6 +336,7 @@ export function walkC(root, x) {
           const i = declName(d);
           if (i) {
             const s = define(x.text(i), ahead ? 'proto' : 'type', n, i);
+            naming = i;
             x.within(s, () => {
               if (t) body(t);
               body(d);
@@ -343,7 +365,7 @@ export function walkC(root, x) {
           const i = declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
           if (!i) continue;
           const fd = d.t !== 'init_declarator' && isFunc(d);
-          if (fd && field(fd, 'declarator')?.t !== 'parenthesized_declarator') {
+          if (fd && !isPointer(fd)) {
             const s = x.def(x.text(i.t === 'qualified_identifier' ? i.k[i.k.length - 1] : i), 'proto', n, i);
             x.within(s, () => body(field(fd, 'parameters')));
             continue;
@@ -353,12 +375,23 @@ export function walkC(root, x) {
             if (d.t === 'init_declarator') body(field(d, 'value'));
             continue;
           }
+
           const s = define(x.text(i), 'var', n, i);
           if (isStatic(n)) x.f.priv.add(x.text(i));
           const v = d.t === 'init_declarator' && field(d, 'value');
           if (v) x.within(s, () => body(v));
         }
         return;
+      }
+      case 'expression_statement': {
+        // `int (name) (State *s);` looks like a call of a call
+        const outer = n.k[0]?.t === 'call_expression' ? field(n.k[0], 'function') : null;
+        const id = outer?.t === 'call_expression' ? field(outer, 'arguments').k : [];
+        if (id.length === 1 && id[0].t === 'identifier' && field(outer, 'function').t === 'primitive_type') {
+          const s = x.def(x.text(id[0]), 'proto', n, id[0]);
+          return x.within(s, () => body(field(n.k[0], 'arguments')));
+        }
+        return body(n);
       }
       default:
         if (!SKIP.has(n.t)) body(n);
@@ -413,6 +446,8 @@ export function walkC(root, x) {
       case 'optional_parameter_declaration': {
         const t = field(n, 'type');
         if (t) body(t);
+        const d = field(n, 'declarator');
+        if (d) declSizes(d);
         return;
       }
       case 'qualified_identifier': {
@@ -453,7 +488,7 @@ export function walkC(root, x) {
   };
   const declSizes = (d) => {
     for (const c of d.k)
-      if (c.f === 'size') body(c);
+      if (c.f === 'size' || c.t === 'parameter_list') body(c);
       else if (/declarator$/.test(c.t)) declSizes(c);
   };
   const clsOf = (s) => {

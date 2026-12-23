@@ -28,3 +28,12 @@ export const SKIP = new Set([
 export const each = (n, fn) => {
   for (const c of n.k) fn(c);
 };
+
+/** How many folders two paths share from the root on. */
+export function common(a, b) {
+  const x = a.split('/');
+  const y = b.split('/');
+  let i = 0;
+  while (i < x.length && x[i] === y[i]) i++;
+  return i;
+}

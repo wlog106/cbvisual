@@ -199,7 +199,7 @@ export class Input {
       return;
     }
     const asking = app.finder.from;
-    const arrow = !asking && view.arrowAt(...p);
+    const arrow = !asking && !twice && view.arrowAt(...p); // a double-click means the box behind it
     if (arrow) {
       this.leave();
       app.showArrow(arrow.a, arrow.b);

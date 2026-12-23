@@ -2,7 +2,7 @@
 // settled inside the file are queued as "wants" and resolved once all files have been read.
 // The rule throughout: a missing arrow is better than a wrong one.
 import { parse } from '../parse.js';
-import { hideMacroWords, macrosDefinedIn } from './preprocessor.js';
+import { Branches, hideMacroWords, macrosDefinedIn } from './preprocessor.js';
 import { World } from './resolve.js';
 import { FAMILY } from './walk.js';
 import { walkC } from './c.js';
@@ -31,7 +31,9 @@ class Scope {
 export function analyseGeneric(table) {
   const files = table.files.filter((f) => f.lang && f.lang !== 'go');
   const world = new World(table, files);
-  world.defined = macrosDefinedIn(files.filter((f) => FAMILY[f.lang] === 'c'));
+  const inC = files.filter((f) => FAMILY[f.lang] === 'c');
+  world.branches = new Branches(inC);
+  world.defined = macrosDefinedIn(inC, world.branches);
   for (const f of files) {
     const ctx = new Ctx(table, world, f);
     let { src } = f;

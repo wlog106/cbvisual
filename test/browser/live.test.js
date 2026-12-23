@@ -34,7 +34,7 @@ test('an edit shows up without a reload, marked, and nothing jumps', () =>
         cbv.go(s);
         self.stay = 'same page';
         const r = cbv.view.cam.rect(s);
-        return { path: s.file.path, name: s.name, x: r.x, y: r.y, w: r.w };
+        return { path: s.file.path, name: s.name, x: r.x, y: r.y, size: cbv.view.cam.lineHeight(s.file) };
       });
       const other = await page.evaluate(
         (p) => cbv.graph.files.find((f) => f.path !== p && f.parent && f.lang === 'go').path,
@@ -52,7 +52,7 @@ test('an edit shows up without a reload, marked, and nothing jumps', () =>
           name: s.name,
           x: r.x,
           y: r.y,
-          w: r.w,
+          size: cbv.view.cam.lineHeight(s.file),
           marked: added.changed,
           files: cbv.view.changes.map((f) => f.path),
         };
@@ -60,7 +60,7 @@ test('an edit shows up without a reload, marked, and nothing jumps', () =>
       assert.equal(later.stay, 'same page', 'the page was not reloaded');
       assert.deepEqual([later.path, later.name], [spot.path, spot.name], 'the selection stays');
       assert.ok(
-        Math.abs(later.w - spot.w) < 2 && Math.hypot(later.x - spot.x, later.y - spot.y) < 25,
+        Math.abs(later.size / spot.size - 1) < 0.02 && Math.hypot(later.x - spot.x, later.y - spot.y) < 25,
         `the view moved: ${JSON.stringify([spot, later])}`,
       );
       assert.equal(later.marked, true);

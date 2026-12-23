@@ -68,3 +68,24 @@ jobs:
         env: { GOTOOLCHAIN: auto }
       - run: ./oracle-go subject > truth.tsv
       - run: node tools/compare-go.js subject truth.tsv --precision 99.99 --recall 99.9 --show 20
+
+  # The same for TypeScript, Python and C, against the TypeScript checker, pyright and libclang.
+  accuracy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: [ts, py, c]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: '**/package-lock.json' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: npm ci --ignore-scripts
+      - run: npm ci --ignore-scripts
+        working-directory: tools/accuracy
+      - run: pip install libclang==18.1.1
+        if: matrix.lang == 'c'
+      - run: node tools/accuracy/run.js ${{ matrix.lang }} --show 15 --python python

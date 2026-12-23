@@ -1,15 +1,36 @@
 // The C preprocessor, as far as a map needs it: which #if branch counts, and which words are there
-// only for the compiler. The map shows one build, the most common one: Linux, gcc, C11.
-import { field } from '../parse.js';
+// only for the compiler. The map shows one build, the most common one: Linux, gcc, C11, no options.
+import { common } from './walk.js';
 
 const NO = 0;
 const MAYBE = 1;
 const YES = 2;
 const ELSEWHERE =
-  /WIN32|WIN64|WINDOWS|_MSC_|MINGW|CYGWIN|__APPLE__|__MACH__|BORLANDC|SUNPRO|WATCOM|__OS2__|__VMS|AMIGA|MSDOS|__arm|ARM64|__aarch64__|BIG_ENDIAN/;
+  /WIN32|WIN64|WINDOWS|_MSC_|MINGW|CYGWIN|__APPLE__|__MACH__|BORLANDC|SUNPRO|WATCOM|__OS2__|__VMS|AMIGA|MSDOS|__arm|ARM64|__aarch64__|__clang|__INTEL|BIG_ENDIAN__$/;
 const HERE =
-  /^(__GNUC__|__STDC__|__STDC_VERSION__|__STDC_HOSTED__|__linux__|__unix__|__x86_64__|__LP64__|__ELF__|__SIZE_TYPE__|__has_\w+|__SIZEOF_\w+)$/;
-const VALUE = { __STDC_VERSION__: 201112, __GNUC__: 13, __cplusplus: 201703 };
+  /^(__(GNUC|STDC|STDC_HOSTED|linux|gnu_linux|unix|x86_64|amd64|LP64|ELF|CHAR_BIT|GLIBC|SSE2?|OPTIMIZE|FILE|LINE|COUNTER)__|_LP64|__GLIBC__|__has_\w+|__SIZE\w*__|__SIZEOF_\w+__|__\w+_(TYPE|MAX)__|__GCC_\w+|linux|unix)$/;
+const VALUE = {
+  __STDC_VERSION__: 201112,
+  __GNUC__: 13,
+  __GNUC_MINOR__: 2,
+  __BYTE_ORDER__: 1234,
+  __ORDER_LITTLE_ENDIAN__: 1234,
+  __ORDER_BIG_ENDIAN__: 4321,
+  __SIZEOF_POINTER__: 8,
+  __SIZEOF_LONG__: 8,
+  __SIZEOF_INT__: 4,
+  CHAR_BIT: 8,
+  INT_MAX: 2 ** 31 - 1,
+  UINT_MAX: 2 ** 32 - 1,
+  LONG_MAX: 2 ** 63,
+  ULONG_MAX: 2 ** 64,
+  SIZE_MAX: 2 ** 64,
+  LLONG_MAX: 2 ** 63,
+  ULLONG_MAX: 2 ** 64,
+};
+// Names of the C library that a repository may define for systems without them.
+const STANDARD =
+  /^(SEEK_(SET|CUR|END)|(SCHAR|UCHAR|CHAR|SHRT|USHRT|INT|LONG|LLONG|SSIZE|U?INT(PTR|MAX|\d+))_(MIN|MAX)|PATH_MAX|S_I[A-Z]{3,6}|O_(RDONLY|WRONLY|RDWR|CREAT|EXCL|TRUNC|APPEND|NONBLOCK|CLOEXEC)|SIG[A-Z]{3,5}|E(INTR|AGAIN|INVAL|NOENT|EXIST|WOULDBLOCK|OVERFLOW|LOOP)|STD(IN|OUT|ERR)_FILENO|EXIT_(SUCCESS|FAILURE)|M_(PI|E)|CLOCK_(MONOTONIC|REALTIME)|NULL|EOF)$/;
 
 const DECORATION = /^(extern|static|inline|const|register|volatile|restrict|far|__?\w+|\[\[.*|"C")(?=[\s(]|$)/;
 
@@ -17,74 +38,269 @@ const DECORATION = /^(extern|static|inline|const|register|volatile|restrict|far|
  * What the files of the repository define: all names, and the `noise` among them, words that
  * expand to nothing or to an attribute, such as ZEXPORT or GIT_FORMAT_PRINTF(1, 2).
  */
-export function macrosDefinedIn(files) {
-  const names = new Set();
-  const meaning = new Set();
-  const calls = new Set();
+export function macrosDefinedIn(files, branches) {
+  const defs = [];
   for (const f of files) {
-    for (const [, name, params, rest] of f.src.matchAll(/#[ \t]*define[ \t]+(\w+)(\([^)\n]*\))?([^\n]*)/g)) {
-      names.add(name);
-      if (params) calls.add(name);
-      const text = rest.replace(/\/\*.*?(\*\/|$)|\/\/.*/g, '').trim();
-      if (text && !DECORATION.test(text)) meaning.add(name);
-    }
+    f.src.split('\n').forEach((line, i) => {
+      const [, name, params, rest] = /^[ \t]*#[ \t]*define[ \t]+(\w+)(\([^)]*\))?(.*)/.exec(line) || [];
+      if (!name) return;
+      const dead = branches.level(f, i) === NO; // ZEXPORT stands for WINAPI, but not here
+      defs.push({ name, params, dead, text: rest.replace(/\/\*.*?(\*\/|$)|\/\/.*/g, '').trim() });
+    });
   }
-  const noise = [...names].filter((n) => !meaning.has(n) && n.length > 2);
+  const names = new Set(defs.map((d) => d.name));
+  const live = defs.filter((d) => !d.dead);
+  let noise = new Set();
+  // Macros are built from other macros, so look again until nothing new turns up.
+  for (let size = -1; noise.size !== size;) {
+    size = noise.size;
+    const meaning = new Set();
+    for (const { name, text } of live) if (text && !DECORATION.test(text) && !noise.has(/^\w*/.exec(text)[0])) meaning.add(name);
+    noise = new Set(live.map((d) => d.name).filter((n) => !meaning.has(n) && n.length > 2));
+  }
+  const calls = new Set(defs.filter((d) => d.params).map((d) => d.name));
+  // GIT_EXTERN(type) stands for some attributes and then the type.
+  const wraps = new Set();
+  for (const { name, params, text } of live) {
+    const only = /^\(\s*(\w+)\s*\)$/.exec(params || '')?.[1];
+    if (only && noise.has(name) && new RegExp(`(^|\\W)${only}(\\s+__\\w+)?$`).test(text)) wraps.add(name);
+  }
   const either = (list) => (list.length ? new RegExp(`(?<!\\w)(${list.join('|')})(?!\\w)`, 'g') : null);
-  return { names, words: either(noise.filter((n) => !calls.has(n))), calls: either(noise.filter((n) => calls.has(n))) };
-}
-
-/** Is this node in a branch that is compiled? 0 no, 1 cannot tell, 2 yes. */
-export function isTaken(node, src, defined, cpp) {
-  let sure = YES;
-  for (let n = node; n?.p; n = n.p) {
-    const up = n.p;
-    if (!/^preproc_(if|ifdef|elif|else)$/.test(up.t) || n.f === 'condition' || n.f === 'name') continue;
-    const own = up.t === 'preproc_else' ? YES : holdsTrue(up, src, defined, cpp);
-    sure = Math.min(sure, n.f === 'alternative' ? YES - own : own);
-  }
-  return sure;
-}
-
-function holdsTrue(n, src, defined, cpp) {
-  const text = (e) => src.slice(e.s, e.e);
-  const isDefined = (w) => {
-    if (w === '__cplusplus') return cpp ? YES : NO;
-    if (ELSEWHERE.test(w)) return NO;
-    return HERE.test(w) ? YES : defined.names.has(w) ? MAYBE : NO;
+  return {
+    names,
+    words: either([...noise].filter((n) => !calls.has(n))),
+    calls: either([...noise].filter((n) => calls.has(n))),
+    wraps,
   };
-  const name = field(n, 'name');
-  if (name) return /^#\s*ifndef/.test(src.slice(n.s, n.s + 12)) ? YES - isDefined(text(name)) : isDefined(text(name));
-  const value = (e) => {
-    if (!e) return MAYBE;
-    switch (e.t) {
-      case 'parenthesized_expression':
-        return value(e.k[0]);
-      case 'preproc_defined':
-      case 'identifier':
-        return isDefined(text(e.t === 'identifier' ? e : e.k[0]));
-      case 'number_literal':
-        return Number.parseInt(text(e), 0) ? YES : NO;
-      case 'unary_expression':
-        return text(e)[0] === '!' ? YES - value(e.k[0]) : MAYBE;
-      case 'binary_expression': {
-        const [a, b] = e.k;
-        const op = src
-          .slice(a.e, b.s)
-          .replace(/\/\*.*?\*\//gs, '')
-          .trim();
-        if (op === '&&') return Math.min(value(a), value(b));
-        if (op === '||') return Math.max(value(a), value(b));
-        const v = VALUE[text(a)];
-        const w = Number.parseInt(text(b), 10);
-        if (v === undefined || Number.isNaN(w)) return ELSEWHERE.test(text(a)) ? NO : MAYBE;
-        return { '>=': v >= w, '>': v > w, '<': v < w, '<=': v <= w, '==': v === w, '!=': v !== w }[op] ? YES : NO;
+}
+
+/**
+ * Reads the directives of a file from top to bottom, as the preprocessor does, but with three
+ * answers: a branch is compiled, is not, or depends on things that the repository does not settle.
+ */
+export class Branches {
+  constructor(files) {
+    this.seen = new Map(); // file -> { levels by line, defs, includes }
+    this.byName = new Map(); // last part of the path -> files
+    this.definers = new Map(); // name -> files that define it
+    for (const f of files) {
+      const base = f.path.split('/').pop();
+      this.byName.set(base, [...(this.byName.get(base) || []), f]);
+      for (const m of f.src.matchAll(/^[ \t]*#[ \t]*define[ \t]+(\w+)/gm)) {
+        if (!this.definers.has(m[1])) this.definers.set(m[1], new Set());
+        this.definers.get(m[1]).add(f);
       }
-      default:
-        return MAYBE;
     }
-  };
-  return value(field(n, 'condition'));
+  }
+  /** Is this line compiled? 0 no, 1 cannot tell, 2 yes. */
+  level(f, line) {
+    return this.read(f).levels[line] ?? YES;
+  }
+  read(f) {
+    let r = this.seen.get(f);
+    if (r) return r;
+    const lines = withoutComments(f.src).split('\n');
+    r = { levels: new Uint8Array(lines.length), defs: new Map(), includes: [], file: f, cpp: f.lang === 'cpp' };
+    this.seen.set(f, r); // before reading on: headers include each other
+    const open = []; // { outer, rest }: the level around an #if, and what is left for its other branches
+    let now = YES;
+    let i = 0;
+    while (i < lines.length) {
+      const m = /^[ \t]*#[ \t]*(ifdef|ifndef|if|elif|else|endif|define|undef|include)\b(.*)/.exec(lines[i]);
+      const first = i;
+      let text = m?.[2] || '';
+      if (m) for (; /\\\s*$/.test(text) && i + 1 < lines.length; i++) text = text.replace(/\\\s*$/, ` ${lines[i + 1]}`);
+      i++;
+      const word = /^\s*(\w+)/.exec(text)?.[1];
+      const top = open.at(-1);
+      switch (m?.[1]) {
+        case 'if':
+        case 'ifdef':
+        case 'ifndef': {
+          const c =
+            m[1] === 'if' ? this.holds(text, r) : m[1] === 'ifdef' ? this.isDefined(word, r) : YES - this.isDefined(word, r);
+          open.push({ outer: now, rest: YES - c });
+          now = Math.min(now, c);
+          break;
+        }
+        case 'elif':
+          if (!top) break;
+          {
+            const c = this.holds(text, r);
+            now = Math.min(top.outer, top.rest, c);
+            top.rest = Math.min(top.rest, YES - c);
+          }
+          break;
+        case 'else':
+          if (top) now = Math.min(top.outer, top.rest);
+          break;
+        case 'endif':
+          if (top) now = open.pop().outer;
+          break;
+        case 'define': {
+          const old = r.defs.get(word);
+          const value = text.replace(/^\s*\w+/, '');
+          if (now === YES || (now === MAYBE && !old))
+            r.defs.set(word, { level: now, value: value[0] === '(' ? null : value.trim() });
+          break;
+        }
+        case 'undef':
+          if (now !== NO) r.defs.set(word, { level: now === YES ? NO : MAYBE, value: null });
+          break;
+        case 'include':
+          if (now !== NO) {
+            const g = this.find(f, /["<]([^">]+)[">]/.exec(text)?.[1]);
+            if (g) {
+              this.read(g);
+              r.includes.push(g);
+            }
+          }
+          break;
+        default:
+      }
+      // A directive counts with what is around it, so that names in a condition are found.
+      const around = /^(if|elif|else|endif)/.test(m?.[1] || '') ? (open.at(-1)?.outer ?? now) : now;
+      r.levels.fill(around, first, i);
+    }
+    return r;
+  }
+  find(f, spec) {
+    if (!spec) return null;
+    const all = (this.byName.get(spec.split('/').pop()) || []).filter(
+      (g) => g.path === spec || g.path.endsWith(`/${spec.replace(/^(\.\.?\/)+/, '')}`),
+    );
+    return all.sort((a, b) => common(f.path, b.path) - common(f.path, a.path))[0] || null;
+  }
+  /** Files that may be read before this one in some build: those that include it, and all that they include. */
+  around(f) {
+    if (!this.users) {
+      this.users = new Map();
+      this.uses = new Map();
+      for (const list of this.byName.values()) {
+        for (const g of list) {
+          const to = [...g.src.matchAll(/^[ \t]*#[ \t]*include[ \t]*["<]([^">]+)[">]/gm)]
+            .map((m) => this.find(g, m[1]))
+            .filter(Boolean);
+          this.uses.set(g, to);
+          for (const h of to) this.users.set(h, [...(this.users.get(h) || []), g]);
+        }
+      }
+    }
+    const r = this.read(f);
+    if (r.around) return r.around;
+    const reach = (from, next) => {
+      const all = new Set(from);
+      for (const g of all) for (const h of next.get(g) || []) all.add(h);
+      return all;
+    };
+    return (r.around = reach(reach([f], this.users), this.uses));
+  }
+  /** What is known about a name: { level, value }. */
+  lookup(name, r, seen = new Set()) {
+    seen.add(r);
+    const own = r.defs.get(name);
+    if (own) return own;
+    for (let i = r.includes.length - 1; i >= 0; i--) {
+      const g = this.seen.get(r.includes[i]);
+      const hit = seen.has(g) ? null : this.lookup(name, g, seen);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  isDefined(name, r) {
+    if (name === '__cplusplus') return r.cpp ? YES : NO;
+    if (ELSEWHERE.test(name)) return NO;
+    const d = this.lookup(name, r);
+    if (d) return d.level;
+    if (HERE.test(name) || STANDARD.test(name) || name in VALUE) return YES;
+    // Another file defines it, perhaps before including this one. This file may do so further down.
+    for (const g of this.definers.get(name) || []) if (g !== r.file && this.around(r.file).has(g)) return MAYBE;
+    return NO;
+  }
+  holds(text, r) {
+    const v = this.evaluate(text, r, 0);
+    return v === null ? MAYBE : v ? YES : NO;
+  }
+  /** The value of a condition, or null. Names that mean nothing count as 0, as in C. */
+  evaluate(text, r, depth) {
+    const tokens = text.match(/\w+|&&|\|\||[<>=!]=|<<|>>|\S/g) || [];
+    if (depth > 8 || tokens.length > 400) return null;
+    let i = 0;
+    const word = (w) => {
+      if (/^\d/.test(w)) return Number(w.replace(/[uUlL]+$/, '')) || Number.parseInt(w, 10) || 0;
+      if (tokens[i] === '(') {
+        for (let d = 0; i < tokens.length;) {
+          if (tokens[i] === '(') d++;
+          if (tokens[i++] === ')' && --d === 0) break;
+        }
+        return /^__has_/.test(w) ? 1 : null;
+      }
+      const is = this.isDefined(w, r);
+      if (is === NO) return 0;
+      const said = this.lookup(w, r);
+      if (said) return is === YES && said.value ? this.evaluate(said.value, r, depth + 1) : null;
+      if (w === '__cplusplus') return 201703;
+      return VALUE[w] ?? (is === YES ? 1 : null);
+    };
+    const unary = () => {
+      const t = tokens[i++];
+      if (t === '(') {
+        const v = either();
+        i++;
+        return v;
+      }
+      if (t === '!' || t === '-' || t === '+' || t === '~') {
+        const v = unary();
+        return v === null ? null : t === '!' ? Number(!v) : t === '-' ? -v : t === '~' ? ~v : v;
+      }
+      if (t === 'defined') {
+        const inside = tokens[i] === '(';
+        const is = this.isDefined(tokens[inside ? i + 1 : i], r);
+        i += inside ? 3 : 1;
+        return is === MAYBE ? null : is / YES;
+      }
+      return t === undefined || !/^\w/.test(t) ? null : word(t);
+    };
+    const binary = (level) => {
+      if (level === ORDER.length) return unary();
+      let a = binary(level + 1);
+      while (ORDER[level][tokens[i]]) {
+        const op = ORDER[level][tokens[i++]];
+        const b = binary(level + 1);
+        a = op(a, b);
+      }
+      return a;
+    };
+    const either = () => {
+      const c = binary(0);
+      if (tokens[i] !== '?') return c;
+      i++;
+      const a = either();
+      i++;
+      const b = either();
+      return c === null ? null : c ? a : b;
+    };
+    return either();
+  }
+}
+const known = (f) => (a, b) => (a === null || b === null ? null : Number(f(a, b)));
+const ORDER = [
+  { '||': (a, b) => (a || b ? 1 : a === null || b === null ? null : 0) },
+  { '&&': (a, b) => (a === 0 || b === 0 ? 0 : a === null || b === null ? null : 1) },
+  /* eslint-disable no-bitwise */
+  { '|': known((a, b) => a | b) },
+  { '&': known((a, b) => a & b) },
+  /* eslint-enable no-bitwise */
+  { '==': known((a, b) => a === b), '!=': known((a, b) => a !== b) },
+  { '<': known((a, b) => a < b), '>': known((a, b) => a > b), '<=': known((a, b) => a <= b), '>=': known((a, b) => a >= b) },
+  { '<<': known((a, b) => a * 2 ** b), '>>': known((a, b) => Math.floor(a / 2 ** b)) },
+  { '+': known((a, b) => a + b), '-': known((a, b) => a - b) },
+  { '*': known((a, b) => a * b), '/': known((a, b) => (b ? Math.trunc(a / b) : 0)), '%': known((a, b) => (b ? a % b : 0)) },
+];
+function withoutComments(src) {
+  return src.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m) =>
+    m[0] === '/' ? m.replace(/[^\n]/g, ' ') : m,
+  );
 }
 
 /**
@@ -100,7 +316,9 @@ export function hideMacroWords(src, defined, note) {
   if (defined.calls) {
     for (const m of src.matchAll(defined.calls)) {
       const end = closing(src, m.index + m[1].length);
-      if (end && !directive(src, m.index)) cuts.push([m.index, end, m[1]]);
+      if (!end || directive(src, m.index)) continue;
+      if (defined.wraps.has(m[1])) cuts.push([m.index, src.indexOf('(', m.index) + 1, m[1]], [end - 1, end]);
+      else cuts.push([m.index, end, m[1]]);
     }
   }
   const spots = [
@@ -120,7 +338,7 @@ export function hideMacroWords(src, defined, note) {
   let at = 0;
   for (const [from, to, name] of cuts) {
     if (from < at) continue;
-    note(name, from);
+    if (name) note(name, from);
     out += src.slice(at, from) + src.slice(from, to).replace(/[^\n]/g, ' ');
     at = to;
   }
