@@ -166,21 +166,21 @@ test('a path from one thing to another: asked in the panel, answered by search o
     await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'drawText')));
     await page.click('.actions button');
     assert.match(await page.getAttribute('#q', 'placeholder'), /from drawText/);
-    await page.keyboard.type('charWidth');
+    await page.keyboard.type('isWide');
     await page.keyboard.press('Enter');
     await page.settle();
     assert.deepEqual(
       await page.locator('.steps .row b').allInnerTexts(),
-      ['View.drawText', 'tokenize', 'codeLines', 'widthOf', 'charWidth'],
+      ['View.drawText', 'widthOf', 'charWidth', 'isWide'],
       'the steps are listed',
     );
-    assert.equal(await page.evaluate(() => cbv.view.trail.length), 5);
+    assert.equal(await page.evaluate(() => cbv.view.trail.length), 4);
     assert.equal(await page.getAttribute('#q', 'placeholder'), 'Find a file or symbol');
     // The other way round there is none, and it says so.
     await page.click('.actions button');
-    assert.match(await page.innerText('#card'), /Nothing in charWidth leads to View\.drawText/);
+    assert.match(await page.innerText('#card'), /Nothing in isWide leads to View\.drawText/);
     await page.click('#back');
-    assert.equal(await page.locator('.steps .row').count(), 5);
+    assert.equal(await page.locator('.steps .row').count(), 4);
     // Escape leaves the question; a click on the map answers it.
     await page.evaluate(() => cbv.home());
     await page.evaluate(() => cbv.finder.askTarget(cbv.graph.files.find((f) => f.path === 'viewer/main.js')));
@@ -197,7 +197,7 @@ test('switching tests on does not lose the place', () =>
     const at = () =>
       page.evaluate(() => {
         const r = cbv.view.cam.rect(cbv.view.selected);
-        return [r.x, r.y, r.w];
+        return [r.x, r.y, cbv.view.cam.lineHeight(cbv.view.selected.file) * 100];
       });
     const before = await at();
     await page.click('#layers label:has(#show-test)');

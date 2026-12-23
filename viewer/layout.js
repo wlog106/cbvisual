@@ -1,7 +1,7 @@
 // Every node gets a fixed place in one plane. A folder is split among its children by an ordered
 // treemap, so anything earlier in the dependency order ends up above or to the left. A file's text
 // is set in newspaper columns inside its box; that text is what you read when zoomed in.
-import { arrange } from './graph.js';
+import { addTo, arrange, isProgram, linksOf } from './graph.js';
 
 export const LINE = 1.5; // line pitch of the code font, in em
 export const GLYPH = 0.6; // advance of one character, in em
@@ -10,11 +10,12 @@ const THIN = 3.6; // a box this many times longer than wide is a sliver
 const WORLD = 800;
 const TAB = 4;
 
-export function layout(root, aspect = 1.6) {
+/** `hues` remembers the colour of each area by path, so that it keeps it from one layout to the next. */
+export function layout(root, { aspect = 1.4, hues = new Map() } = {}) {
   weigh(root);
   const r = Math.sqrt(Math.min(2, Math.max(0.55, aspect)));
   place(root, 0, 0, WORLD * r, WORLD / r);
-  paint(root);
+  paint(root, hues);
   return root;
 }
 
@@ -22,10 +23,15 @@ export function layout(root, aspect = 1.6) {
 function weigh(n) {
   if (n.type === 'file') {
     n.weight = Math.max(9, n.lines ** 0.78) * CLASS_SCALE[n.cls];
+    n.mass = isProgram(n) ? n.weight : 0;
     return n.weight;
   }
   let sum = 0;
-  for (const k of n.kids) sum += weigh(k);
+  n.mass = 0; // what of it is program, however much room it gets
+  for (const k of n.kids) {
+    sum += weigh(k);
+    n.mass += k.mass;
+  }
   let flat = 0;
   for (const k of n.kids) flat += k.weight ** 0.86;
   const floor = (0.13 * sum) / Math.max(1, n.kids.length);
@@ -48,9 +54,8 @@ function place(n, x, y, w, h) {
   const pad = m * 0.012;
   n.head = n.parent ? Math.min(m * 0.062, h * 0.16) : 0;
   if (!n.kids.length) return;
-  const a = arrange(n.kids, n.edges);
-  n.kids = a.order;
-  n.links = a.edges;
+  n.kids = arrange(n.kids, n.order);
+  n.links = linksOf(n.edges);
   const boxes = settle(n.kids, w - 2 * pad, h - n.head - pad);
   n.kids.forEach((k, i) => {
     const b = boxes[i];
@@ -66,13 +71,17 @@ function place(n, x, y, w, h) {
  */
 function settle(kids, w, h) {
   const items = kids.map((k, i) => ({ i, weight: k.weight }));
+  const total = kids.reduce((t, k) => t + k.weight, 0);
   let best = null;
   for (let round = 0; round < 14; round++) {
     const boxes = [];
     split(items, 0, 0, w, h, boxes);
     const thin = boxes.map((b) => Math.max(b.w / b.h, b.h / b.w));
     const worst = Math.max(...thin);
-    if (!best || worst < best.worst) best = { boxes, worst };
+    // Room given to slivers is taken from the size a box should have by its amount of code.
+    const grown = Math.max(...boxes.map((b, i) => ((b.w * b.h) / (w * h) / kids[i].weight) * total));
+    const cost = Math.max(1, worst / THIN) ** 2 + 0.35 * Math.max(0, grown - 1.3);
+    if (!best || cost < best.cost) best = { boxes, cost };
     if (worst <= THIN) break;
     for (const it of items) if (thin[it.i] > THIN) it.weight *= Math.min(2, Math.sqrt(thin[it.i] / THIN) + 0.1);
   }
@@ -162,7 +171,7 @@ function setText(f) {
     if (em > best.em) best = { em, cols, per };
     if (byWidth < best.em) break;
   }
-  const em = Math.min(best.em, 0.055 * Math.sqrt(m));
+  const em = Math.min(best.em, 0.055 * m); // a file of three lines need not shout
   // Spread the columns when the text does not need the whole width.
   const spread = Math.min(1.5, w / (best.cols * colW * em));
   f.text = { x: f.x + pad, y: f.y + f.head, em, per: best.per, cols: best.cols, colW: colW * em * spread, gutter };
@@ -205,6 +214,28 @@ export function widthOf(s, at = 0) {
   return w;
 }
 
+/** As much of a string as fits in a number of columns. Never half a character. */
+export function cutAt(s, columns) {
+  let w = 0;
+  let i = 0;
+  for (const c of s) {
+    w += widthOf(c, w);
+    if (w > columns) break;
+    i += c.length;
+  }
+  return s.slice(0, i);
+}
+
+/** Tabs as the blanks they stand for, in text that starts at column `at`. */
+export function expandTabs(s, at = 0) {
+  let w = at;
+  return s.replace(/[^\t]+|\t/g, (part) => {
+    const width = widthOf(part, w);
+    w += width;
+    return part === '\t' ? ' '.repeat(width) : part;
+  });
+}
+
 /** Where a run of lines sits on the plane: one box per column it touches. */
 export function linesBox(f, l0, l1) {
   const t = f.text;
@@ -227,7 +258,7 @@ export function boxOf(n) {
 // folder (or file) that owns a colour; everything inside inherits it.
 export const HUES = [28, 78, 128, 178, 232, 282, 338];
 
-function paint(root) {
+function paint(root, hues) {
   const regions = [];
   const divide = (n) => {
     if (n.type === 'dir' && isGround(n, root)) {
@@ -239,26 +270,37 @@ function paint(root) {
     own(n, n);
   };
   divide(root);
-  regions.sort((a, b) => b.weight - a.weight);
+  regions.sort((a, b) => (hues.has(b.path) ? 1 : 0) - (hues.has(a.path) ? 1 : 0) || b.weight - a.weight);
   const reach = Math.sqrt(root.w * root.h) * 0.025;
   regions.forEach((r, i) => {
-    const used = HUES.map(() => 0);
-    for (let j = 0; j < i; j++) if (touches(r, regions[j], reach)) used[HUES.indexOf(regions[j].hue)]++;
-    // Start from a colour that depends only on the path, so it survives a new layout if it can.
-    let hash = 0;
-    for (const c of r.path) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
-    const pick = HUES.map((hue, k) => ({ hue, used: used[k], turn: (k + hash) % HUES.length }));
-    pick.sort((a, b) => a.used - b.used || a.turn - b.turn);
-    r.hue = pick[0].hue;
+    if (!hues.has(r.path)) hues.set(r.path, freeHue(r, regions.slice(0, i), reach));
+    r.hue = hues.get(r.path);
   });
   root.regions = regions;
+
+  const edges = new Map();
+  for (const [a, b, n] of root.fileEdges || [])
+    if (a.region && b.region && a.region !== b.region) addTo(edges, a.region, b.region, n);
+  root.areaLinks = linksOf(edges);
+}
+
+/** The colour least used around an area, starting from one that depends only on its path. */
+function freeHue(r, others, reach) {
+  const used = HUES.map(() => 0);
+  for (const o of others) if (touches(r, o, reach)) used[HUES.indexOf(o.hue)]++;
+  let hash = 0;
+  for (const c of r.path) hash = (hash * 31 + c.charCodeAt(0)) >>> 0;
+  const pick = HUES.map((hue, k) => ({ hue, used: used[k], turn: (k + hash) % HUES.length }));
+  pick.sort((a, b) => a.used - b.used || a.turn - b.turn);
+  return pick[0].hue;
 }
 
 /** Folders that only hold other areas stay uncoloured, as the ground the areas lie on. */
 function isGround(n, root) {
   if (n === root) return true;
-  const dirs = n.kids.filter((k) => k.type === 'dir').length;
-  return (dirs >= 3 && n.weight > root.weight * 0.13) || (n.kids.length > 1 && n.weight > root.weight * 0.6);
+  const share = root.mass ? n.mass / root.mass : n.weight / root.weight;
+  const dirs = n.kids.filter((k) => k.type === 'dir' && (k.mass || !root.mass)).length;
+  return (dirs >= 3 && share > 0.16) || (n.kids.length > 1 && share > 0.6);
 }
 
 function own(n, region) {

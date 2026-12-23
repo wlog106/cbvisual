@@ -237,10 +237,10 @@ test('search: better matches come first', () => {
   );
   assert.equal(score('close', 'open'), -1);
   const { graph, root } = own;
-  assert.equal(search(graph, root, 'layout.js')[0].path, 'viewer/layout.js');
-  assert.equal(search(graph, root, 'viewer/layout')[0].path, 'viewer/layout.js');
-  assert.equal(search(graph, root, 'fitname')[0].name, 'fitName');
-  assert.equal(search(graph, root, 'Camera.zoomAt')[0].name, 'zoomAt');
+  assert.equal(search(graph, root, 'layout.js')[0].node.path, 'viewer/layout.js');
+  assert.equal(search(graph, root, 'viewer/layout')[0].node.path, 'viewer/layout.js');
+  assert.equal(search(graph, root, 'fitname')[0].node.name, 'fitName');
+  assert.equal(search(graph, root, 'Camera.zoomAt')[0].node.name, 'zoomAt');
   assert.deepEqual(search(graph, root, '   '), []);
   assert.deepEqual(search(graph, root, 'zzzzqqqq'), []);
 });

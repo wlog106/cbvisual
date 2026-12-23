@@ -25,7 +25,20 @@ export function maps(repos = ['own']) {
   const state = {};
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbvisual-pages-'));
   before(async () => {
+    const long = 'word '.repeat(60);
+    const wide = (mark, words) =>
+      `package odd\n\n${mark} one:\tafter ${words}\n${`${mark} ${words}\n`.repeat(12)}var ${words.replace(/\W+/g, 'x').slice(0, 9)} = 1 ${mark} ${words}\n`;
+    const odd = {
+      'go.mod': 'module odd\n',
+      'alone.go': 'package odd\n\n// nothing here is used\n',
+      'wide_en.go': wide('//', long),
+      'wide_zh.go': wide('//', '這是一段很長的中文註解，用來確認每個字都算兩格寬。'.repeat(8)),
+      'wide_mixed.go': wide('//', `${'中文 and English 混在一起 '.repeat(9)}`),
+      'constructor/a.go': 'package constructor\n\nfunc A() {}\n',
+      'toString/b.go': 'package toString\n\nfunc B() {}\n',
+    };
     const make = {
+      odd: () => withProject(odd, (d) => modelOf(d, 'odd')),
       own: () => modelOf(ROOT, 'cbvisual'),
       big: () => withProject(fakeRepo({ seed: 5, packages: 70, biggest: 80 }), (d) => modelOf(d, 'made-up')),
     };

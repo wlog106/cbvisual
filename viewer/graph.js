@@ -3,6 +3,7 @@
 export const CLASS_NAME = ['code', 'test', 'generated', 'docs'];
 export const CODE = 0;
 export const TEST = 1;
+export const GENERATED = 2;
 
 const PAIR = 1 << 20; // two file ids packed into one map key
 
@@ -21,6 +22,7 @@ export class Graph {
         lang: model.langs[f.l],
         cls: f.c,
         doc: f.d || '',
+        entry: Boolean(f.e),
         ext: f.x || {},
         src: f.s,
         lines: countLines(f.s),
@@ -113,8 +115,8 @@ export class Graph {
     return to >= 0 ? this.syms[to] : this.files[-to - 1];
   }
 
-  /** Folder tree of the classes switched on. Chains of single folders are joined: src/main/java. */
-  tree(show) {
+  /** Folder tree of the classes switched on, or of the `only` files given. */
+  tree(show, only = null) {
     const root = newDir(this.model.name, '', null);
     const dirs = new Map([['', root]]);
     const dirAt = (path) => {
@@ -129,25 +131,27 @@ export class Graph {
     for (const f of this.files) {
       f.parent = null;
       f.region = null;
-      if (!show[f.cls]) continue;
+      if (only ? !only.has(f) : !show[f.cls]) continue;
       f.parent = dirAt(f.dir);
       f.parent.kids.push(f);
     }
-    joinChains(root);
+    joinChains(root); // src/main/java becomes one folder
+    findTails(root);
     this.total(root);
     for (const [a, b, n] of this.fileEdges) {
       if (!a.parent || !b.parent) continue;
       const [x, y] = siblings(a, b);
       if (x === y) continue;
-      const m = x.parent.edges;
-      if (!m.has(x)) m.set(x, new Map());
-      m.get(x).set(y, (m.get(x).get(y) || 0) + n);
+      addTo(x.parent.edges, x, y, n);
+      // Tests and docs take no part in the order, so switching them on does not reshuffle the code.
+      if (isProgram(a) && isProgram(b)) addTo(x.parent.order, x, y, n);
     }
+    root.fileEdges = this.fileEdges;
     return root;
   }
 
   total(d) {
-    d.doc = this.model.dirDocs[d.path] || '';
+    d.doc = Object.hasOwn(this.model.dirDocs, d.path) ? this.model.dirDocs[d.path] : '';
     for (const k of d.kids) {
       if (k.type === 'dir') this.total(k);
       d.lines += k.lines;
@@ -157,7 +161,19 @@ export class Graph {
 }
 
 function newDir(name, path, parent) {
-  return { type: 'dir', name, path, kids: [], parent, region: null, lines: 0, count: 0, edges: new Map(), links: [] };
+  return {
+    type: 'dir',
+    name,
+    path,
+    kids: [],
+    parent,
+    region: null,
+    lines: 0,
+    count: 0,
+    edges: new Map(),
+    order: new Map(),
+    links: [],
+  };
 }
 
 function joinChains(d) {
@@ -173,10 +189,28 @@ function joinChains(d) {
   }
 }
 
+/** Siblings that begin alike are told apart by the rest: notification-http, -email, -file. */
+function findTails(d) {
+  const alike = new Map();
+  for (const k of d.kids) {
+    if (k.type === 'dir') findTails(k);
+    const cut = k.name.search(/[-_]/);
+    if (cut < 4) continue;
+    const head = k.name.slice(0, cut);
+    alike.set(head, [...(alike.get(head) || []), k]);
+  }
+  for (const [head, kids] of alike) if (kids.length > 2) for (const k of kids) k.tail = `…${k.name.slice(head.length)}`;
+}
+
 function countLines(s) {
   let n = 1;
   for (let i = s.indexOf('\n'); i >= 0; i = s.indexOf('\n', i + 1)) n++;
   return n;
+}
+
+/** Code, written or generated, as opposed to tests and docs. */
+export function isProgram(f) {
+  return f.cls === CODE || f.cls === GENERATED;
 }
 
 export function fileOf(n) {
@@ -212,56 +246,52 @@ export function filesIn(d) {
   return d.type === 'file' ? [d] : d.kids.flatMap(filesIn);
 }
 
+/** Is x this very thing, or part of it? */
+export function holds(n, x) {
+  if (n.type === 'sym') return x === n || (x.type === 'sym' && x.file === n.file && x.up === n.id);
+  return within(fileOf(x), n);
+}
+
 export function dirsIn(d) {
   return d.kids.flatMap((k) => (k.type === 'dir' ? [k, ...dirsIn(k)] : []));
 }
 
 /**
  * Order siblings so that users come before what they use, breaking as little weight as possible
- * when there are cycles. Also returns the edges worth drawing: a>c is dropped when a>b>c already
- * says it. Each edge is [from, to, count, against], `against` marking one that closes a cycle.
+ * when there are cycles. `edges` is a Map of Maps: user -> used -> count.
  */
 export function arrange(kids, edges) {
-  const n = kids.length;
   const index = new Map(kids.map((k, i) => [k, i]));
   const out = kids.map(() => new Map());
   const inn = kids.map(() => new Map());
   for (const [a, m] of edges) {
     for (const [b, w] of m) {
-      const i = index.get(a);
-      const j = index.get(b);
-      out[i].set(j, w);
-      inn[j].set(i, w);
+      out[index.get(a)].set(index.get(b), w);
+      inn[index.get(b)].set(index.get(a), w);
     }
   }
   const linked = [];
   const loose = [];
-  for (let i = 0; i < n; i++) (out[i].size || inn[i].size ? linked : loose).push(i);
+  kids.forEach((_, i) => (out[i].size || inn[i].size ? linked : loose).push(i));
+  const byLayer = layers(feedbackOrder(linked, out, inn), out, inn, kids);
+  const kind = (k) => (k.type === 'dir' ? 0 : 1 + (k.cls || 0));
+  loose.sort((a, b) => kind(kids[a]) - kind(kids[b]) || kids[b].lines - kids[a].lines);
+  return [...byLayer.flat(), ...loose].map((i) => kids[i]);
+}
 
-  const seq = feedbackOrder(linked, out, inn);
-  const byLayer = layers(seq, out, inn, kids);
-  loose.sort((a, b) => (kids[a].type === 'dir' ? 0 : 1) - (kids[b].type === 'dir' ? 0 : 1) || kids[b].lines - kids[a].lines);
-  const order = [...byLayer.flat(), ...loose];
+/**
+ * Arrows as [user, used, count, lesser], heaviest first. `lesser` marks the weaker way between two
+ * that use each other.
+ */
+export function linksOf(edges) {
+  const out = [];
+  for (const [a, m] of edges) for (const [b, count] of m) out.push([a, b, count, (edges.get(b)?.get(a) || 0) > count]);
+  return out.sort((p, q) => q[2] - p[2]);
+}
 
-  // Transitive reduction over the forward edges.
-  const rank = new Map(order.map((i, r) => [i, r]));
-  const reach = kids.map(() => null);
-  const kept = [];
-  for (let r = order.length - 1; r >= 0; r--) {
-    const i = order[r];
-    const seen = new Set();
-    const forward = [...out[i].keys()].filter((j) => rank.get(j) > r).sort((a, b) => rank.get(a) - rank.get(b));
-    for (const j of forward) {
-      if (!seen.has(j)) kept.push([kids[i], kids[j], out[i].get(j), false]);
-      seen.add(j);
-      for (const q of reach[j]) seen.add(q);
-    }
-    reach[i] = seen;
-  }
-  for (const i of order) {
-    for (const [j, w] of out[i]) if (rank.get(j) < rank.get(i)) kept.push([kids[i], kids[j], w, true]);
-  }
-  return { order: order.map((i) => kids[i]), edges: kept };
+export function addTo(edges, a, b, count) {
+  if (!edges.has(a)) edges.set(a, new Map());
+  edges.get(a).set(b, (edges.get(a).get(b) || 0) + count);
 }
 
 /** Eades, Lin and Smyth: peel off sinks and sources, else take the best net giver. */

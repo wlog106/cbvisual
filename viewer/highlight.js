@@ -1,6 +1,6 @@
 // A small line-aware tokenizer. It only needs to look right, so it knows comments, strings,
 // numbers and keywords, and nothing about grammar. Output per line: [column, text, class].
-import { charWidth, widthOf } from './layout.js';
+import { charWidth, expandTabs, widthOf } from './layout.js';
 
 export const TOKENS = ['text', 'key', 'str', 'com', 'num', 'link', 'def'];
 const T = Object.fromEntries(TOKENS.map((name, i) => [name, i]));
@@ -63,11 +63,7 @@ export function tokenize(f) {
 }
 
 function plainLines(src) {
-  return src.split('\n').map((l) => (l.trim() ? [[0, untab(l), T.text]] : []));
-}
-
-function untab(s) {
-  return s.replace(/\t/g, '    ');
+  return src.split('\n').map((l) => (l.trim() ? [[0, expandTabs(l), T.text]] : []));
 }
 
 function codeLines(f) {
@@ -101,7 +97,7 @@ function codeLines(f) {
         if (i) newline(start);
         const lead = /^[\t ]*/.exec(part)[0];
         col += widthOf(lead, col);
-        push(untab(part.slice(lead.length)), m[1] ? T.com : linked ? T.link : T.str);
+        push(expandTabs(part.slice(lead.length), col), m[1] ? T.com : linked ? T.link : T.str);
         start += part.length + 1;
       }
     } else if (m[4]) {
@@ -117,9 +113,8 @@ export function silhouette(f) {
     const lines = f.src.split('\n');
     f.sil = new Uint8Array(lines.length * 2);
     lines.forEach((l, i) => {
-      const indent = widthOf(/^\s*/.exec(l)[0]);
-      f.sil[i * 2] = Math.min(255, indent);
-      f.sil[i * 2 + 1] = Math.min(255, indent + l.trim().length);
+      f.sil[i * 2] = Math.min(255, widthOf(/^\s*/.exec(l)[0]));
+      f.sil[i * 2 + 1] = Math.min(255, widthOf(l.trimEnd()));
     });
   }
   return f.sil;
@@ -131,6 +126,12 @@ function lineStarts(f) {
     for (let i = f.src.indexOf('\n'); i >= 0; i = f.src.indexOf('\n', i + 1)) f.starts.push(i + 1);
   }
   return f.starts;
+}
+
+/** One line of a file, as written. */
+export function lineText(f, line) {
+  const starts = lineStarts(f);
+  return f.src.slice(starts[line], starts[line + 1] ?? f.src.length).trimEnd();
 }
 
 /** The reference under a visual column: { to, line, v0, v1 }, or null. */

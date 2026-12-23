@@ -104,6 +104,8 @@ label:has(input:focus-visible) {
 #layers,
 #zoom,
 #info,
+#only,
+#peek,
 #tip {
   position: fixed;
   background: var(--panel);
@@ -265,9 +267,6 @@ body.folded #info {
 body.folded :is(#card, #prefs) {
   display: none;
 }
-body.folded #fold svg {
-  transform: rotate(180deg);
-}
 #card h1 {
   font-size: 23px;
   line-height: 1.15;
@@ -288,6 +287,13 @@ body.folded #fold svg {
   font-weight: 500;
   color: var(--mute);
 }
+#card h2 .unit {
+  margin-left: auto;
+  font-size: 13px;
+}
+#card h1:focus {
+  outline: none; /* it only holds the place for the keyboard */
+}
 #card h2:is(.out, .in, .change)::before {
   content: '';
   width: 9px;
@@ -305,6 +311,23 @@ body.folded #fold svg {
 #card p {
   margin: 8px 0 0;
   overflow-wrap: anywhere;
+}
+#card a {
+  color: inherit;
+}
+#card .made {
+  margin-top: 26px;
+}
+#arrows {
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+}
+#card label.sub {
+  display: block;
+  margin-top: 8px;
 }
 #card pre {
   font: 12px/1.55 var(--mono);
@@ -389,7 +412,7 @@ body.folded #fold svg {
 }
 .bar {
   display: flex;
-  height: 9px;
+  height: 5px;
   border-radius: 2px;
   overflow: hidden;
   gap: 1px;
@@ -399,6 +422,7 @@ body.folded #fold svg {
   background: var(--ink);
 }
 .key {
+  margin-top: 8px;
   display: flex;
   flex-wrap: wrap;
   gap: 2px 14px;
@@ -423,6 +447,9 @@ body.folded #fold svg {
 
 .actions {
   margin: 12px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .actions button {
   background: var(--well);
@@ -551,6 +578,26 @@ body.folded #zoom {
   right: var(--gap);
 }
 
+/* ---- only a part of the repository is shown ---- */
+#only {
+  left: var(--gap);
+  top: calc(40px + 2 * var(--gap));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - var(--side) - 5 * var(--gap));
+  padding-left: 12px;
+  height: 36px;
+}
+#only span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#peek {
+  display: none;
+}
+
 #tip {
   max-width: min(340px, calc(100vw - 16px));
   padding: 7px 11px;
@@ -564,6 +611,14 @@ body.folded #zoom {
 }
 #tip div {
   color: var(--mute);
+}
+#tip :is(b, span, code) {
+  display: block;
+}
+#tip code {
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  margin: 3px 0;
 }
 #boot {
   position: fixed;
@@ -658,12 +713,39 @@ body.folded #zoom {
   #fold svg {
     transform: rotate(90deg);
   }
-  body.folded #fold svg {
-    transform: rotate(-90deg);
+  #only {
+    top: 116px;
+    max-width: calc(100% - 2 * var(--gap));
+  }
+  /* The sheet, or the line about what was tapped, takes the place of the switches. */
+  body:not(.folded) #layers,
+  body.peeking #layers {
+    display: none;
+  }
+  body.folded.peeking #peek {
+    display: flex;
+    gap: 0 8px;
+    align-items: center;
+    left: var(--gap);
+    bottom: var(--gap);
+    height: 44px;
+    max-width: calc(100% - 44px - 3 * var(--gap));
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  #peek b {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #peek span {
+    flex: none;
+    color: var(--mute);
   }
   #layers {
-    bottom: calc(42% + var(--gap));
     overflow-x: auto;
+    /* A fade at the edge says that there is more to the side. */
+    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
   }
   body.folded #layers {
     bottom: var(--gap);

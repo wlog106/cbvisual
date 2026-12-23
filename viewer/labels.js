@@ -2,12 +2,13 @@
 // like a printing error when the map stands still.
 import { UI_FONT } from './theme.js';
 
-const HEAD_ON = 8.2; // a box shows its name in its header once the header font reaches this size
+// A box shows its name in its header, and its contents, once the header font reaches this size.
+const HEAD_ON = { dir: 12, file: 9 };
 const HEAD_FONT = 0.72; // header font, as a share of the header's height
 const BREAK = /[/_-](?=.)|.(?=\.[^.]+$)/g; // places where a long name may be cut in two
 
 export function hasHeader(n, k) {
-  return n.head * k * HEAD_FONT >= HEAD_ON;
+  return n.head * k * HEAD_FONT >= HEAD_ON[n.type];
 }
 export function headerSize(n, k, max) {
   return Math.min(max, n.head * k * HEAD_FONT);
@@ -30,29 +31,37 @@ export function clip(g, s, width) {
   return lo ? `${s.slice(0, lo).trimEnd()}…` : '';
 }
 
-/** The most readable way to set a name in a box: { lines, size, turned }, or null. */
-export function fitName(g, name, w, h, { weight, min, max }) {
-  setFont(g, weight, 20);
-  const em = (s) => g.measureText(s).width / 20;
-  const whole = em(name);
-  const best = { lines: [name], size: Math.min((w * 0.9) / whole, h * 0.52, max), turned: false };
-  if (best.size < max * 0.8) {
-    const pair = halves(name);
-    if (pair) {
-      const size = Math.min((w * 0.9) / Math.max(em(pair[0]), em(pair[1])), h * 0.38, max);
-      if (size > best.size * 1.12) Object.assign(best, { lines: pair, size });
-    }
-    // Sideways text is harder to read, so only where level text would be tiny.
-    const turned = Math.min((h * 0.9) / whole, w * 0.6, max);
-    if (best.size < min * 1.15 && turned > best.size * 1.3) Object.assign(best, { lines: [name], size: turned, turned: true });
-  }
-  if (best.size >= min) return best;
+/**
+ * The most readable way to set a name in a box: { lines, size, turned }, or null. `tail` is what
+ * tells it apart from its siblings, for when the whole name does not fit.
+ */
+export function fitName(g, name, w, h, { weight, min, max, tail = null }) {
+  const whole = fitWhole(g, name, w, h, { weight, min, max }) || (tail && fitWhole(g, tail, w, h, { weight, min, max }));
+  if (whole) return whole;
   // Nothing fits whole: show the start of it, along the longer side.
   const turned = h > w * 1.6;
   if ((turned ? w : h) < min * 1.35) return null;
   setFont(g, weight, min);
   const cut = clip(g, name, (turned ? h : w) * 0.92);
   return cut.length >= 5 ? { lines: [cut], size: min, turned } : null;
+}
+
+function fitWhole(g, name, w, h, { weight, min, max }) {
+  setFont(g, weight, 20);
+  const em = (s) => g.measureText(s).width / 20;
+  const whole = em(name);
+  const best = { lines: [name], size: Math.min((w * 0.9) / whole, h * 0.52, max), turned: false };
+  if (best.size < max * 0.8) {
+    const pair = name[0] !== '…' && halves(name);
+    if (pair) {
+      const size = Math.min((w * 0.9) / Math.max(em(pair[0]), em(pair[1])), h * 0.38, max);
+      if (size > best.size * 1.12) Object.assign(best, { lines: pair, size });
+    }
+    // Sideways text is harder to read, so only where level text would not do.
+    const turned = Math.min((h * 0.9) / whole, w * 0.6, max);
+    if (best.size < min && turned > best.size) Object.assign(best, { lines: [name], size: turned, turned: true });
+  }
+  return best.size >= min ? best : null;
 }
 
 function halves(name) {

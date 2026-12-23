@@ -68,9 +68,9 @@ export function fakeRepo({ packages = 40, seed = 1, biggest = 60 } = {}) {
   return files;
 }
 
-export function mapOf(model, { show = [true, false, true, false], aspect = 1.4 } = {}) {
+export function mapOf(model, { show = [true, false, true, false], ...options } = {}) {
   const graph = new Graph(model);
-  const root = layout(graph.tree(show), aspect);
+  const root = layout(graph.tree(show), options);
   return { graph, root };
 }
 

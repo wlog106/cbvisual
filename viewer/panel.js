@@ -1,13 +1,15 @@
 // The panel on the right: what the selected thing is, what it uses and what uses it.
 import { $, h, num } from './dom.js';
 import { docOf, signature } from './excerpt.js';
-import { filesIn } from './graph.js';
-import { entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
+import { CLASS_NAME, fileOf, filesIn } from './graph.js';
+import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
 import { fullName } from './search.js';
+import { LANG_NAMES } from './strings.js';
 import { mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
-const LONG = 200;
+const LONG = 200; // and how many more each time after that
+const MANY_ARROWS = 200;
 
 export class Panel {
   constructor(app) {
@@ -18,13 +20,36 @@ export class Panel {
   show(node) {
     const { app } = this;
     let content;
-    if (app.path) content = this.path(app.path);
+    if (app.pair) content = 'steps' in app.pair ? this.path(app.pair) : this.arrow(app.pair);
     else if (!node || node === app.root) content = this.overview();
     else if (node.type === 'dir') content = this.folder(node);
     else if (node.type === 'file') content = this.file(node);
     else content = this.symbol(node);
+    const focused = this.box.contains(document.activeElement);
     this.box.replaceChildren(...content.flat(Infinity).filter(Boolean));
     this.box.scrollTop = 0;
+    if (focused) this.box.querySelector('h1').focus(); // or the keyboard would start from the top of the page
+    this.peek(node);
+  }
+  /** On a phone the panel is folded away; one line says what was tapped. */
+  peek(node) {
+    const { app } = this;
+    const { words } = app;
+    const shown = app.pair || (node && node !== app.root && node === app.view.selected);
+    document.body.classList.toggle('peeking', Boolean(shown));
+    if (!shown) return;
+    let facts;
+    if (app.pair) facts = words.references(between(app.graph, app.pair.from, app.pair.to).total);
+    else {
+      const rel = app.relations(node);
+      facts = [words.sideUsedBy(rel.in.length), words.sideUses(rel.out.length)].join(words.comma);
+    }
+    const name = app.pair ? `${titleOf(app.pair.from)} → ${titleOf(app.pair.to)}` : titleOf(node);
+    $('peek').replaceChildren(h('b', {}, name), h('span', {}, facts));
+    $('peek').title = words.details;
+  }
+  heading(text) {
+    return h('h1', { tabindex: '-1' }, text);
   }
 
   // ---- parts -----------------------------------------------------------------------------------------
@@ -43,7 +68,7 @@ export class Panel {
     if (n.type === 'file' || !n.recv) return n.name;
     return [h('em', {}, `${n.recv}.`), n.name];
   }
-  row(n, { count = '', note = '', name = this.name(n) } = {}) {
+  row(n, { count = '', note = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
     const { app } = this;
     const hint = (node) => () => {
       app.view.hint = node && isShown(node, app.root) ? node : null;
@@ -51,27 +76,33 @@ export class Panel {
     };
     return h(
       'button',
-      { class: 'row', onclick: () => app.go(n), onpointerenter: hint(n), onpointerleave: hint(null) },
+      { class: 'row', onclick: () => app.once(go), onpointerenter: hint(n), onpointerleave: hint(null) },
       this.chip(n),
       h('b', {}, name),
       h('span', {}, count),
       note && h('small', {}, h('bdi', {}, note)),
     );
   }
-  section(title, items, make, { tone = null, max = SHORT } = {}) {
+  /** `unit` says what the numbers in the rows count. */
+  section(title, items, make, { tone = null, max = SHORT, unit = null, total = true } = {}) {
     if (!items.length) return [];
     const { words } = this.app;
     const list = h('div', {}, items.slice(0, max).map(make));
-    const rest = items.slice(max, max + LONG);
-    if (rest.length) {
-      const more = h(
-        'button',
-        { class: 'more', onclick: () => more.replaceWith(...rest.map(make)) },
-        words.more(num(rest.length)),
-      );
+    const offer = (from) => {
+      if (from >= items.length) return;
+      const next = items.slice(from, from + LONG);
+      const more = h('button', { class: 'more' }, words.more(next.length));
+      more.addEventListener('click', () => {
+        const rows = next.map(make);
+        more.replaceWith(...rows);
+        rows[0].focus();
+        offer(from + LONG);
+      });
       list.append(more);
-    }
-    return [h('h2', { class: tone }, title, h('small', {}, num(items.length))), list];
+    };
+    offer(max);
+    const head = [title, total && h('small', {}, num(items.length)), unit && h('small', { class: 'unit' }, unit)];
+    return [h('h2', { class: tone }, head), list];
   }
   relations(n) {
     const { app } = this;
@@ -84,10 +115,10 @@ export class Panel {
       return this.row(t, { count: num(count), note });
     };
     return [
-      this.section(words.usedBy, rel.in, make, { tone: 'in' }),
-      rel.hidden > 0 && h('p', { class: 'sub' }, words.hidden(rel.hidden)),
-      !rel.in.length && !rel.hidden && n.type === 'sym' && h('p', { class: 'sub' }, words.unused),
-      this.section(words.uses, rel.out, make, { tone: 'out' }),
+      this.section(words.usedBy, rel.in, make, { tone: 'in', unit: words.counted }),
+      rel.hidden.map((k, c) => k > 0 && h('p', { class: 'sub' }, words.hidden(k, words[CLASS_NAME[c]]))),
+      !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && h('p', { class: 'sub' }, words.unused),
+      this.section(words.uses, rel.out, make, { tone: 'out', unit: words.counted }),
     ];
   }
   /** Who implements or extends a type or method, and what it implements or extends itself. */
@@ -125,7 +156,7 @@ export class Panel {
       return this.section(words.changedHere, list, (s) => this.row(s), { tone: 'change' });
     }
     const files = filesIn(n).filter((f) => f.changed);
-    const make = (f) => this.row(f, { count: words.changedCount(num(f.changedLines)), note: f.dir });
+    const make = (f) => this.row(f, { count: words.lines(f.changedLines), note: f.dir });
     const list = this.section(
       words.changes(since),
       files.sort((a, b) => b.changedLines - a.changedLines),
@@ -144,19 +175,29 @@ export class Panel {
   /** Things to do with the selected node. */
   actions(n) {
     const { app } = this;
-    return h('div', { class: 'actions' }, h('button', { onclick: () => app.finder.askTarget(n) }, app.words.trace));
+    return h(
+      'div',
+      { class: 'actions' },
+      h('button', { onclick: () => app.finder.askTarget(n) }, app.words.trace),
+      h('button', { onclick: () => app.isolate(n) }, app.words.isolate),
+    );
   }
   facts(...parts) {
-    return h('div', { class: 'sub' }, parts.filter(Boolean).join(', '));
+    return h('div', { class: 'sub' }, parts.filter(Boolean).join(this.app.words.comma));
+  }
+  /** Paragraphs of a comment, one by one. */
+  prose(text) {
+    return text ? text.split('\n').map((t) => h('p', {}, t)) : [];
   }
 
   // ---- cards -----------------------------------------------------------------------------------------
   folder(n) {
     const { words } = this.app;
     return [
-      h('h1', {}, n.name),
-      this.facts(n.path !== n.name && n.path, `${num(n.count)} ${words.files}`, `${num(n.lines)} ${words.lines}`),
-      n.doc && h('p', {}, n.doc),
+      // A name like v1 says little on its own.
+      this.heading(n.name.length > 3 ? n.name : n.path.split('/').slice(-2).join('/')),
+      this.facts(n.path !== n.name && n.path, words.files(n.count), words.lines(n.lines)),
+      this.prose(n.doc),
       this.actions(n),
       this.changes(n),
       this.relations(n),
@@ -168,9 +209,9 @@ export class Panel {
     const { words } = this.app;
     const top = n.syms.filter((s) => s.up < 0 && s.kind !== 'proto');
     return [
-      h('h1', {}, n.name),
-      this.facts(n.dir, `${num(n.lines)} ${words.lines}`),
-      n.doc && h('p', {}, n.doc),
+      this.heading(n.name),
+      this.facts(n.dir, words.lines(n.lines)),
+      this.prose(n.doc),
       this.actions(n),
       this.changes(n),
       this.section(words.contents, top, (s) => this.row(s, { count: s.weight ? num(s.weight) : '' }), { max: 14 }),
@@ -182,14 +223,14 @@ export class Panel {
     const { app } = this;
     const doc = docOf(n);
     return [
-      h('h1', {}, fullName(n)),
+      this.heading(fullName(n)),
       h(
         'div',
         { class: 'sub' },
-        `${app.words.kinds[n.kind]}, `,
+        app.words.kinds[n.kind] + app.words.comma,
         h('button', { onclick: () => app.go(n.file) }, `${n.file.path}:${n.line + 1}`),
       ),
-      doc && h('p', {}, doc),
+      this.prose(doc),
       h('pre', {}, signature(n)),
       this.actions(n),
       this.family(n),
@@ -199,22 +240,21 @@ export class Panel {
   path({ from, to, steps }) {
     const { app } = this;
     const { words } = app;
-    const title = (n) => (n.type === 'sym' ? fullName(n) : n.name);
     const again = h('div', { class: 'actions' }, h('button', { onclick: () => app.trace(to, from) }, words.reverse));
-    if (!steps) return [h('h1', {}, words.path), h('p', {}, words.noPath(title(from), title(to))), again];
+    if (!steps) return [this.heading(words.path), h('p', {}, words.noPath(titleOf(from), titleOf(to))), again];
     const rows = steps.map(({ node, how }, i) => {
       const next = steps[i + 1];
       const line = next && next.how === 'uses' ? mentionOf(node, next.node) : null;
       const f = node.type === 'sym' ? node.file : node;
       const note = `${f.path}:${(line ?? node.line ?? 0) + 1}`;
       const name = how === 'implemented' ? [h('em', {}, `${words.implementedBy} `), this.name(node)] : this.name(node);
-      const row = this.row(node, { name, note });
+      const row = this.row(node, { name, note, go: () => (line === null ? app.go(node) : app.goLine(f, line)) });
       row.firstChild.replaceWith(h('i', { class: 'step' }, String(i + 1)));
       return row;
     });
     return [
-      h('h1', {}, words.path),
-      h('div', { class: 'sub' }, words.pathNote(title(from), title(to))),
+      this.heading(words.path),
+      h('div', { class: 'sub' }, words.pathNote(titleOf(from), titleOf(to))),
       h('div', { class: 'steps' }, rows),
       again,
     ];
@@ -234,28 +274,112 @@ export class Panel {
       .filter((s) => s.file.cls === 0 && s.file.parent && s.weight)
       .sort((a, b) => b.weight - a.weight)
       .slice(0, 60);
+    const libraries = this.libraries(root);
     return [
-      h('h1', {}, graph.model.name),
-      this.facts(`${num(root.count)} ${words.files}`, `${num(root.lines)} ${words.lines}`, graph.model.commit),
-      root.doc && h('p', {}, root.doc),
-      h(
-        'div',
-        { class: 'bar' },
-        langs.map(([, n], i) => h('i', { style: `width:${(100 * n) / total}%;opacity:${1 - i * 0.21}` })),
-      ),
+      this.heading(graph.model.name),
+      this.facts(words.files(root.count), words.lines(root.lines), graph.model.commit && words.commit(graph.model.commit)),
+      this.prose(root.doc),
+      langs.length > 1 &&
+        langs[0][1] < total * 0.9 &&
+        h(
+          'div',
+          { class: 'bar' },
+          langs.map(([, n], i) => h('i', { style: `width:${(100 * n) / total}%;opacity:${1 - i * 0.21}` })),
+        ),
       h(
         'div',
         { class: 'key' },
-        langs.map(([lang, n]) => h('span', {}, h('b', {}, lang), ` ${percent(n / total)}`)),
+        langs.map(([lang, n]) => h('span', {}, h('b', {}, LANG_NAMES[lang] || lang), ` ${percent(n / total)}`)),
       ),
-      h('p', { class: 'sub' }, `${words.help} ${words.order}`),
+      h(
+        'p',
+        { class: 'sub' },
+        [matchMedia('(pointer: coarse)').matches ? words.helpTouch : words.help, words.order, words.colours].join(' '),
+      ),
       this.changes(root),
-      this.section(words.entry, entryPoints(graph), (s) => this.row(s, { name: s.file.path }), { max: 6 }),
+      this.arrows(),
+      this.section(words.entry, entryPoints(graph), (n) => this.row(n, { name: fileOf(n).path }), { max: 6 }),
       this.section(words.leaned, mostLeanedOn(graph), ([r, n]) => this.row(r, { count: words.leanedNote(n) })),
-      this.section(words.hot, hot, (s) => this.row(s, { count: num(s.weight), note: s.file.path })),
-      this.libraries(root),
+      this.section(words.hot, hot, (s) => this.row(s, { count: num(s.weight), note: s.file.path }), {
+        unit: words.counted,
+        total: false,
+      }),
+      libraries,
+      h(
+        'p',
+        { class: 'sub made' },
+        h('a', { href: 'https://github.com/wlog106/cbvisual', target: '_blank', rel: 'noopener' }, words.madeWith),
+      ),
     ];
   }
+  /** The heaviest arrows by name, and how many of them to draw. */
+  arrows() {
+    const { app } = this;
+    const { words, view, root } = app;
+    const all = root.areaLinks;
+    if (!all.length) return [];
+    const most = Math.min(all.length, MANY_ARROWS);
+    const count = h(
+      'label',
+      { class: 'sub', for: 'arrows' },
+      words.arrowCount(Math.min(view.arrowCount, all.length), all.length),
+    );
+    const slider = h('input', { type: 'range', id: 'arrows', min: 0, max: most, title: words.arrowCountLabel });
+    slider.value = view.arrowCount;
+    slider.addEventListener('input', () => {
+      view.arrowCount = Number(slider.value);
+      count.textContent = words.arrowCount(view.arrowCount, all.length);
+      view.redraw();
+    });
+    const make = ([a, b, n]) => {
+      const over = (on) => () => {
+        view.over = on ? { a, b } : null;
+        view.redraw();
+      };
+      return h(
+        'button',
+        {
+          class: 'row',
+          onclick: () => app.once(() => app.showArrow(a, b, { fly: true })),
+          onpointerenter: over(true),
+          onpointerleave: over(false),
+        },
+        this.chip(a),
+        h('b', {}, `${a.name} → ${b.name}`),
+        h('span', {}, num(n)),
+      );
+    };
+    return [
+      this.section(words.arrows, all, make, { max: 6, unit: words.counted, total: false }),
+      all.length > 6 && [count, slider],
+    ];
+  }
+  /** What is behind one arrow. */
+  arrow({ from, to }) {
+    const { app } = this;
+    const { words, graph } = app;
+    const { total, targets, users } = between(graph, from, to);
+    const back = between(graph, to, from).total;
+    const place = (n) => (n.type === 'dir' ? n.path : titleOf(n));
+    return [
+      this.heading(`${titleOf(from)} → ${titleOf(to)}`),
+      h('div', { class: 'sub' }, words.arrowNote(total, place(from), place(to))),
+      back > 0 && h('div', { class: 'actions' }, h('button', { onclick: () => app.showArrow(to, from) }, words.otherWay(back))),
+      this.section(words.arrowTargets, targets, ([t, n]) => this.row(t, { count: num(n), note: t.file?.path || t.dir }), {
+        unit: words.counted,
+      }),
+      this.section(words.arrowUsers, users, ([u, t]) => {
+        const line = mentionOf(u, t) ?? u.line ?? 0;
+        const f = fileOf(u);
+        const name = [this.name(u), h('em', {}, ` → ${t.name}`)];
+        return this.row(u, { name, note: `${f.path}:${line + 1}`, go: () => app.goLine(f, line) });
+      }),
+    ];
+  }
+}
+
+function titleOf(n) {
+  return n.type === 'sym' ? fullName(n) : n.name;
 }
 
 function percent(x) {

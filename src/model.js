@@ -1,5 +1,6 @@
 // Turn the analysis into the compact JSON the viewer reads.
 import path from 'node:path';
+import { markEntries } from './entries.js';
 import { headOf } from './git.js';
 import { summarise } from './docs.js';
 
@@ -23,7 +24,8 @@ export function buildModel({ root, table, skipped }, { name, changes = null } = 
     kindId = new Map(kinds.map((k, i) => [k, i]));
   const langs = [...new Set(files.map((f) => f.lang || ''))],
     langId = new Map(langs.map((k, i) => [k, i]));
-  const dirDocs = {};
+  const dirDocs = Object.create(null); // a folder may be called constructor
+  markEntries(files);
   for (const f of files) {
     f.doc = summarise(f);
     const base = f.path.split('/').pop();
@@ -55,6 +57,7 @@ export function buildModel({ root, table, skipped }, { name, changes = null } = 
         l: langId.get(f.lang || ''),
         c: f.cls,
         d: f.doc || undefined,
+        e: f.entry ? 1 : undefined,
         x: f.external.size ? Object.fromEntries(f.external) : undefined,
         r: refs,
         s: f.src,

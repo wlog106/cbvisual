@@ -74,7 +74,7 @@ for (const [name, { map }] of Object.entries(maps)) {
   });
 }
 
-test('arrange: without cycles every arrow points forward, and thinning loses no connection', () => {
+test('arrange: without cycles every user comes before what it uses', () => {
   const next = random(7);
   for (let round = 0; round < 30; round++) {
     const kids = Array.from({ length: 4 + Math.floor(next() * 20) }, (_, i) => ({
@@ -87,38 +87,44 @@ test('arrange: without cycles every arrow points forward, and thinning loses no 
     secret.forEach((a, i) =>
       secret.slice(i + 1).forEach((b) => next() < 0.25 && edges.get(a).set(b, 1 + Math.floor(next() * 9))),
     );
-    const { order, edges: kept } = arrange(kids, edges);
-    assert.equal(new Set(order).size, kids.length);
+    const order = arrange(kids, edges);
+    assert.deepEqual(new Set(order), new Set(kids));
     const rank = new Map(order.map((k, i) => [k, i]));
-    for (const [a, b, , against] of kept) assert.ok(rank.get(a) < rank.get(b) && !against, `${a.path} > ${b.path} points back`);
-    const reach = (list) => {
-      const out = new Map(kids.map((k) => [k, new Set()]));
-      for (const a of [...order].reverse()) {
-        for (const [f, b] of list) {
-          if (f !== a) continue;
-          out.get(a).add(b);
-          for (const c of out.get(b)) out.get(a).add(c);
-        }
-      }
-      return [...out].map(([k, s]) => `${k.path}:${[...s].map((x) => x.path).sort()}`).sort();
-    };
-    assert.deepEqual(reach(kept), reach([...edges].flatMap(([a, m]) => [...m.keys()].map((b) => [a, b]))));
+    for (const [a, m] of edges)
+      for (const b of m.keys()) assert.ok(rank.get(a) < rank.get(b), `${a.path} > ${b.path} points back`);
   }
 });
 
-test('arrange: a cycle keeps all its nodes and marks the arrow that closes it', () => {
+test('arrange: a cycle is broken at its lightest arrow', () => {
   const [a, b, c] = ['a', 'b', 'c'].map((path) => ({ type: 'dir', path, lines: 1 }));
-  const { order, edges } = arrange(
-    [a, b, c],
-    new Map([
-      [a, new Map([[b, 9]])],
-      [b, new Map([[c, 9]])],
-      [c, new Map([[a, 1]])],
-    ]),
-  );
-  assert.deepEqual(order, [a, b, c]);
   assert.deepEqual(
-    edges.filter((e) => e[3]),
-    [[c, a, 1, true]],
+    arrange(
+      [a, b, c],
+      new Map([
+        [a, new Map([[b, 9]])],
+        [b, new Map([[c, 9]])],
+        [c, new Map([[a, 1]])],
+      ]),
+    ),
+    [a, b, c],
   );
+});
+
+test('switching tests and docs on keeps the order and the colours of the code', async () => {
+  const model = await modelOf(ROOT);
+  const hues = new Map();
+  const code = mapOf(model, { hues });
+  const all = mapOf(model, { hues, show: [true, true, true, true] });
+  const orderOf = (root) => {
+    const out = [];
+    visit(root, (n) => n.type === 'file' && n.cls === 0 && out.push(n.path));
+    return out;
+  };
+  // Test files may bring folders of their own; the code keeps its order inside every folder.
+  const folderOf = (p) => p.slice(0, p.lastIndexOf('/'));
+  const grouped = (list) =>
+    Object.fromEntries([...new Set(list.map(folderOf))].sort().map((d) => [d, list.filter((p) => folderOf(p) === d)]));
+  assert.deepEqual(grouped(orderOf(all.root)), grouped(orderOf(code.root)));
+  const colour = new Map(code.root.regions.map((r) => [r.path, r.hue]));
+  for (const r of all.root.regions) if (colour.has(r.path)) assert.equal(r.hue, colour.get(r.path), r.path);
 });

@@ -1,5 +1,6 @@
 // Where the viewer stands: world point at the top-left corner and pixels per world unit.
-import { LINE, boxOf } from './layout.js';
+import { fileOf } from './graph.js';
+import { LINE, boxOf, linesBox } from './layout.js';
 
 const MAX_EM = 44; // the code font never needs to be larger than this, in pixels
 
@@ -63,9 +64,12 @@ export class Camera {
     return [cx + (i.r - i.l) / 2 / k, cy + (i.b - i.t) / 2 / k, k];
   }
   /** Where to stand to look at a node: folders and files fit, symbols come up at reading size. */
-  viewOf(n) {
-    if (n.type !== 'sym') return this.fit(n);
-    return this.fit(boxOf(n), (this.w < 700 ? 11 : 13) / n.file.text.em);
+  viewOf(n, line = null) {
+    if (n.type === 'dir' || (n.type === 'file' && line === null)) return this.fit(n);
+    const f = fileOf(n);
+    // From its top, unless a line further down is meant.
+    const box = n.type === 'sym' && (line === null || line === n.line) ? boxOf(n) : linesBox(f, line, line)[0];
+    return this.fit(box, (this.w < 700 ? 11 : 13) / f.text.em);
   }
 
   zoomAt(px, py, factor) {
@@ -74,22 +78,33 @@ export class Camera {
     this.k = this.clampK(this.k * factor);
     this.x = x - px / this.k;
     this.y = y - py / this.k;
+    this.hold();
   }
-  /** The view after zooming by a factor around the visible centre. */
-  zoomed(factor) {
-    const [px, py] = this.middle();
-    const [x, y] = this.at(px, py);
-    const k = this.clampK(this.k * factor);
-    return [x + (this.w / 2 - px) / k, y + (this.h / 2 - py) / k, k];
+  /** The view after zooming by a factor around a pixel, or around the visible centre. */
+  zoomed(factor, [px, py] = this.middle()) {
+    // Pressed again in mid-flight: go on from where that flight is heading.
+    const [cx, cy, was] = this.goal();
+    const k = this.clampK(was * factor);
+    const away = 1 / k - 1 / was;
+    return [cx + (this.w / 2 - px) * away, cy + (this.h / 2 - py) * away, k];
+  }
+  /** The view we are in, or on the way to. */
+  goal() {
+    return this.trip ? this.trip.to : this.get();
   }
   pan(dx, dy) {
+    this.trip = null;
+    this.x -= dx / this.k;
+    this.y -= dy / this.k;
+    this.hold();
+  }
+  /** Always leave a quarter of the viewport on the map. */
+  hold() {
     const { root } = this;
     const vw = this.w / this.k;
     const vh = this.h / this.k;
-    this.trip = null;
-    // Always leave a quarter of the viewport on the map.
-    this.x = clamp(this.x - dx / this.k, root.x - vw * 0.75, root.x + root.w - vw * 0.25);
-    this.y = clamp(this.y - dy / this.k, root.y - vh * 0.75, root.y + root.h - vh * 0.25);
+    this.x = clamp(this.x, root.x - vw * 0.75, root.x + root.w - vw * 0.25);
+    this.y = clamp(this.y, root.y - vh * 0.75, root.y + root.h - vh * 0.25);
   }
 
   fly(to) {

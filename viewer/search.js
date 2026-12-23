@@ -25,26 +25,43 @@ export function score(s, p) {
   return matched === p.length ? Math.max(0, 10 + longest * 5 - s.length * 0.5) : -1;
 }
 
+/**
+ * Nodes that match, best first, as { node, line }. `leaky bucket` is two words that must both occur
+ * in the name or the path, `config.Load` may be a package and a name, `bucket.go:65` is a line.
+ */
 export function search(graph, root, query, limit = 40) {
-  const p = query.trim().toLowerCase();
-  if (!p) return [];
-  const hits = [];
-  const add = (node, text, bonus) => {
-    const v = score(text, p);
-    if (v >= 0) hits.push([node, v + bonus]);
+  const [, text, line] = /^(.*?)(?::(\d+))?$/.exec(query.trim());
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const solid = [];
+  const scattered = []; // the letters occur, but not together: only when nothing else matches
+  const add = (node, name, path, bonus) => {
+    const low = name.toLowerCase();
+    if (words.length === 1) {
+      const v = score(name, words[0]);
+      if (v >= 0) (low.includes(words[0]) ? solid : scattered).push([node, v + bonus]);
+      return;
+    }
+    const where = path.toLowerCase();
+    if (!words.some((w) => low.includes(w)) || !words.every((w) => low.includes(w) || where.includes(w))) return;
+    const v = words.reduce((sum, w) => sum + (low.includes(w) ? score(name, w) : 10), 0) / words.length;
+    solid.push([node, v + bonus]);
   };
-  const byPath = p.includes('/');
-  const byOwner = p.includes('.');
-  for (const d of dirsIn(root)) add(d, byPath ? d.path : d.name, 14);
-  for (const f of graph.files) add(f, byPath ? f.path : f.name, f.cls ? -17 : 8);
-  if (!byPath) {
+  const pathed = words[0].includes('/');
+  const dotted = words[0].includes('.');
+  if (!line) for (const d of dirsIn(root)) add(d, pathed ? d.path : d.name, d.path, 14);
+  for (const f of graph.files) add(f, pathed ? f.path : f.name, f.path, f.cls ? -17 : 8);
+  if (!pathed && !line) {
     for (const s of graph.syms) {
       const known = Math.min(15, Math.log2(1 + s.weight) * 2);
-      add(s, byOwner ? fullName(s) : s.name, known - (s.file.cls ? 25 : 0) - (s.kind === 'proto' ? 30 : 0));
+      const name = dotted ? `${s.file.dir.slice(s.file.dir.lastIndexOf('/') + 1)}.${fullName(s)}` : s.name;
+      add(s, name, s.file.path, known - (s.file.cls ? 25 : 0) - (s.kind === 'proto' ? 30 : 0));
     }
   }
-  return hits
-    .sort((a, b) => b[1] - a[1])
+  const found = (solid.length ? solid : scattered).sort((a, b) => b[1] - a[1]).map(([node]) => node);
+  if (!line) return found.slice(0, limit).map((node) => ({ node, line: null }));
+  return found
+    .filter((f) => line >= 1 && line <= f.lines)
     .slice(0, limit)
-    .map(([node]) => node);
+    .map((node) => ({ node, line: line - 1 }));
 }

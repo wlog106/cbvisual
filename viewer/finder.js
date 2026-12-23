@@ -7,7 +7,7 @@ export class Finder {
     this.app = app;
     this.input = $('q');
     this.list = $('hits');
-    this.hits = [];
+    this.hits = []; // { node, line }
     this.current = 0;
     this.from = null; // set while choosing where a path should lead
     this.input.addEventListener('input', () => this.update());
@@ -53,11 +53,18 @@ export class Finder {
       return;
     }
     this.hits = search(app.graph, app.root, this.input.value);
-    const rows = this.hits.map((n, i) => {
-      const where = n.type === 'sym' ? `${n.file.path}:${n.line + 1}` : n.path;
+    const rows = this.hits.map(({ node: n, line }, i) => {
+      const at = line ?? n.line;
+      const where = (n.file || n).path + (at === undefined ? '' : `:${at + 1}`);
       const row = h(
         'div',
-        { class: 'row', role: 'option', id: `hit-${i}`, onpointerdown: (e) => this.press(e, i) },
+        {
+          class: 'row',
+          role: 'option',
+          id: `hit-${i}`,
+          onmousedown: (e) => e.preventDefault(), // keep the focus, or the list closes before the click
+          onclick: () => this.choose(i),
+        },
         app.panel.chip(n),
         h('b', {}, app.panel.name(n)),
         h('span', {}, app.words.kinds[n.kind || n.type]),
@@ -71,10 +78,6 @@ export class Finder {
     this.input.setAttribute('aria-expanded', 'true');
     this.move(0);
   }
-  press(e, i) {
-    e.preventDefault(); // keep the focus, or the list closes before the choice is made
-    this.choose(i);
-  }
   move(to) {
     if (!this.hits.length) return;
     const rows = this.list.children;
@@ -85,19 +88,20 @@ export class Finder {
     this.input.setAttribute('aria-activedescendant', rows[this.current].id);
   }
   choose(i) {
-    const n = this.hits[i];
-    if (!n) return;
-    this.take(n);
+    const hit = this.hits[i];
+    if (hit) this.take(hit.node, hit.line);
   }
   /** A node was picked, from the list or on the map. */
-  take(n) {
+  take(n, line = null) {
     const { from } = this;
     this.leave();
     if (from) this.app.trace(from, n);
+    else if (line !== null) this.app.goLine(n, line);
     else this.app.go(n);
   }
   key(e) {
-    if (e.isComposing) return; // Enter that ends an IME composition is not a choice
+    // Enter that ends an IME composition is not a choice. Safari says so only through keyCode.
+    if (e.isComposing || e.keyCode === 229) return;
     const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (step && !this.list.hidden) {
       e.preventDefault();

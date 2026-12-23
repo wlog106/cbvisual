@@ -1,10 +1,12 @@
 // Pointer, wheel and keyboard on the map, and the tip that follows the pointer.
-import { $, h, num } from './dom.js';
-import { docOf } from './excerpt.js';
-import { refAtPoint } from './highlight.js';
+import { $, h } from './dom.js';
+import { docOf, signature } from './excerpt.js';
+import { lineText, refAtPoint } from './highlight.js';
+import { widthOf } from './layout.js';
+import { between } from './relations.js';
 import { fullName } from './search.js';
 
-const DOUBLE_MS = 340;
+export const DOUBLE_MS = 340;
 
 export class Input {
   constructor(app) {
@@ -38,47 +40,75 @@ export class Input {
     const f = n && (n.type === 'sym' ? n.file : n);
     if (!f || f.type !== 'file' || !view.readable(f)) return null;
     const at = view.lineAt(f, ...view.cam.at(x, y));
-    if (!at || at.column < 0) return null;
+    if (!at || at.column < 0 || at.column >= f.wide) return null;
     const ref = refAtPoint(f, at.line, at.column);
     return ref && { ...ref, file: f };
+  }
+  /** The whole of a line that is cut off on the map, when the pointer is near the cut. */
+  cutLineAt([x, y]) {
+    const { view } = this;
+    const n = view.pick(x, y);
+    const f = n && (n.type === 'sym' ? n.file : n);
+    if (!f || f.type !== 'file' || !view.readable(f)) return null;
+    const at = view.lineAt(f, ...view.cam.at(x, y));
+    if (!at || at.column < f.wide * 0.6 || at.column > f.wide + 1) return null;
+    const text = lineText(f, at.line);
+    return widthOf(text) > f.wide ? text.trimStart().slice(0, 2000) : null;
   }
 
   // ---- hovering -------------------------------------------------------------------------------------
   hover(p) {
     const { app, view } = this;
     const link = this.linkAt(p);
-    const n = link ? null : this.newsAt(p);
-    if (link?.v0 !== view.link?.v0 || link?.line !== view.link?.line || link?.file !== view.link?.file || n !== view.hover) {
+    const arrow = link ? null : view.arrowAt(...p);
+    const n = link || arrow ? null : this.newsAt(p);
+    const moved = (a, b, keys) => keys.some((k) => a?.[k] !== b?.[k]);
+    if (moved(link, view.link, ['v0', 'line', 'file']) || moved(arrow, view.over, ['a', 'b']) || n !== view.hover) {
       view.link = link;
+      view.over = arrow;
       view.hover = n;
       view.redraw();
     }
-    this.map.classList.toggle('link', Boolean(link));
-    if (link) this.showTip(app.graph.target(link.to), p, true);
-    else if (n) this.showTip(n, p, false);
+    this.map.classList.toggle('link', Boolean(link || arrow));
+    const cut = !link && this.cutLineAt(p);
+    if (link) this.showTip(p, this.aboutNode(app.graph.target(link.to), true));
+    else if (cut) this.showTip(p, [h('code', {}, cut)]);
+    else if (arrow) this.showTip(p, this.aboutArrow(arrow));
+    else if (n) this.showTip(p, this.aboutNode(n, false));
     else this.tip.hidden = true;
   }
   /** What is under the pointer, unless it already fills the view: that would tell nothing new. */
   newsAt([x, y]) {
     const { view, app } = this;
     const n = view.pick(x, y);
-    if (!n || n === app.root) return null;
+    if (!n || n === app.root || n === view.selected) return null;
     if (n.type === 'sym' && view.readable(n.file)) return null;
     const r = view.cam.rect(n);
     return r.w > view.cam.w * 0.55 || r.h > view.cam.h * 0.75 ? null : n;
   }
-  showTip(n, [x, y], link) {
+  aboutNode(n, link) {
     const { words } = this.app;
-    let facts;
-    if (n.type === 'sym') facts = `${n.file.path}:${n.line + 1}`;
-    else facts = `${num(n.lines)} ${words.lines}`;
-    if (n.type === 'dir') facts = `${num(n.count)} ${words.files}, ${facts}`;
-    const doc = n.type === 'sym' ? link && docOf(n) : n.doc;
-    this.tip.replaceChildren(
-      h('b', {}, n.type === 'sym' ? fullName(n) : n.name),
-      h('div', {}, link ? `${words.goTo}: ${facts}` : facts),
-      h('span', {}, doc && doc.length > 160 ? `${doc.slice(0, 160)}…` : doc),
-    );
+    const sym = n.type === 'sym';
+    const doc = sym ? docOf(n) : n.doc;
+    const brief = doc && (sym ? /^.{20,}?[.!?](?=\s|$)/s.exec(doc)?.[0] || doc : doc);
+    let facts = sym ? `${n.file.path}:${n.line + 1}` : words.lines(n.lines);
+    if (n.type === 'dir') facts = words.files(n.count) + words.comma + facts;
+    if (link) facts = `${words.goTo}: ${facts}`;
+    return [
+      h('b', {}, sym ? fullName(n) : n.name),
+      !(sym && !link) && h('div', {}, facts),
+      sym && !link && h('code', {}, signature(n).slice(0, 240)),
+      brief && h('span', {}, brief.length > 160 ? `${brief.slice(0, 160)}…` : brief),
+    ];
+  }
+  aboutArrow({ a, b }) {
+    const { app } = this;
+    const name = (n) => (n.type === 'sym' ? fullName(n) : n.name);
+    const { total } = between(app.graph, a, b);
+    return [h('b', {}, `${name(a)} → ${name(b)}`), total > 0 && h('div', {}, app.words.references(total))];
+  }
+  showTip([x, y], content) {
+    this.tip.replaceChildren(...content.filter(Boolean));
     this.tip.hidden = false;
     const r = this.tip.getBoundingClientRect();
     this.tip.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - r.width - 8))}px`;
@@ -87,9 +117,11 @@ export class Input {
   leave() {
     clearTimeout(this.timer);
     this.tip.hidden = true;
-    if (!this.view.hover && !this.view.link) return;
+    this.map.classList.remove('link');
+    if (!this.view.hover && !this.view.link && !this.view.over) return;
     this.view.hover = null;
     this.view.link = null;
+    this.view.over = null;
     this.view.redraw();
   }
 
@@ -113,6 +145,12 @@ export class Input {
   move(e) {
     const { view } = this;
     const p = this.point(e);
+    // A release that never reached us, as after Ctrl-click on a Mac: no button, no dragging.
+    if (e.pointerType === 'mouse' && !e.buttons) {
+      this.fingers.delete(e.pointerId);
+      this.press = null;
+      this.map.classList.remove('grab');
+    }
     if (!this.fingers.has(e.pointerId)) {
       if (e.pointerType === 'touch') return;
       clearTimeout(this.timer);
@@ -152,37 +190,46 @@ export class Input {
     const { app, view } = this;
     const twice = this.last && time - this.last.time < DOUBLE_MS && Math.hypot(p[0] - this.last.p[0], p[1] - this.last.p[1]) < 22;
     this.last = twice ? null : { p, time };
+    if (performance.now() - app.jumped < DOUBLE_MS) return; // the second half of a double-click on a link
     const link = this.linkAt(p);
     if (link) {
       this.last = null;
       this.leave();
-      app.go(app.graph.target(link.to));
+      app.once(() => app.go(app.graph.target(link.to)));
+      return;
+    }
+    const asking = app.finder.from;
+    const arrow = !asking && view.arrowAt(...p);
+    if (arrow) {
+      this.leave();
+      app.showArrow(arrow.a, arrow.b);
       return;
     }
     const n = view.pick(...p);
-    if (app.finder.from && n && n !== app.root) {
+    if (asking && n && n !== app.root) {
       app.finder.take(n);
       return;
     }
     if (!twice) {
+      if (n === view.hover) this.leave(); // the panel says it all now
       app.select(n);
       return;
     }
     this.leave();
     if (!n || n === app.root) return;
-    const r = view.cam.rect(n);
-    if (r.w > view.cam.w || r.h > view.cam.h) {
-      view.cam.zoomAt(...p, 2); // already inside it: just come closer
-      view.redraw();
-    } else app.go(n);
+    // Already as close as going there would bring us: come closer to this spot instead.
+    if (view.cam.k >= view.cam.viewOf(n)[2] * 0.85) view.fly(view.cam.zoomed(2, p));
+    else app.go(n);
   }
   wheel(e) {
     e.preventDefault();
     const { view } = this;
     const p = this.point(e);
     const unit = [1, 18, 300][e.deltaMode] || 1;
-    if (e.shiftKey && !e.ctrlKey) view.cam.pan(-(e.deltaX || e.deltaY) * unit, 0);
-    else {
+    if (e.shiftKey && !e.ctrlKey) {
+      const by = -(e.deltaX || e.deltaY) * unit;
+      view.cam.pan(...(view.reading > 0.5 ? [0, by] : [by, 0])); // text is read downwards
+    } else {
       const turn = Math.max(-160, Math.min(160, e.deltaY * unit));
       view.cam.zoomAt(...p, Math.exp(-turn * (e.ctrlKey ? 0.011 : 0.0022))); // ctrl: a trackpad pinch
     }
@@ -216,7 +263,8 @@ export class Input {
       PageUp: [0, page],
       PageDown: [0, -page],
     }[e.key];
-    const free = e.target === this.map || e.target === document.body; // else the keys belong to a control
+    const free = !e.target.closest?.('input, #card, #hits'); // else the keys belong to a control
+    if ((pan && free) || '+=-0'.includes(e.key)) this.leave(); // what was under the pointer moves away
     if (pan && free) {
       e.preventDefault();
       view.cam.pan(...pan);
@@ -226,6 +274,6 @@ export class Input {
     else if (e.key === '0') app.home();
     else if (e.key === 'Escape' && app.finder.from) app.finder.leave();
     else if (e.key === 'Escape') app.select(null);
-    else if (e.key === 'Enter' && free && view.selected) app.go(view.selected);
+    else if (e.key === 'Enter' && view.selected && (e.target === this.map || e.target === document.body)) app.go(view.selected);
   }
 }

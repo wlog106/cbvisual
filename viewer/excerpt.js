@@ -3,6 +3,7 @@ const COMMENT = /^(\/\/|\/\*|\*|--|#(?!\s*(include|define|if|ifdef|ifndef|endif|
 const NOT_PROSE = /^(\/\/go:|\/\/\s*nolint|#\[|(\/\/|#)\s*[-=*#]{4})/;
 const MARKS = /^(\/\*+!?|\/\/[/!]?|\*(?!\/)|#+|--)\s?|\*+\/$/g;
 const MAX_LINES = 14;
+const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 
 export function signature(s) {
   const lines = s.file.src.split('\n');
@@ -21,7 +22,9 @@ export function signature(s) {
 function dedent(lines) {
   const pads = lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)[0].length);
   const pad = pads.length ? Math.min(...pads) : 0;
-  return lines.map((l) => l.slice(pad).replace(/\t/g, '  ')).join('\n');
+  return lines
+    .map((l) => `${l.slice(pad, pad + MAX_WIDTH)}${l.length > pad + MAX_WIDTH ? '…' : ''}`.replace(/\t/g, '  '))
+    .join('\n');
 }
 
 export function docOf(s) {
@@ -33,15 +36,40 @@ export function docOf(s) {
     if (!COMMENT.test(l) && !l.endsWith('*/')) break;
     if (!NOT_PROSE.test(l)) out.unshift(l.replace(MARKS, '').replace(/^[@\\]brief\s+/, ''));
   }
-  return shorten(out.join(' '));
+  return shorten(flow(out));
 }
 
 function docstring(text) {
   const m = /^[^\n]*(?:\n(?!\s*(?:[ru]?"""|'''))[^\n]*)*?:\s*\n\s*[ru]?("""|''')([\s\S]*?)(?:\1|$)/.exec(text);
-  return m ? shorten(m[2].trim().split(/\n\s*\n/)[0]) : '';
+  return m
+    ? shorten(
+        flow(
+          m[2]
+            .trim()
+            .split(/\n\s*\n/)[0]
+            .split('\n'),
+        ),
+      )
+    : '';
+}
+
+/** Join wrapped lines, but keep the breaks that mean something: blank lines, lists, short lines. */
+function flow(lines) {
+  let out = '';
+  const long = Math.max(...lines.map((l) => l.trim().length)) * 0.7;
+  lines.forEach((line, i) => {
+    const l = line.trim();
+    const last = lines[i - 1]?.trim() ?? '';
+    const starts = /^([-*•]|\d+[.)]|[@\\]\w)/.test(l) || (last.length < long && /^\p{Lu}/u.test(l));
+    out += (!l || !last || starts ? '\n' : ' ') + l;
+  });
+  return out;
 }
 
 function shorten(s, max = 400) {
-  s = s.replace(/\s+/g, ' ').trim();
+  s = s
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n[ \n]*/g, '\n')
+    .trim();
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
