@@ -190,3 +190,21 @@ test('a path from one thing to another: asked in the panel, answered by search o
     await page.mouse.click(...(await centreOf(page, `root.kids.find((k) => k.path === 'src')`)));
     assert.match(await page.innerText('#card'), /Path/);
   }));
+
+test('switching tests on does not lose the place', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'drawText')));
+    const at = () =>
+      page.evaluate(() => {
+        const r = cbv.view.cam.rect(cbv.view.selected);
+        return [r.x, r.y, r.w];
+      });
+    const before = await at();
+    await page.click('#layers label:has(#show-test)');
+    const now = await at();
+    before.forEach((v, i) => assert.ok(Math.abs(v - now[i]) < 20, `${before} became ${now}`));
+    await page.evaluate(() => cbv.home());
+    await page.click('#layers label:has(#show-test)');
+    const fits = await page.evaluate(() => cbv.view.cam.k / cbv.view.cam.fit(cbv.root)[2]);
+    assert.ok(Math.abs(fits - 1) < 0.02, 'the whole map stays whole');
+  }));
