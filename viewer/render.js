@@ -26,7 +26,7 @@ export class View {
     this.hint = null; // pointed at in the panel
     this.link = null; // reference under the pointer, while reading
     this.mark = null; // { file, line } of the last jump
-    this.trail = null; // [nodes] of a traced path
+    this.trail = null; // [{ node, how }] of a traced path
     this.relations = () => null; // set by the app
     this.onframe = () => {};
     this.lineWord = 'lines';
@@ -144,7 +144,7 @@ export class View {
     for (const { n, alpha } of this.linked) this.drawLinks(n, alpha * strength);
 
     let keep = null;
-    if (this.trail) keep = this.trail;
+    if (this.trail) keep = this.trail.map((s) => s.node);
     else if (this.selected && related) keep = [focus, ...others];
     const veil = keep ? this.drawVeil(focus, keep) : 0;
     const near = [];
@@ -497,11 +497,29 @@ export class View {
     this.arrow(from, to, color, 1.8, true);
   }
 
+  /** A traced path: its steps joined by arrows and numbered as in the panel. */
   drawTrail() {
-    const { theme, cam } = this;
-    this.trail.forEach((n, i) => {
-      if (i) this.arrow(cam.rect(this.trail[i - 1]), cam.rect(n), theme.out, 3);
-      this.outline(n, i === 0 || i === this.trail.length - 1 ? theme.pick : theme.out, 2);
+    const { g, theme, cam } = this;
+    const near = 24;
+    const spots = [];
+    this.trail.forEach(({ node, how }, i) => {
+      const r = cam.rect(node);
+      if (i) this.arrow(cam.rect(this.trail[i - 1].node), r, theme.out, 3, how === 'implemented');
+      this.outline(node, theme.out, 2);
+      const spot = { x: r.x + Math.min(r.w / 2, 60), y: r.y + Math.min(r.h / 2, 60) };
+      while (spots.some((s) => Math.hypot(s.x - spot.x, s.y - spot.y) < near)) spot.x += near;
+      spots.push(spot);
+    });
+    setFont(g, 700, 13);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    spots.forEach(({ x, y }, i) => {
+      g.fillStyle = theme.out;
+      g.beginPath();
+      g.arc(x, y, 11, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = theme.onOut;
+      g.fillText(String(i + 1), x, y + 0.5);
     });
   }
 

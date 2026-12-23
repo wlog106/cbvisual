@@ -3,6 +3,7 @@ import { $, h, num } from './dom.js';
 import { docOf, signature } from './excerpt.js';
 import { entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
 import { fullName } from './search.js';
+import { mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
 const LONG = 200;
@@ -16,7 +17,8 @@ export class Panel {
   show(node) {
     const { app } = this;
     let content;
-    if (!node || node === app.root) content = this.overview();
+    if (app.path) content = this.path(app.path);
+    else if (!node || node === app.root) content = this.overview();
     else if (node.type === 'dir') content = this.folder(node);
     else if (node.type === 'file') content = this.file(node);
     else content = this.symbol(node);
@@ -111,6 +113,11 @@ export class Panel {
       ),
     ];
   }
+  /** Things to do with the selected node. */
+  actions(n) {
+    const { app } = this;
+    return h('div', { class: 'actions' }, h('button', { onclick: () => app.finder.askTarget(n) }, app.words.trace));
+  }
   facts(...parts) {
     return h('div', { class: 'sub' }, parts.filter(Boolean).join(', '));
   }
@@ -122,6 +129,7 @@ export class Panel {
       h('h1', {}, n.name),
       this.facts(n.path !== n.name && n.path, `${num(n.count)} ${words.files}`, `${num(n.lines)} ${words.lines}`),
       n.doc && h('p', {}, n.doc),
+      this.actions(n),
       this.relations(n),
       this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path })),
       this.libraries(n),
@@ -134,6 +142,7 @@ export class Panel {
       h('h1', {}, n.name),
       this.facts(n.dir, `${num(n.lines)} ${words.lines}`),
       n.doc && h('p', {}, n.doc),
+      this.actions(n),
       this.section(words.contents, top, (s) => this.row(s, { count: s.weight ? num(s.weight) : '' }), { max: 14 }),
       this.relations(n),
       this.libraries(n),
@@ -152,8 +161,32 @@ export class Panel {
       ),
       doc && h('p', {}, doc),
       h('pre', {}, signature(n)),
+      this.actions(n),
       this.family(n),
       this.relations(n),
+    ];
+  }
+  path({ from, to, steps }) {
+    const { app } = this;
+    const { words } = app;
+    const title = (n) => (n.type === 'sym' ? fullName(n) : n.name);
+    const again = h('div', { class: 'actions' }, h('button', { onclick: () => app.trace(to, from) }, words.reverse));
+    if (!steps) return [h('h1', {}, words.path), h('p', {}, words.noPath(title(from), title(to))), again];
+    const rows = steps.map(({ node, how }, i) => {
+      const next = steps[i + 1];
+      const line = next && next.how === 'uses' ? mentionOf(node, next.node) : null;
+      const f = node.type === 'sym' ? node.file : node;
+      const note = `${f.path}:${(line ?? node.line ?? 0) + 1}`;
+      const name = how === 'implemented' ? [h('em', {}, `${words.implementedBy} `), this.name(node)] : this.name(node);
+      const row = this.row(node, { name, note });
+      row.firstChild.replaceWith(h('i', { class: 'step' }, String(i + 1)));
+      return row;
+    });
+    return [
+      h('h1', {}, words.path),
+      h('div', { class: 'sub' }, words.pathNote(title(from), title(to))),
+      h('div', { class: 'steps' }, rows),
+      again,
     ];
   }
   overview() {

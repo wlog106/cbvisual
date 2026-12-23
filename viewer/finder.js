@@ -9,6 +9,7 @@ export class Finder {
     this.list = $('hits');
     this.hits = [];
     this.current = 0;
+    this.from = null; // set while choosing where a path should lead
     this.input.addEventListener('input', () => this.update());
     this.input.addEventListener('focus', () => this.update());
     this.input.addEventListener('blur', () => this.close());
@@ -19,13 +20,29 @@ export class Finder {
     this.input.focus();
     this.input.select();
   }
+  /** Ask where a path from this node should lead. The answer may also be a click on the map. */
+  askTarget(from) {
+    this.from = from;
+    this.input.value = '';
+    this.label();
+    this.open();
+  }
+  label() {
+    const { words } = this.app;
+    const text = this.from ? words.traceTo(this.from.name) : words.search;
+    this.input.placeholder = text;
+    this.input.setAttribute('aria-label', text);
+    this.input.parentElement.classList.toggle('asking', Boolean(this.from));
+  }
   close() {
     this.list.hidden = true;
     this.input.setAttribute('aria-expanded', 'false');
     this.input.removeAttribute('aria-activedescendant');
   }
   leave() {
+    this.from = null;
     this.input.value = '';
+    this.label();
     this.input.blur();
   }
 
@@ -70,8 +87,14 @@ export class Finder {
   choose(i) {
     const n = this.hits[i];
     if (!n) return;
+    this.take(n);
+  }
+  /** A node was picked, from the list or on the map. */
+  take(n) {
+    const { from } = this;
     this.leave();
-    this.app.go(n);
+    if (from) this.app.trace(from, n);
+    else this.app.go(n);
   }
   key(e) {
     if (e.isComposing) return; // Enter that ends an IME composition is not a choice

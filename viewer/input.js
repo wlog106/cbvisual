@@ -160,6 +160,10 @@ export class Input {
       return;
     }
     const n = view.pick(...p);
+    if (app.finder.from && n && n !== app.root) {
+      app.finder.take(n);
+      return;
+    }
     if (!twice) {
       app.select(n);
       return;
@@ -220,6 +224,7 @@ export class Input {
     } else if (e.key === '+' || e.key === '=') app.zoom(1.8);
     else if (e.key === '-') app.zoom(1 / 1.8);
     else if (e.key === '0') app.home();
+    else if (e.key === 'Escape' && app.finder.from) app.finder.leave();
     else if (e.key === 'Escape') app.select(null);
     else if (e.key === 'Enter' && free && view.selected) app.go(view.selected);
   }

@@ -7,6 +7,8 @@ import { CODE_FONT, UI_FONT } from './theme.js';
 import { isShown, relationsOf } from './relations.js';
 import { LANGUAGES } from './strings.js';
 import { fullName } from './search.js';
+import { findPath } from './trace.js';
+import { linesBox } from './layout.js';
 import { Panel } from './panel.js';
 import { Finder } from './finder.js';
 import { Input } from './input.js';
@@ -25,6 +27,7 @@ class App {
     this.future = [];
     this.related = new Map();
     this.crumbs = '';
+    this.path = null; // { from, to, steps } while a path is shown
     this.language = prefs.read().language in LANGUAGES ? prefs.read().language : 'en';
     this.mode = ['light', 'dark'].includes(prefs.read().mode) ? prefs.read().mode : 'auto';
     document.body.classList.toggle('folded', innerWidth <= NARROW);
@@ -74,7 +77,9 @@ class App {
   }
 
   // ---- moving around --------------------------------------------------------------------------------
-  select(n) {
+  select(n, path = null) {
+    this.path = path;
+    this.view.trail = path?.steps || null;
     const node = n === this.root ? null : n;
     if (!node || node !== this.view.mark?.node) this.view.mark = null;
     this.view.selected = node;
@@ -82,18 +87,30 @@ class App {
     this.panel.show(node);
     this.view.redraw();
   }
-  /** Select a node and fly to it. Switches its class of files on when it is off. */
+  /** Select a node and fly to it. */
   go(n) {
     this.remember();
-    if (!isShown(n, this.root)) {
-      this.shown[fileOf(n).cls] = true;
-      this.build();
-      this.showClasses();
-    }
+    this.reveal(n);
     if (innerWidth <= NARROW) this.fold(true);
     this.view.mark = n.type === 'sym' ? { node: n, file: n.file, line: n.line } : null;
     this.select(n);
     this.view.fly(this.view.cam.viewOf(n));
+  }
+  /** Show how one node reaches another. */
+  trace(from, to) {
+    this.remember();
+    for (const n of [from, to]) this.reveal(n);
+    const steps = findPath(this.graph, this.root, from, to);
+    this.select(null, { from, to, steps });
+    if (innerWidth <= NARROW) this.fold(false);
+    this.view.fly(this.view.cam.fit(around(steps ? steps.map((s) => s.node) : [from, to]), null, 0.72));
+  }
+  /** Switch a node's class of files on when it is off. */
+  reveal(n) {
+    if (isShown(n, this.root)) return;
+    this.shown[fileOf(n).cls] = true;
+    this.build();
+    this.showClasses();
   }
   home() {
     this.remember();
@@ -104,7 +121,7 @@ class App {
     this.view.fly(this.view.cam.zoomed(factor));
   }
   here() {
-    return { at: this.view.cam.get(), selected: this.view.selected, mark: this.view.mark, root: this.root };
+    return { at: this.view.cam.get(), selected: this.view.selected, mark: this.view.mark, path: this.path, root: this.root };
   }
   remember() {
     this.past.push(this.here());
@@ -118,7 +135,8 @@ class App {
     to.push(this.here());
     this.view.mark = stop.mark;
     const alive = stop.selected && isShown(stop.selected, this.root) ? stop.selected : null;
-    this.select(alive);
+    const whole = stop.path && (stop.path.steps || []).every((s) => isShown(s.node, this.root));
+    this.select(alive, whole ? stop.path : null);
     // The map may have been laid out again since; then only the thing itself can be found back.
     const moved = stop.root !== this.root;
     this.view.fly(moved ? this.view.cam.viewOf(alive || this.root) : stop.at);
@@ -161,8 +179,7 @@ class App {
   applyLanguage() {
     const { words } = this;
     document.documentElement.lang = this.language === 'zh' ? 'zh-Hant' : 'en';
-    this.finder.input.placeholder = words.search;
-    this.finder.input.setAttribute('aria-label', words.search);
+    this.finder.label();
     this.map.setAttribute('aria-label', words.map);
     for (const [id, label] of Object.entries({
       back: words.back,
@@ -178,7 +195,8 @@ class App {
     this.view.lineWord = words.lines;
     this.showClasses();
     this.showPrefs();
-    this.select(this.view.selected);
+    this.panel.show(this.view.selected);
+    this.view.redraw();
   }
   setMode(mode) {
     this.mode = mode;
@@ -290,6 +308,14 @@ class App {
       () => {},
     );
   }
+}
+
+/** The box around several nodes. */
+function around(nodes) {
+  const boxes = nodes.flatMap((n) => (n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [n]));
+  const x = Math.min(...boxes.map((b) => b.x));
+  const y = Math.min(...boxes.map((b) => b.y));
+  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y };
 }
 
 /** The model sits in the page, gzipped, or next to it as data.json. */

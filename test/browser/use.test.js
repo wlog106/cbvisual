@@ -160,3 +160,33 @@ test('touch: pinch zooms around the fingers, a tap selects', () =>
     await page.touchscreen.tap(x, y);
     assert.ok((await state(page)).selected);
   }));
+
+test('a path from one thing to another: asked in the panel, answered by search or on the map', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'drawText')));
+    await page.click('.actions button');
+    assert.match(await page.getAttribute('#q', 'placeholder'), /from drawText/);
+    await page.keyboard.type('charWidth');
+    await page.keyboard.press('Enter');
+    await page.settle();
+    assert.deepEqual(
+      await page.locator('.steps .row b').allInnerTexts(),
+      ['View.drawText', 'tokenize', 'codeLines', 'widthOf', 'charWidth'],
+      'the steps are listed',
+    );
+    assert.equal(await page.evaluate(() => cbv.view.trail.length), 5);
+    assert.equal(await page.getAttribute('#q', 'placeholder'), 'Find a file or symbol');
+    // The other way round there is none, and it says so.
+    await page.click('.actions button');
+    assert.match(await page.innerText('#card'), /Nothing in charWidth leads to View\.drawText/);
+    await page.click('#back');
+    assert.equal(await page.locator('.steps .row').count(), 5);
+    // Escape leaves the question; a click on the map answers it.
+    await page.evaluate(() => cbv.home());
+    await page.evaluate(() => cbv.finder.askTarget(cbv.graph.files.find((f) => f.path === 'viewer/main.js')));
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => cbv.finder.from), null);
+    await page.evaluate(() => cbv.finder.askTarget(cbv.graph.files.find((f) => f.path === 'viewer/main.js')));
+    await page.mouse.click(...(await centreOf(page, `root.kids.find((k) => k.path === 'src')`)));
+    assert.match(await page.innerText('#card'), /Path/);
+  }));

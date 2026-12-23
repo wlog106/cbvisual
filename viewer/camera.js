@@ -52,11 +52,11 @@ export class Camera {
   }
 
   /** The view that fits a box between the panels. */
-  fit(b, k = null) {
+  fit(b, k = null, share = 0.94) {
     const i = this.inset;
     const w = Math.max(80, this.w - i.l - i.r);
     const h = Math.max(80, this.h - i.t - i.b);
-    k = this.clampK(k ?? 0.94 * Math.min(w / b.w, h / b.h));
+    k = this.clampK(k ?? share * Math.min(w / b.w, h / b.h));
     // Too big to fit at a given scale: start at its top left, where reading starts.
     const cx = b.w * k > w * 0.96 ? b.x + (w * 0.48) / k : b.x + b.w / 2;
     const cy = b.h * k > h * 0.86 ? b.y + (h * 0.44) / k : b.y + b.h / 2;

@@ -9,6 +9,7 @@ import { refAtPoint, tokenize } from '../viewer/highlight.js';
 import { fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { score, search } from '../viewer/search.js';
+import { findPath, mentionOf } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
 import { ROOT, mapOf, modelOf, random, withProject } from './helpers.js';
@@ -243,3 +244,35 @@ test('search: better matches come first', () => {
   assert.deepEqual(search(graph, root, '   '), []);
   assert.deepEqual(search(graph, root, 'zzzzqqqq'), []);
 });
+
+test('a path runs through functions, across interfaces, and is the shortest there is', () =>
+  withProject(
+    {
+      'go.mod': 'module m\n',
+      'main.go':
+        'package main\n\nimport "m/src"\n\nfunc main() {\n\tstart()\n\tlong()\n}\nfunc long()  { start() }\nfunc start() { src.Run(src.New()) }\nfunc alone() {}\n',
+      'src/src.go':
+        'package src\n\ntype Source interface{ Read() string }\ntype File struct{}\n\nfunc New() Source { return &File{} }\nfunc Run(s Source) { s.Read() }\nfunc (f *File) Read() string { return open() }\nfunc open() string { return "" }\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir));
+      const get = (name) => graph.syms.find((s) => (s.recv ? `${s.recv}.${s.name}` : s.name) === name);
+      const path = (a, b) =>
+        findPath(graph, root, a, b)?.map((s) => `${s.how} ${s.node.recv || ''}${s.node.recv ? '.' : ''}${s.node.name}`);
+      const whole = ['start main', 'uses start', 'uses Run', 'uses Source.Read', 'implemented File.Read', 'uses open'];
+      assert.deepEqual(path(get('main'), get('open')), whole);
+      const file = (name) => graph.files.find((f) => f.path === name);
+      assert.deepEqual(path(file('main.go'), get('open')), ['start start', ...whole.slice(2)]);
+      assert.deepEqual(
+        path(
+          root.kids.find((k) => k.path === 'src'),
+          get('main'),
+        ),
+        undefined,
+      );
+      assert.deepEqual(path(get('alone'), get('open')), undefined);
+      assert.equal(mentionOf(get('main'), get('start')), 5);
+      assert.equal(mentionOf(get('start'), get('Run')), 9);
+      assert.equal(mentionOf(get('alone'), get('Run')), null);
+    },
+  ));
