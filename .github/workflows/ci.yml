@@ -67,4 +67,4 @@ jobs:
         working-directory: tools/oracle-go
         env: { GOTOOLCHAIN: auto }
       - run: ./oracle-go subject > truth.tsv
-      - run: node tools/compare-go.js subject truth.tsv --precision 99.9 --recall 99.8 --show 20
+      - run: node tools/compare-go.js subject truth.tsv --precision 99.99 --recall 99.9 --show 20

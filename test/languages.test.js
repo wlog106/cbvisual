@@ -92,6 +92,71 @@ test('go: a local variable hides a package-level name', () =>
     { 'a.go:5 size': null, 'a.go:7 size': 'a.go:2' },
   ));
 
+test('go: newer syntax: new(value), iterators, range over functions', () =>
+  check(
+    {
+      'go.mod': 'module m\n',
+      'item/item.go':
+        'package item\n\ntype Item struct{ Next *Item }\n\nfunc (i Item) Name() string { return "" }\nfunc (i Item) ID() int { return 1 }\nfunc Value() int { return 2 }\n',
+      'a.go': `package m
+
+import (
+	"iter"
+
+	"m/item"
+)
+
+func seq() iter.Seq[item.Item]                         { return nil }
+func pairs() iter.Seq2[int, *item.Item]                { return nil }
+func each(yield func(string, item.Item) bool)          {}
+func name(item *item.Item, counts map[string]int) *int {
+	for it := range seq() {
+		it.Name()
+	}
+	for _, it := range pairs() {
+		it.ID()
+	}
+	for _, it := range each {
+		it.Name()
+	}
+	p := new(item.Next.ID())
+	_ = counts[*item.Value]
+	_ = new("text about item.Item here")
+	return p
+}
+func local() {
+	type pair struct{ left item.Item }
+	for _, p := range []pair{{}} {
+		p.left.Name()
+	}
+}
+`,
+    },
+    {
+      'a.go:14 Name': 'item/item.go:5',
+      'a.go:17 ID': 'item/item.go:6',
+      'a.go:20 Name': 'item/item.go:5',
+      'a.go:22 ID': 'item/item.go:6',
+      'a.go:23 Value': null,
+      'a.go:24 Item': null,
+
+      'a.go:30 Name': 'item/item.go:5',
+    },
+  ));
+
+test('go: of platform variants, the one Linux builds is shown', () =>
+  check(
+    {
+      'go.mod': 'module m\n',
+      'a_windows.go': 'package m\n\nfunc open() {}\n',
+      'b.go': '//go:build !windows && (amd64 || arm64)\n\npackage m\n\nfunc open() {}\n',
+      'c.go': '//go:build !linux\n\npackage m\n\nfunc shut() {}\n',
+      'd.go': 'package m\n\nfunc use() { open(); shut() }\n',
+      'e_linux.go': 'package m\n\nfunc shut() {}\n',
+    },
+    { 'd.go:3 open': 'b.go:5', 'd.go:3 shut': 'e_linux.go:3' },
+  ));
+
 test('c: headers resolve to definitions, statics stay private', () =>
   check(
     {

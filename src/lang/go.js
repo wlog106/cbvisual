@@ -5,6 +5,7 @@ import { parse, field, fields, child } from '../parse.js';
 
 const NAMED = 'n',
   LIST = 'l',
+  SEQ = 'q2',
   MAP = 'm',
   FUNC = 'f',
   TUPLE = 't',
@@ -27,7 +28,7 @@ export function analyseGo(table) {
 
   // ---- pass 1: declarations -------------------------------------------------------------
   for (const f of files) {
-    const root = parse('go', f.src);
+    const root = parseGo(f.src);
     const text = (n) => f.src.slice(n.s, n.e);
     const clause = child(root, 'package_clause');
     const name = clause ? text(clause.k[0]) : 'main';
@@ -109,7 +110,7 @@ export function analyseGo(table) {
   }
   function addMember(pkg, name, m) {
     const old = pkg.members.get(name);
-    if (!old || (old.file.cls !== 0 && m.file.cls === 0)) pkg.members.set(name, m);
+    if (!old || standing(m.file) > standing(old.file)) pkg.members.set(name, m);
     if (old) (pkg.dups ||= new Map()).set(`${name}@${m.file.id}`, m).set(`${name}@${old.file.id}`, old);
   }
 
@@ -138,15 +139,19 @@ export function analyseGo(table) {
 
   // ---- types ------------------------------------------------------------------------------
   // A type expression is plain data plus the file it was written in; resolve() turns it into a value.
-  function typeExpr(n, f, tparams) {
+  function typeExpr(n, f, env) {
     if (!n) return null;
     const text = (x) => f.src.slice(x.s, x.e);
-    const go = (x) => typeExpr(x, f, tparams);
+    const go = (x) => typeExpr(x, f, env);
     switch (n.t) {
       case 'type_identifier':
-      case 'identifier':
+      case 'identifier': {
+        const local = env?.get(text(n));
+        if (local !== undefined) return local?.k === TYPE ? local.t : null;
         return { k: 'id', name: text(n), f };
+      }
       case 'qualified_type':
+        if (env && env.get(text(n.k[0])) !== undefined) return select(env.get(text(n.k[0])), text(n.k[1]))?.type || null;
         return { k: 'q', pkg: text(n.k[0]), name: text(n.k[1]), f };
       case 'pointer_type':
       case 'parenthesized_type':
@@ -160,8 +165,15 @@ export function analyseGo(table) {
         return { k: LIST, e: go(field(n, 'value')), chan: true };
       case 'map_type':
         return { k: MAP, key: go(field(n, 'key')), e: go(field(n, 'value')) };
-      case 'generic_type':
-        return go(field(n, 'type'));
+      case 'generic_type': {
+        // iter.Seq[V] and iter.Seq2[K, V] are what `for range` runs over.
+        const base = field(n, 'type');
+        if (base.t === 'qualified_type' && /^iter\.Seq2?$/.test(text(base)) && f.go.rawImports.some((im) => im.path === 'iter')) {
+          const args = (field(n, 'type_arguments')?.k || []).map((a) => typeExpr(a.t === 'type_elem' ? a.k[0] : a, f, env));
+          return { k: SEQ, a: args };
+        }
+        return go(base);
+      }
       case 'function_type':
         return funcType(n, f);
       case 'struct_type': {
@@ -191,17 +203,18 @@ export function analyseGo(table) {
         return null;
     }
   }
+  /** Parameter types `p` and result types `r`, one entry per value. */
   function funcType(n, f) {
+    const list = (l) => {
+      const out = [];
+      for (const p of l?.k || []) {
+        const ty = typeExpr(field(p, 'type'), f);
+        for (let i = 0; i < (fields(p, 'name').length || 1); i++) out.push(ty);
+      }
+      return out;
+    };
     const r = field(n, 'result');
-    if (!r) return { k: FUNC, r: [] };
-    if (r.t !== 'parameter_list') return { k: FUNC, r: [typeExpr(r, f)] };
-    const out = [];
-    for (const p of r.k) {
-      const ty = typeExpr(field(p, 'type'), f),
-        n2 = fields(p, 'name').length || 1;
-      for (let i = 0; i < n2; i++) out.push(ty);
-    }
-    return { k: FUNC, r: out };
+    return { k: FUNC, p: list(field(n, 'parameters')), r: !r ? [] : r.t === 'parameter_list' ? list(r) : [typeExpr(r, f)] };
   }
   function receiverName(list, text) {
     let t = list && field(list.k[0], 'type');
@@ -320,7 +333,11 @@ export function analyseGo(table) {
           args = field(n, 'arguments')?.k || [];
         if (fn.t === 'identifier' && env.get(text(fn)) === undefined) {
           const b = text(fn);
-          if (b === 'new' || b === 'make') return typeExpr(args[0], f);
+          if (b === 'new') {
+            const t = go(args[0]); // new(T), or since Go 1.26 new(value)
+            return t?.k === TYPE ? t.t : t || typeExpr(args[0], f, env);
+          }
+          if (b === 'make') return typeExpr(args[0], f, env);
           if (b === 'append') return go(args[0]);
           if (b === 'min' || b === 'max') return go(args[0]);
         }
@@ -348,10 +365,10 @@ export function analyseGo(table) {
         return go(field(n, 'operand'));
       case 'composite_literal': {
         const t = field(n, 'type');
-        return typeExpr(t, f) && localType(typeExpr(t, f), env);
+        return typeExpr(t, f, env);
       }
       case 'type_assertion_expression':
-        return localType(typeExpr(field(n, 'type'), f), env);
+        return typeExpr(field(n, 'type'), f, env);
       case 'type_conversion_expression':
         return typeExpr(field(n, 'type'), f);
       case 'func_literal':
@@ -369,12 +386,15 @@ export function analyseGo(table) {
         return null;
     }
   }
-  function localType(t, env) {
-    if (t?.k === 'id') {
-      const v = env.get(t.name);
-      if (v !== undefined) return v?.k === TYPE ? v.t : null;
-    }
-    return t;
+  /** Types of the variables in `for a, b := range x`. */
+  function rangeTypes(t) {
+    const u = under(t);
+    if (!u) return [];
+    if (u.k === MAP) return [u.key, u.e];
+    if (u.k === LIST) return u.chan ? [u.e] : [null, u.e];
+    if (u.k === SEQ) return u.a;
+    if (u.k === FUNC && u.p.length === 1) return under(u.p[0])?.p || []; // func(yield func(K, V) bool)
+    return [];
   }
   const EMPTY = { get: () => undefined };
   function memberValue(m) {
@@ -396,7 +416,7 @@ export function analyseGo(table) {
 
   // ---- pass 2: references --------------------------------------------------------------------
   for (const f of files) {
-    const root = parse('go', f.src);
+    const root = parseGo(f.src);
     const text = (n) => f.src.slice(n.s, n.e);
     const ref = (n, target, from) => table.ref(f, n, target, from);
 
@@ -428,15 +448,18 @@ export function analyseGo(table) {
         const m = lookupPkg(f, text(n));
         if (m) ref(n, m.sym, from);
       } else if (n.t === 'qualified_type') {
-        const m = f.go.imports.get(text(n.k[0]))?.members?.get(text(n.k[1]));
-        if (m) ref(n.k[1], m.sym, from);
+        const [p, name] = n.k;
+        // In counts[*alert.ID] the grammar sees a type, though alert may be a local variable.
+        const local = env.get(text(p));
+        const hit = local === undefined ? f.go.imports.get(text(p))?.members?.get(text(name)) : select(local, text(name));
+        if (hit?.sym !== undefined) ref(name, hit.sym, from);
       } else walk(n, env);
     };
     const params = (list, env) => {
       for (const p of list?.k || []) {
         const ty = field(p, 'type');
         typeRef(ty, env);
-        let t = localType(typeExpr(ty, f), env);
+        let t = typeExpr(ty, f, env);
         if (p.t === 'variadic_parameter_declaration') t = { k: LIST, e: t };
         for (const nm of fields(p, 'name')) env.set(text(nm), t);
       }
@@ -561,10 +584,8 @@ export function analyseGo(table) {
           walk(r, env);
           if (!l) return;
           if (!f.src.slice(l.e, r.s).includes(':=')) return walk(l, env);
-          const u = under(infer(r, env, f));
-          const [a, b] = l.k;
-          if (a?.t === 'identifier') env.set(text(a), u?.k === MAP ? u.key : u?.chan ? u.e : null);
-          if (b?.t === 'identifier') env.set(text(b), u?.k === LIST || u?.k === MAP ? u.e : null);
+          const types = rangeTypes(infer(r, env, f));
+          l.k.forEach((v, i) => v.t === 'identifier' && env.set(text(v), types[i]));
           return;
         }
         case 'type_switch_statement': {
@@ -581,7 +602,7 @@ export function analyseGo(table) {
             const ce = new Env(e),
               tys = fields(c, 'type');
             for (const t of tys) typeRef(t, e);
-            if (nm) ce.set(nm, tys.length === 1 ? localType(typeExpr(tys[0], f), e) : vt);
+            if (nm) ce.set(nm, tys.length === 1 ? typeExpr(tys[0], f, e) : vt);
             walkAll(
               c.k.filter((x) => x.f !== 'type'),
               ce,
@@ -599,7 +620,7 @@ export function analyseGo(table) {
             typeRef(ty, env);
             if (val) walk(val, env);
             if (ty) {
-              const t = localType(typeExpr(ty, f), env);
+              const t = typeExpr(ty, f, env);
               for (const nm of names) env.set(text(nm), t);
             } else if (val) assign({ k: names }, val, env);
             else for (const nm of names) env.set(text(nm), null);
@@ -616,7 +637,7 @@ export function analyseGo(table) {
         case 'composite_literal': {
           const ty = field(n, 'type');
           typeRef(ty, env);
-          return literal(field(n, 'body'), localType(typeExpr(ty, f), env), env);
+          return literal(field(n, 'body'), typeExpr(ty, f, env), env);
         }
         case 'field_declaration': {
           typeRef(field(n, 'type'), env);
@@ -636,6 +657,7 @@ export function analyseGo(table) {
             n.k.filter((c) => c.t !== 'label_name'),
             env,
           );
+        case 'ERROR': // the grammar lost its way here, so whatever it saw may not be there
         case 'comment':
         case 'interpreted_string_literal':
         case 'raw_string_literal':
@@ -700,6 +722,57 @@ export function analyseGo(table) {
     f.symAt ||= new Map(f.syms.map((s) => [f.ix.at[s.line] + s.col, s.id]));
     return f.symAt.get(off) ?? -1;
   }
+}
+
+/**
+ * The grammar only lets new() take a type, and trips over the values that Go 1.26 allows. A name of
+ * the same length that means nothing to it reads as an ordinary call, and every offset still fits.
+ */
+function parseGo(src) {
+  return parse('go', src.replace(/\bnew\((?!\s*(\[|map\[|(struct|func|chan|interface)\b))/g, 'neW('));
+}
+
+const OTHER_OS =
+  /_(windows|darwin|freebsd|netbsd|openbsd|dragonfly|solaris|illumos|aix|plan9|android|ios|js|wasip1)(_[a-z0-9]+)?(_test)?\.go$/;
+const OTHER_ARCH = /_(386|arm|arm64|ppc64|ppc64le|mips|mipsle|mips64|mips64le|riscv64|s390x|loong64|wasm)(_test)?\.go$/;
+const HOST = /^(linux|amd64|unix|gc|cgo|go1(\.\d+)?)$/;
+
+/** Which of several definitions of one name to show: program over tests, then what Linux would build. */
+function standing(f) {
+  f.go.standing ??= (f.cls === 0 ? 2 : 0) + (builtOnLinux(f) ? 1 : 0);
+  return f.go.standing;
+}
+function builtOnLinux(f) {
+  if (OTHER_OS.test(f.path) || OTHER_ARCH.test(f.path)) return false;
+  const m = /^\/\/go:build (.+)$/m.exec(f.src.slice(0, 3000));
+  if (!m) return true;
+  const words = m[1].match(/[\w.]+|&&|\|\||[!()]/g) || [];
+  let i = 0;
+  const unit = () => {
+    const w = words[i++];
+    if (w === '!') return !unit();
+    if (w !== '(') return HOST.test(w);
+    const v = either();
+    i++; // the closing bracket
+    return v;
+  };
+  const both = () => {
+    let v = unit();
+    while (words[i] === '&&') {
+      i++;
+      v = unit() && v;
+    }
+    return v;
+  };
+  const either = () => {
+    let v = both();
+    while (words[i] === '||') {
+      i++;
+      v = both() || v;
+    }
+    return v;
+  };
+  return either();
 }
 
 function readModules(table) {
