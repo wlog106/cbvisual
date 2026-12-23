@@ -122,7 +122,7 @@ class App {
       root: this.root,
       at,
       place: this.nameOf(place),
-      spot: [(at[0] - b.x) / ux, (at[1] - b.y) / uy, at[2] * ux],
+      spot: [(at[0] - b.x) / ux, (at[1] - b.y) / uy, at[2] / this.closeness(place)],
       selected: selected && this.nameOf(selected),
       line: mark ? mark.line : null,
       pair: this.pair && { traced: 'steps' in this.pair, from: this.nameOf(this.pair.from), to: this.nameOf(this.pair.to) },
@@ -142,7 +142,11 @@ class App {
     if (!n) return cam.viewOf(this.findNamed({ type: 'file', path: place.path }) || this.root);
     const b = boxOf(n);
     const [ux, uy] = unitsOf(n);
-    return [b.x + spot[0] * ux, b.y + spot[1] * uy, cam.clampK(spot[2] / ux)];
+    return [b.x + spot[0] * ux, b.y + spot[1] * uy, cam.clampK(spot[2] * this.closeness(n))];
+  }
+  /** A zoom that means the same after the map was laid out again: lines as high, or a box that fills the view. */
+  closeness(n) {
+    return n.type === 'sym' ? 1 / n.file.text.em : this.view.cam.viewOf(n)[2];
   }
   /** Select again what was selected at an earlier `here()`. */
   selectFrom({ selected, line, pair }) {

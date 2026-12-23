@@ -216,9 +216,11 @@ export class Input {
       return;
     }
     this.leave();
-    if (!n || n === app.root) return;
+    // On the ground between the boxes: closer to what is selected, which may have been moved away
+    // from under the pointer by the double-click before.
+    if (!n || n === app.root) view.fly(view.cam.zoomed(2, view.selected ? undefined : p));
     // Already as close as going there would bring us: come closer to this spot instead.
-    if (view.cam.k >= view.cam.viewOf(n)[2] * 0.85) view.fly(view.cam.zoomed(2, p));
+    else if (view.cam.k >= view.cam.viewOf(n)[2] * 0.85) view.fly(view.cam.zoomed(2, p));
     else app.go(n);
   }
   wheel(e) {
