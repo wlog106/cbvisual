@@ -57,6 +57,11 @@ export default [
     rules: { 'cbvisual/match-may-fail': 'error', 'cbvisual/url-may-throw': 'error' },
   },
   {
+    files: ['src/lang/**'],
+    plugins: { cbvisual },
+    rules: { 'cbvisual/null-is-not-an-id': 'error' },
+  },
+  {
     files: ['viewer/**/*.js'],
     plugins: { cbvisual },
     languageOptions: { globals: globals.browser },

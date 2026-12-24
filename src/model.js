@@ -74,7 +74,7 @@ export function buildModel({ root, table, skipped }, { name, changes = null } = 
       l: syms.map((s) => s.line),
       c: syms.map((s) => s.col),
       p: syms.map((s) => s.parent),
-      o: syms.map((s) => s.recv || 0),
+      o: syms.map((s) => s.recv?.replace(/#\d+$/, '') || 0),
     },
   };
 }

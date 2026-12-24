@@ -46,4 +46,10 @@ test('says what is wrong with the arguments', () =>
     assert.match(run(dir, 'code', '--since', 'main').out, /Not a git revision/);
     assert.match(run(dir, 'code', '--serve', '--port', 'x').out, /Not a port/);
     assert.equal(run(dir, '--help').status, 0);
+    assert.match(run(dir, '--version').out, /^\d+\.\d+\.\d+\n$/);
+    // Options that would do nothing
+    assert.match(run(dir, 'code', '--port', '99').out, /--port goes with --serve/);
+    assert.match(run(dir, 'code', '-o', 'x.html', '--site', 'y').out, /Choose one/);
+    for (const name of ['--out', '--site', '--name']) assert.match(run(dir, 'code', name, '').out, /needs a value/);
+    assert.ok(!fs.existsSync(path.join(dir, 'code.map.html')));
   }));

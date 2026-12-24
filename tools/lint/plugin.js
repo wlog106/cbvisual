@@ -136,6 +136,20 @@ const urlMayThrow = {
   },
 };
 
+/** `null >= 0` is true, so a name that was not found passed for symbol number null, and the program stopped. */
+const nullIsNotAnId = {
+  meta: { type: 'problem', schema: [], messages: { id: 'null >= 0 is true. Use found(id)' } },
+  create(context) {
+    return {
+      "BinaryExpression[operator='>='][left.type='Identifier'][right.value=0]"(node) {
+        // Counting down is fine, and so is the helper itself.
+        if (node.parent.type === 'ForStatement' || node.parent.left?.callee?.property?.name === 'isInteger') return;
+        context.report({ node, messageId: 'id' });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'cbvisual' },
   rules: {
@@ -145,5 +159,6 @@ export default {
     'no-markup-from-text': noMarkupFromText,
     'match-may-fail': matchMayFail,
     'url-may-throw': urlMayThrow,
+    'null-is-not-an-id': nullIsNotAnId,
   },
 };

@@ -1,8 +1,8 @@
 // Every language except Go. Each file is walked once with a scope chain; names that cannot be
 // settled inside the file are queued as "wants" and resolved once all files have been read.
 // The rule throughout: a missing arrow is better than a wrong one.
-import { parse } from '../parse.js';
-import { Branches, hideMacroWords, macrosDefinedIn } from './preprocessor.js';
+import { countErrors, parse } from '../parse.js';
+import { Branches, hideMacroWords, joinStatements, macrosDefinedIn, plainTemplates } from './preprocessor.js';
 import { World } from './resolve.js';
 import { FAMILY } from './walk.js';
 import { walkC } from './c.js';
@@ -28,6 +28,18 @@ class Scope {
   }
 }
 
+/** C and C++ need some help: without a preprocessor the parser meets much that is not in the language. */
+function parseC(f, world, ctx) {
+  const isCpp = f.lang === 'cpp';
+  const note = (name, s) => ctx.want({ s, e: s + name.length }, undefined, name);
+  const src = hideMacroWords(joinStatements(f, world.branches), world.defined, note, isCpp);
+  const tree = parse(f.lang, src);
+  const lost = isCpp ? countErrors(tree) : 0;
+  if (!lost) return tree;
+  const other = parse(f.lang, plainTemplates(src));
+  return countErrors(other) < lost ? other : tree;
+}
+
 export function analyseGeneric(table) {
   const files = table.files.filter((f) => f.lang && f.lang !== 'go');
   const world = new World(table, files);
@@ -36,10 +48,8 @@ export function analyseGeneric(table) {
   world.defined = macrosDefinedIn(inC, world.branches);
   for (const f of files) {
     const ctx = new Ctx(table, world, f);
-    let { src } = f;
-    if (FAMILY[f.lang] === 'c')
-      src = hideMacroWords(src, world.defined, (name, s) => ctx.want({ s, e: s + name.length }, undefined, name));
-    table.guard(f, () => WALK[FAMILY[f.lang]](parse(f.lang, src), ctx));
+    const family = FAMILY[f.lang];
+    table.guard(f, () => WALK[family](family === 'c' ? parseC(f, world, ctx) : parse(f.lang, f.src), ctx));
   }
   world.link();
 }
@@ -51,6 +61,9 @@ class Ctx {
     f.types = new Map(); // the same for types only: in C, `struct ring` and a function `ring` may both exist
     f.defs = new Map(); // in C: name -> all its definitions, in the order of the file
     f.overloads = new Map(); // "Type.method", or ".function" -> [{ id, least, most }] numbers of arguments
+    f.sameAs = new Map(); // type -> the type that it is another name for
+    f.library = new Set(); // names taken from the standard library: using std::swap
+    f.unclear = new Set(); // 'Type.method' written several times, for several traits
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
     f.members = new Map(); // type name -> Map(member -> symbol id)
@@ -67,19 +80,23 @@ class Ctx {
     return n ? this.f.src.slice(n.s, n.e) : '';
   }
   def(name, kind, node, nameNode, owner = null) {
-    const parent = owner ? (this.f.top.get(owner) ?? -1) : -1;
-    const id = this.table.def(this.f, name, kind, node, nameNode, parent);
-    if (owner) this.member(owner, name, id);
-    else if (this.space) {
-      if (!this.space.top.has(name) || kind !== 'proto') this.space.top.set(name, id);
-      if (!this.f.top.has(name)) this.f.top.set(name, id); // never in place of what the file itself defines
-    } else if (!this.f.top.has(name) || kind !== 'proto' || this.isInner(this.f.top.get(name))) this.f.top.set(name, id);
-    if (owner) this.table.syms[id].recv = owner;
+    const { top } = this.f;
+    const id = this.table.def(this.f, name, kind, node, nameNode, owner ? (top.get(owner) ?? -1) : -1);
+    // Of several definitions the last one counts, but in Rust they are for different #[cfg].
+    const replaces = kind !== 'proto' && this.f.lang !== 'rust';
+    if (owner) {
+      this.member(owner, this.f.lang === 'java' && kind === 'method' ? `${name}()` : name, id);
+      this.table.syms[id].recv = owner;
+    } else if (this.space) {
+      if (replaces || !this.space.top.has(name)) this.space.top.set(name, id);
+      if (!top.has(name)) top.set(name, id); // never in place of what the file itself defines
+    } else if (replaces || !top.has(name) || this.isInner(top.get(name))) top.set(name, id);
     return id;
   }
   /** Is this symbol known from inside a module of the file only? */
   isInner(id) {
-    return this.f.spaces.some((s) => [...s.top.values()].includes(id));
+    const { name } = this.table.syms[id];
+    return this.f.spaces.some((s) => s.top.get(name) === id);
   }
   /** Read a module or namespace that is written inside the file. */
   inSpace(name, fn) {

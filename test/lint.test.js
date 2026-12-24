@@ -67,3 +67,14 @@ run(
   ['try { x = new URL(s); } catch { x = null; }', 'const b = new Blob([s])'],
   ["const { pathname } = new URL(req.url, 'http://localhost')", 'try { f(); } catch { x = new URL(s); }'],
 );
+
+run(
+  'null-is-not-an-id',
+  [
+    'for (let i = 9; i >= 0; i--) f(i)',
+    'if (found(id)) f()',
+    'const found = (id) => Number.isInteger(id) && id >= 0',
+    'if (list.at >= 0) f()',
+  ],
+  ['if (id >= 0) f()', 'const x = id >= 0 ? 1 : 2'],
+);

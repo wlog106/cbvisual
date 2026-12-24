@@ -6,16 +6,27 @@ const NOTHING = { k: [] };
 const OTHER = { other: true }; // a type known not to be one of the repository
 const POINTER = /^(Box|Rc|Arc|Cell|RefCell|Mutex|RwLock|Pin|Cow|MutexGuard|RwLockReadGuard|RwLockWriteGuard|Ref|RefMut)$/;
 const UNWRAPS = /^(unwrap|expect|unwrap_or|unwrap_or_else|unwrap_or_default)$/;
+// Traits of the standard library say nothing about where a method is written.
+const LIBRARY =
+  /^(Clone|Copy|Debug|Display|Default|Drop|Eq|PartialEq|Ord|PartialOrd|Hash|Hasher|BuildHasher|Send|Sync|Sized|Unpin|Fn|FnMut|FnOnce|Iterator|IntoIterator|DoubleEndedIterator|ExactSizeIterator|From|Into|TryFrom|TryInto|AsRef|AsMut|Borrow|BorrowMut|ToOwned|ToString|Deref|DerefMut|Error|Read|Write|BufRead|Seek|Future|Any)$/;
 const SAME = /^(clone|as_ref|as_mut|borrow|borrow_mut|to_owned|by_ref|lock|read|write|get_mut|into_inner|deref|deref_mut)$/;
 
 export function walkRust(root, x) {
   let owner = null; // the type of the impl or trait being read
+  let via = null; // in `impl Trait for Type`: the trait
   const [OPEN, CLOSE] = '<>'; // type parameters live in the same scopes as variables, under <T>
   const isParam = (name) => x.typeOf(OPEN + name + CLOSE) !== undefined;
+  /** The trait that a type parameter has to have, if one of them can be of this repository. */
+  const boundOf = (n) => (field(n, 'bounds') || NOTHING).k.map(last).find((t) => t && !LIBRARY.test(t)) || null;
   const typeParams = (n) => {
     for (const p of (field(n, 'type_parameters') || NOTHING).k) {
       const id = field(p, 'name') || (p.t === 'type_identifier' ? p : null);
-      if (id) x.scope.set(OPEN + x.text(id) + CLOSE);
+      if (id) x.scope.set(OPEN + x.text(id) + CLOSE, boundOf(p));
+    }
+    for (const w of (child(n, 'where_clause') || NOTHING).k) {
+      const of = x.text(field(w, 'left'));
+      const bound = isParam(of) && boundOf(w);
+      if (bound) x.scope.set(OPEN + of + CLOSE, bound);
     }
   };
   /** A path without type arguments: Vec::<T>::new is Vec::new. */
@@ -30,7 +41,7 @@ export function walkRust(root, x) {
     switch (n.t) {
       case 'type_identifier': {
         const name = x.text(n);
-        return name === 'Self' ? { self: true } : isParam(name) ? null : name;
+        return name === 'Self' ? { self: true } : isParam(name) ? x.typeOf(OPEN + name + CLOSE) : name;
       }
       case 'scoped_type_identifier':
         return path(n);
@@ -50,6 +61,7 @@ export function walkRust(root, x) {
         return OTHER;
     }
   };
+  const typeAt = (written) => (written === 'Self' ? owner : written);
   /** Within an impl, Self is the type itself. */
   const own = (t) => (t?.self ? owner : t?.promise?.self ? { promise: owner } : t);
   const valueType = (v) => {
@@ -79,7 +91,8 @@ export function walkRust(root, x) {
       case 'type_cast_expression':
         return own(typeOf(field(v, 'type')));
       case 'call_expression': {
-        const fn = field(v, 'function');
+        const called = field(v, 'function');
+        const fn = called.t === 'generic_function' ? field(called, 'function') : called; // f::<T>()
         if (fn.t === 'identifier') return x.typeOf(x.text(fn)) === undefined ? { call: x.text(fn) } : null;
         if (fn.t === 'scoped_identifier') {
           const type = path(field(fn, 'path') || NOTHING_AT);
@@ -106,6 +119,13 @@ export function walkRust(root, x) {
     }
   };
   const NOTHING_AT = { s: 0, e: 0 };
+  /** The enums whose variants go by their bare names here. */
+  const VARIANTS = '*';
+  const variants = () => x.scope.get(VARIANTS) || [];
+  const wantVariant = (n) =>
+    variants().length && /^[A-Z]/.test(x.text(n)) && x.scope.get(x.text(n)) === undefined
+      ? x.want(n, { types: variants() })
+      : x.use(n);
   const last = (n) => {
     const t = own(typeOf(n));
     return typeof t === 'string' ? t.split('::').pop() : null;
@@ -140,21 +160,29 @@ export function walkRust(root, x) {
     } else if (n.t === 'use_wildcard') {
       const [, rest] = outward([...pre, ...x.text(n).replace(/::\*$/, '').split('::')].join('::'));
       if (rest) x.f.star.push({ spec: rest, node });
+      if (/(^|::)[A-Z]\w*$/.test(rest)) x.scope.set(VARIANTS, [...variants(), rest]); // use Kind::*
     } else if (n.t === 'self') {
       if (pre.length) bind(pre.at(-1), { spec: pre.join('::'), name: null, node });
     } else if (/identifier$|crate|super/.test(n.t)) add(x.text(n));
   };
 
   // ---- items -----------------------------------------------------------------------------------------
+  const isUnnamed = (n) => !owner && n.p.p?.t === 'impl_item';
   const func = (n, isMethod = Boolean(owner)) => {
     const id = field(n, 'name');
-    const s = x.def(x.text(id), isMethod ? 'method' : 'func', n, id, isMethod ? owner : null);
+    const name = x.text(id);
+    // Several From<...> for one type: which `from` a call means depends on types that are not known here.
+    if (isMethod && via && x.f.members.get(owner)?.has(name)) x.f.unclear.add(`${owner}.${name}`);
+    // Methods of a type that has no name, such as [T], are nobody's: nothing leads to them by name.
+    const s = isUnnamed(n)
+      ? x.table.def(x.f, name, 'method', n, id)
+      : x.def(name, isMethod ? 'method' : 'func', n, id, isMethod ? owner : null);
     x.within(s, () =>
       x.scoped(() => {
         typeParams(n);
         const t = typeOf(field(n, 'return_type'));
         const isAsync = /\basync\b/.test(x.text(child(n, 'function_modifiers')));
-        if (t) x.f.returns.set(`${(isMethod && owner) || ''}.${x.text(id)}`, isAsync ? { promise: t } : t);
+        if (t) x.f.returns.set(`${(isMethod && owner) || ''}.${name}`, isAsync ? { promise: t } : t);
         each(field(n, 'type_parameters') || NOTHING, body);
         for (const p of field(n, 'parameters')?.k || []) {
           if (p.t === 'self_parameter') {
@@ -175,19 +203,35 @@ export function walkRust(root, x) {
     if (!p) return;
     if (p.t === 'identifier') {
       // An uppercase name in a pattern is a constant or a variant, not a new variable.
-      if (/^[A-Z]/.test(x.text(p))) x.want(p);
+      if (/^[A-Z]/.test(x.text(p))) wantVariant(p);
       else x.scope.set(x.text(p), ty ?? null);
     } else if (p.t === 'tuple_struct_pattern' || p.t === 'struct_pattern') {
       const t = field(p, 'type');
-      if (t) body(t);
-      const inner = /^(Some|Ok)$/.test(x.text(t)) ? ty && { await: ty } : null;
-      p.k.forEach((c) => c !== t && pattern(c, inner));
-    } else if (p.t === 'field_pattern') pattern(field(p, 'pattern') || field(p, 'name'));
-    else if (p.t === 'shorthand_field_identifier') x.scope.set(x.text(p));
+      if (t?.t === 'type_identifier') wantVariant(t);
+      else if (t) body(t);
+      const written = t ? path(t) : '';
+      let inner = null;
+      if (/^(Some|Ok)$/.test(written)) inner = ty && { await: ty };
+      else if (p.t === 'tuple_struct_pattern' && t?.t === 'scoped_identifier')
+        inner = { in: typeAt(path(field(t, 'path') || NOTHING_AT)), field: x.text(field(t, 'name')) }; // Kind::Group(g)
+      for (const c of p.k) {
+        if (c === t) continue;
+        const name = c.t === 'field_pattern' && field(c, 'name');
+        if (name) pattern(field(c, 'pattern') || name, { in: typeAt(written), field: x.text(name) });
+        else pattern(c, inner);
+      }
+    } else if (p.t === 'shorthand_field_identifier') x.scope.set(x.text(p), ty ?? null);
     else if (p.t === 'scoped_identifier') body(p);
     else if (/^(ref|mut|reference|captured)_pattern$/.test(p.t)) p.k.forEach((c) => pattern(c, ty));
     else if (/pattern$/.test(p.t)) each(p, (c) => pattern(c));
   };
+  /** A constant of one block: two functions may well have a LIMIT each. */
+  const inBlock = (n, id) => {
+    const s = x.table.def(x.f, x.text(id), 'const', n, id, x.from);
+    x.f.top.set(keyIn(id), s);
+    x.within(s, () => each(n, (c) => c !== id && body(c)));
+  };
+  const keyIn = (id) => `${x.text(id)}#${id.s}`;
   const top = (n) => {
     switch (n.t) {
       case 'function_item':
@@ -211,8 +255,9 @@ export function walkRust(root, x) {
       case 'trait_item': {
         const id = field(n, 'name');
         const name = x.text(id);
-        if (n.t === 'type_item' && owner) return each(n, (c) => c !== id && body(c)); // an associated type
+        if (n.t === 'type_item' && /^(impl|trait)_item$/.test(n.p.p?.t)) return each(n, (c) => c !== id && body(c)); // an associated type
         const s = x.def(name, n.t === 'trait_item' ? 'interface' : 'type', n, id);
+        if (n.t === 'type_item') x.f.sameAs.set(name, typeOf(field(n, 'type')));
         return x.within(s, () =>
           x.scoped(() => {
             typeParams(n);
@@ -231,6 +276,8 @@ export function walkRust(root, x) {
               if (v.t === 'enum_variant') {
                 const vid = field(v, 'name');
                 x.member(name, x.text(vid), x.table.def(x.f, x.text(vid), 'const', v, vid, s));
+                const held = child(v, 'ordered_field_declaration_list')?.k.filter((c) => c.f === 'type') || [];
+                if (held.length === 1) x.f.fieldTypes.set(`${name}.${x.text(vid)}`, typeOf(held[0]));
               } else if (v.t === 'field_declaration')
                 x.f.fieldTypes.set(`${name}.${x.text(field(v, 'name'))}`, typeOf(field(v, 'type')));
             }
@@ -241,20 +288,23 @@ export function walkRust(root, x) {
       case 'impl_item':
         return x.scoped(() => {
           typeParams(n);
-          const old = owner;
+          const old = [owner, via];
           const type = field(n, 'type');
           const trait = field(n, 'trait');
           owner = last(type);
+          via = trait ? last(trait) : null;
           each(field(n, 'type_parameters') || NOTHING, body);
           body(trait);
           body(type);
+          body(child(n, 'where_clause'));
           if (trait && owner && last(trait)) x.f.bases.set(owner, [...(x.f.bases.get(owner) || []), last(trait)]);
           each(field(n, 'body') || NOTHING, top);
-          owner = old;
+          [owner, via] = old;
         });
       case 'const_item':
       case 'static_item': {
         const id = field(n, 'name');
+        if (n.p.t === 'block' || isUnnamed(n)) return inBlock(n, id);
         const s = x.def(x.text(id), 'const', n, id, owner);
         const t = own(typeOf(field(n, 'type')));
         if (t) x.f.fieldTypes.set(`${owner || ''}.${x.text(id)}`, t);
@@ -288,7 +338,16 @@ export function walkRust(root, x) {
     if (!n || SKIP.has(n.t) || n.t === 'attribute_item') return undefined;
     switch (n.t) {
       case 'identifier':
-        return x.use(n);
+        return wantVariant(n);
+      case 'enum_variant':
+      case 'associated_type':
+        return each(n, (c) => c.f !== 'name' && body(c)); // its name is not a use of whatever is called the same
+      case 'struct_expression': {
+        const name = field(n, 'name');
+        if (name?.t === 'type_identifier' && x.text(name) !== 'Self') wantVariant(name);
+        else body(name);
+        return each(n, (c) => c !== name && body(c));
+      }
       case 'type_identifier':
         return x.text(n) === 'Self' || isParam(x.text(n)) ? undefined : x.want(n);
       case 'field_identifier':
@@ -301,8 +360,19 @@ export function walkRust(root, x) {
         const p = field(n, 'path');
         const m = field(n, 'name');
         if (!p) return x.want(m);
+        if (p.t === 'bracketed_type') {
+          // <T as Trait>::name, <T>::name. What is called a type there is one of T's own.
+          each(p, body);
+          const of = p.k[0]?.t === 'qualified_type' ? field(p.k[0], 'alias') : p.k[0];
+          const t = own(typeOf(of));
+          return t && m.t === 'identifier' ? x.want(m, { type: t }) : undefined;
+        }
         const written = path(p);
         if (written === 'Self') return x.want(m, { type: owner });
+        if (isParam(written)) {
+          const t = x.typeOf(OPEN + written + CLOSE);
+          return t ? x.want(m, { type: t }) : undefined;
+        }
         const [space, rest] = outward(written);
         const here = x.space;
         x.space = space;
@@ -317,7 +387,8 @@ export function walkRust(root, x) {
         const v = field(n, 'value');
         const m = field(n, 'field');
         body(v);
-        if (n.p.t !== 'call_expression' || n.p.k[0] !== n) return undefined;
+        const whole = n.p.t === 'generic_function' ? n.p : n; // a.f::<T>()
+        if (whole.p.t !== 'call_expression' || whole.p.k[0] !== whole) return undefined;
         const t = valueType(v);
         return x.want(m, t ? { type: t } : { any: true });
       }
@@ -349,7 +420,11 @@ export function walkRust(root, x) {
             pattern(field(n, 'pattern'));
             body(field(n, 'body'));
           } else {
-            for (const c of n.k) if (c.t === 'function_item') x.scope.set(x.text(field(c, 'name')));
+            for (const c of n.k) {
+              const id = field(c, 'name');
+              if (c.t === 'function_item') x.scope.set(x.text(id));
+              else if (/^(const|static)_item$/.test(c.t)) x.scope.set(x.text(id), { use: { name: keyIn(id) } });
+            }
             each(n, (c) => (/_item$|use_declaration/.test(c.t) && !/^(function|mod)_item$/.test(c.t) ? top(c) : body(c)));
           }
         });

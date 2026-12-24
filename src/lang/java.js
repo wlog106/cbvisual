@@ -6,7 +6,26 @@ const NOTHING = { k: [] };
 const OTHER = { other: true }; // a type known not to be a class of the repository
 
 export function walkJava(root, x) {
-  let within = []; // the class being read, then the ones around it
+  let within = []; // the class being read, then the ones around it, by their keys
+  let nested = []; // for each of them: the classes written inside it, name -> key
+  // Classes are known by their names. When a file has several nested ones called Builder, the later
+  // ones get a key of their own: Builder#2.
+  const taken = new Set();
+  const keyFor = (name) => {
+    let key = name;
+    for (let i = 2; taken.has(key); i++) key = `${name}#${i}`;
+    taken.add(key);
+    return key;
+  };
+  const isClass = (n) => /^(class|interface|enum|record|annotation_type)_declaration$/.test(n.t);
+  /** A class by its simple name: one written around here, one that a base class has, or one of another file. */
+  const named = (name) => nested.find((m) => m.has(name))?.get(name) || (within.length ? { near: name, of: within } : name);
+  /** Draw an arrow for the name of a class. */
+  const wantClass = (n, isSure = true) => {
+    const t = named(x.text(n));
+    if (typeof t === 'string') x.want(n, undefined, t);
+    else x.want(n, { types: within, isClass: isSure });
+  };
   const [OPEN, CLOSE] = '<>'; // type parameters live in the same scopes as variables, under <T>
   const param = (name) => OPEN + name + CLOSE;
 
@@ -14,7 +33,7 @@ export function walkJava(root, x) {
     if (!n) return null;
     switch (n.t) {
       case 'type_identifier':
-        return x.text(n) === 'var' || x.typeOf(param(x.text(n))) !== undefined ? null : x.text(n);
+        return x.text(n) === 'var' || x.typeOf(param(x.text(n))) !== undefined ? null : named(x.text(n));
       case 'scoped_type_identifier':
         return x.text(n);
       case 'generic_type':
@@ -39,7 +58,7 @@ export function walkJava(root, x) {
         return own
           ? x.f.fieldTypes.get(`${own}.${name}`)
           : /^[A-Z]/.test(name)
-            ? name
+            ? named(name)
             : within.length
               ? { in: within[0], field: name }
               : null;
@@ -54,6 +73,7 @@ export function walkJava(root, x) {
       }
       case 'field_access': {
         const t = valueType(field(v, 'object'));
+        if (field(v, 'field')?.t === 'this') return t; // Outer.this
         return t && { in: t, field: x.text(field(v, 'field')) };
       }
       case 'parenthesized_expression':
@@ -69,31 +89,42 @@ export function walkJava(root, x) {
   const typeParams = (n) =>
     each(field(n, 'type_parameters') || NOTHING, (p) => x.scope.set(param(x.text(p.k.find((c) => c.t === 'type_identifier')))));
 
+  let inInterface = false;
   const klass = (n) => {
     const id = field(n, 'name');
-    const name = x.text(id);
-    const outer = within[0] || null;
-    const s = x.def(name, /^(interface|annotation_type)_declaration$/.test(n.t) ? 'interface' : 'class', n, id, outer);
-    if (outer && !x.f.top.has(name)) x.f.top.set(name, s);
+    const name = nested.length ? nested[0].get(x.text(id)) : keyFor(x.text(id));
+    const isInterface = /^(interface|annotation_type)_declaration$/.test(n.t);
+    const s = x.def(x.text(id), isInterface ? 'interface' : 'class', n, id, within[0] || null);
+    x.f.top.set(name, s);
+    x.table.syms[s].key = name;
+    const members = (field(n, 'body') || NOTHING).k.flatMap((m) => (m.t === 'enum_body_declarations' ? m.k : [m]));
+    const inside = new Map(members.filter(isClass).map((m) => [x.text(field(m, 'name')), keyFor(x.text(field(m, 'name')))]));
     const bases = [];
     const collect = (q) => {
       for (const k of q.k) {
-        if (/^(type|scoped_type)_identifier$/.test(k.t)) bases.push(x.text(k));
-        else if (k.t === 'generic_type') bases.push(x.text(k.k[0]));
+        const type = k.t === 'generic_type' ? k.k[0] : k;
+        if (type.t === 'scoped_type_identifier') bases.push(x.text(type));
+        else if (type.t === 'type_identifier')
+          bases.push(nested.find((m) => m.has(x.text(type)))?.get(x.text(type)) || x.text(type));
         else collect(k);
       }
     };
     for (const c of n.k) if (/^(superclass|super_interfaces|extends_interfaces)$/.test(c.t)) collect(c);
     x.f.bases.set(name, bases);
-    const old = within;
+    const old = [within, nested, inInterface];
     x.within(s, () =>
       x.scoped(() => {
         typeParams(n);
-        within = [name, ...old];
+        within = [name, ...within];
+        nested = [inside, ...nested];
+        inInterface = isInterface;
         for (const c of n.k) if (c.f !== 'body' && c !== id) body(c);
-        const members = (field(n, 'body') || NOTHING).k.flatMap((m) => (m.t === 'enum_body_declarations' ? m.k : [m]));
+        for (const p of n.t === 'record_declaration' ? field(n, 'parameters')?.k || [] : []) {
+          x.f.fieldTypes.set(`${name}.${x.text(field(p, 'name'))}`, typeOf(field(p, 'type')));
+          x.f.returns.set(`${name}.${x.text(field(p, 'name'))}`, typeOf(field(p, 'type')));
+        }
         for (const m of members) {
-          if (m.t === 'field_declaration')
+          if (/^(field|constant)_declaration$/.test(m.t))
             for (const d of fields(m, 'declarator'))
               x.f.fieldTypes.set(`${name}.${x.text(field(d, 'name'))}`, typeOf(field(m, 'type')));
           if (m.t === 'method_declaration') x.f.returns.set(`${name}.${x.text(field(m, 'name'))}`, typeOf(field(m, 'type')));
@@ -101,19 +132,21 @@ export function walkJava(root, x) {
         for (const m of members) member(m, name, s);
       }),
     );
-    within = old;
+    [within, nested, inInterface] = old;
   };
   const constant = (m, id, owner, s) => x.member(owner, x.text(id), x.table.def(x.f, x.text(id), 'const', m, id, s));
   const member = (m, owner, s) => {
-    if (/^(class|interface|enum|record|annotation_type)_declaration$/.test(m.t)) klass(m);
+    if (isClass(m)) klass(m);
     else if (/^(method|constructor|compact_constructor)_declaration$/.test(m.t)) method(m, owner);
     else if (m.t === 'enum_constant') {
       const id = field(m, 'name');
       constant(m, id, owner, s);
       each(m, (c) => c !== id && body(c));
-    } else if (m.t === 'field_declaration') {
+    } else if (/^(field|constant)_declaration$/.test(m.t)) {
+      body(child(m, 'modifiers'));
       body(field(m, 'type'));
-      const fixed = /\bstatic\b/.test(x.text(child(m, 'modifiers'))) && /\bfinal\b/.test(x.text(child(m, 'modifiers')));
+      const fixed =
+        inInterface || (/\bstatic\b/.test(x.text(child(m, 'modifiers'))) && /\bfinal\b/.test(x.text(child(m, 'modifiers'))));
       for (const d of fields(m, 'declarator')) {
         if (fixed) constant(m, field(d, 'name'), owner, s);
         body(field(d, 'value'));
@@ -129,10 +162,12 @@ export function walkJava(root, x) {
     x.within(s, () =>
       x.scoped(() => {
         typeParams(m);
+        body(child(m, 'modifiers'));
         body(field(m, 'type'));
         for (const p of list) {
           const spread = p.t === 'spread_parameter';
           const ty = field(p, 'type') || p.k.find((c) => /type/.test(c.t));
+          body(child(p, 'modifiers'));
           body(ty);
           const name = field(p, 'name') || field(child(p, 'variable_declarator') || NOTHING, 'name');
           if (name) x.scope.set(x.text(name), spread ? OTHER : typeOf(ty));
@@ -147,7 +182,7 @@ export function walkJava(root, x) {
     if (!n || SKIP.has(n.t)) return undefined;
     switch (n.t) {
       case 'type_identifier':
-        return x.text(n) === 'var' || x.typeOf(param(x.text(n))) !== undefined ? undefined : x.want(n);
+        return x.text(n) === 'var' || x.typeOf(param(x.text(n))) !== undefined ? undefined : wantClass(n);
       case 'scoped_type_identifier': {
         const [head, ...rest] = n.k;
         body(head);
@@ -165,17 +200,19 @@ export function walkJava(root, x) {
       case 'identifier': {
         const name = x.text(n);
         if (x.typeOf(name) !== undefined) return undefined;
-        return /^[A-Z][a-z]/.test(name) || !within.length ? x.want(n) : x.want(n, { types: within });
+        if (!within.length) return x.want(n);
+        return /^[A-Z][a-z]/.test(name) ? wantClass(n, false) : x.want(n, { types: within });
       }
       case 'method_invocation': {
         const o = field(n, 'object');
         const m = field(n, 'name');
         const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).length;
-        if (!o) x.want(m, { types: within }, undefined, args);
+        const call = `${x.text(m)}()`;
+        if (!o) x.want(m, { types: within }, call, args);
         else {
           body(o);
           const t = valueType(o);
-          x.want(m, t ? { type: t } : { any: true }, undefined, args);
+          x.want(m, t ? { type: t } : { any: true }, call, args);
         }
         return body(field(n, 'arguments'));
       }
@@ -189,7 +226,7 @@ export function walkJava(root, x) {
         const [o, m] = n.k;
         body(o);
         const t = m && (o.t === 'identifier' ? valueType(o) : typeOf(o));
-        return t && m.t === 'identifier' ? x.want(m, { type: t }) : undefined;
+        return t && m.t === 'identifier' ? x.want(m, { type: t }, `${x.text(m)}()`) : undefined;
       }
       case 'local_variable_declaration': {
         const ty = field(n, 'type');
@@ -248,6 +285,19 @@ export function walkJava(root, x) {
           if (p) x.scope.set(x.text(field(p, 'name')));
           each(n, (c) => (c === p ? each(c, (d) => d.f !== 'name' && body(d)) : body(c)));
         });
+      case 'explicit_constructor_invocation': {
+        const at = field(n, 'constructor');
+        const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !/comment/.test(c.t)).length;
+        if (at && !field(n, 'object')) x.want(at, { made: valueType(at) }, x.text(at), args);
+        return body(field(n, 'arguments'));
+      }
+      case 'switch_label': {
+        // case RED: a constant of the type that is being switched on
+        let s = n.p;
+        while (s && s.t !== 'switch_expression') s = s.p;
+        const of = valueType(field(s || NOTHING, 'condition'));
+        return each(n, (c) => (c.t === 'identifier' && of ? x.want(c, { types: [of, ...within] }) : body(c)));
+      }
       case 'labeled_statement':
         return each({ k: n.k.slice(1) }, body);
       case 'break_statement':
@@ -257,7 +307,7 @@ export function walkJava(root, x) {
         return body(field(n, 'value'));
       case 'annotation':
       case 'marker_annotation':
-        if (field(n, 'name')?.t === 'identifier') x.want(field(n, 'name'));
+        if (field(n, 'name')?.t === 'identifier') wantClass(field(n, 'name'));
         return each(n, (c) => c.f !== 'name' && body(c));
       case 'class_declaration':
       case 'record_declaration':
@@ -284,7 +334,7 @@ export function walkJava(root, x) {
       const spec = x.text(p);
       if (child(n, 'asterisk')) x.f.star.push({ spec, node: p, all: true });
       else x.f.bind.set(spec.split('.').pop(), { spec, name: spec.split('.').pop(), node: p });
-    } else if (/^(class|interface|enum|record|annotation_type)_declaration$/.test(n.t)) klass(n);
+    } else if (isClass(n)) klass(n);
     else if (n.t !== 'package_declaration') body(n);
   }
 }

@@ -4,6 +4,9 @@ import path from 'node:path';
 
 const RUN_BY_NAME = /^if\s+__name__\s*==\s*['"]__main__['"]/m;
 
+const LONG_STRING = /("""|''')[\s\S]*?\1/g; // documentation may show how a module is run
+const MODULE = /=\s*["']?([\w.]+)(?::[\w.]+)?["']?/g; // tool = "package.module:function"
+
 function parsed(src) {
   try {
     return JSON.parse(src) || {};
@@ -21,22 +24,27 @@ export function markEntries(files) {
     const f = [p, `${p}.js`, `${p}.ts`, `${p}/index.js`, `${p}/index.ts`].map((x) => byPath.get(x)).find(Boolean);
     if (f?.lang) f.entry = true;
   };
+  const markModule = (dir, module) => {
+    const tail = module.replaceAll('.', '/');
+    for (const p of [path.posix.join(dir, tail), path.posix.join(dir, 'src', tail)])
+      for (const end of ['.py', '/__init__.py']) if (byPath.has(p + end)) byPath.get(p + end).entry = true;
+  };
   for (const f of files) {
     const base = path.posix.basename(f.path);
     if (base === 'package.json') {
-      const { bin, main } = parsed(f.src);
+      const { bin, main, exports } = parsed(f.src);
       for (const target of typeof bin === 'object' && bin ? Object.values(bin) : [bin]) mark(f.dir, target);
       mark(f.dir, main);
+      // exports: './a.js', or for each path and each condition: { '.': { import: './a.js' } }
+      const collect = (v) => (typeof v === 'string' ? mark(f.dir, v) : Object.values(v || {}).forEach(collect));
+      collect(exports?.['.'] ?? (Object.keys(exports || {}).some((k) => k[0] === '.') ? null : exports));
     } else if (base === 'pyproject.toml') {
-      const scripts = /^\[project\.(?:gui-)?scripts\]\n([^[]*)/m.exec(f.src)?.[1] || '';
-      for (const [, module] of scripts.matchAll(/=\s*["']([\w.]+)(?::[\w.]+)?["']/g)) {
-        const tail = module.replaceAll('.', '/');
-        const at = path.posix.join(f.dir, tail);
-        const src = path.posix.join(f.dir, 'src', tail);
-        for (const p of [at, src])
-          for (const end of ['.py', '/__init__.py']) if (byPath.has(p + end)) byPath.get(p + end).entry = true;
-      }
-    } else if (f.lang === 'python') f.entry ||= base === '__main__.py' || RUN_BY_NAME.test(f.src);
+      const tables = f.src.matchAll(/^\[(?:project\.(?:gui-)?scripts|tool\.poetry\.scripts)\]\n([^[]*)/gm);
+      for (const [, scripts] of tables) for (const [, module] of scripts.matchAll(MODULE)) markModule(f.dir, module);
+    } else if (/^setup\.(py|cfg)$/.test(base)) {
+      const scripts = /\bconsole_scripts\b([^\]]*?)(\]|\n\[|\n\n|$)/.exec(f.src)?.[1] || '';
+      for (const [, module] of scripts.matchAll(MODULE)) markModule(f.dir, module);
+    } else if (f.lang === 'python') f.entry ||= base === '__main__.py' || RUN_BY_NAME.test(f.src.replace(LONG_STRING, ''));
     else if (f.lang && f.lang !== 'bash') f.entry ||= f.src.startsWith('#!');
   }
 }

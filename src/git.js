@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { changedLines } from './diff.js';
+import { changedLines, likeness } from './diff.js';
 
 const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat'];
 
@@ -74,6 +74,7 @@ export function changesSince(root, since) {
   const before = treeOf(root, base);
   const files = new Map();
   const differ = new Map();
+  const added = new Map();
   const present = new Set();
   for (const file of listTracked(root) || []) {
     let now;
@@ -86,15 +87,47 @@ export function changesSince(root, since) {
     }
     present.add(file);
     const id = before.get(file);
-    if (!id) files.set(file, [[0, Infinity]]);
+    if (!id) added.set(file, now);
     else if (id !== objectId(now, id.length)) differ.set(file, { id, now });
   }
+  const gone = new Map([...before].filter(([f]) => !present.has(f)));
+  for (const [file, was] of renames(root, gone, added)) {
+    differ.set(file, { id: gone.get(was), now: added.get(file) });
+    added.delete(file);
+    gone.delete(was);
+  }
+  for (const file of added.keys()) files.set(file, [[0, Infinity]]);
   const old = readObjects(root, [...new Set([...differ.values()].map((d) => d.id))]);
   for (const [file, { id, now }] of differ) {
     const ranges = changedLines(old.get(id)?.toString() ?? '', now.toString());
     if (ranges.length) files.set(file, ranges); // none when only the line endings differ
   }
-  return { since, base: base.slice(0, 7), files, removed: [...before.keys()].filter((f) => !present.has(f)) };
+  return { since, base: base.slice(0, 7), files, removed: [...gone.keys()] };
+}
+
+const MOST_PAIRS = 20_000; // compared to find renamed files
+
+/** Files that are new and yet much like one that is gone: [new path, old path]. */
+function renames(root, gone, added) {
+  const type = (f) => path.extname(f);
+  const types = new Set([...added.keys()].map(type));
+  const from = [...gone].filter(([f]) => types.has(type(f)));
+  if (!from.length || from.length * added.size > MOST_PAIRS) return [];
+  const old = readObjects(root, [...new Set(from.map(([, id]) => id))]);
+  const pairs = [];
+  for (const [was, id] of from) {
+    const before = old.get(id)?.toString() ?? '';
+    for (const [file, now] of added) {
+      if (type(file) !== type(was)) continue;
+      const alike = objectId(now, id.length) === id ? 2 : likeness(before, now.toString());
+      if (alike >= 0.5) pairs.push([alike, file, was]);
+    }
+  }
+  const done = new Set();
+  return pairs
+    .sort((a, b) => b[0] - a[0])
+    .filter(([, file, was]) => !done.has(`+${file}`) && !done.has(`-${was}`) && done.add(`+${file}`) && done.add(`-${was}`))
+    .map(([, file, was]) => [file, was]);
 }
 
 function objectId(content, length) {

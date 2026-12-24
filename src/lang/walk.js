@@ -25,6 +25,8 @@ export const SKIP = new Set([
   'float',
   'system_lib_string',
 ]);
+/** Is this a symbol? null is none, a negative number a whole file, and null >= 0 is true. */
+export const found = (id) => Number.isInteger(id) && id >= 0;
 export const each = (n, fn) => {
   for (const c of n.k) fn(c);
 };

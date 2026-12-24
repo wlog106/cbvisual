@@ -1,7 +1,9 @@
 // One-line summaries for files and folders, taken from what the authors wrote.
-const LEGAL = /copyright|licen[sc]e|spdx|all rights reserved|redistribution/i;
+// A licence, not a program that is about licences.
+const LEGAL =
+  /copyright\s*(\(c\)|©|\d{4}|holder|notice)|\(c\)\s*(copyright|\d{4})|©|spdx-|all rights reserved|redistribution|permission is hereby granted|\blicensed (under|to|by)|\bunder (the|an?) [^\n]{0,40}licen[sc]e|\b(see|read) [^\n]{0,30}licen[sc]e|\b(mit|bsd|apache|isc|mozilla|gnu)\b[^\n]{0,30}licen[sc]e/i;
 const DIRECTIVE =
-  /code generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|USER CODE (BEGIN|END)/i;
+  /code generated|^\W*(this (file|code) (is|was|has been) )?auto(matically |-)?generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|USER CODE (BEGIN|END)/i;
 const EMPTY_WORDS =
   /^(private |public |standard |system |local )?(includes?|imports?|defines?|header( files?)?|globals?|constants|macros|types|variables|dependenc(y|ies)|compiler specifics?|(tuning|compile[- ]time) parameters?|configuration|utilit(y|ies)|helpers?|prototypes?|declarations?|definitions?|implementations?|interfaces?|typedefs?|debug(ging)?)\W*$/i;
 const CODE_LINE = /[;{}]\s*$|^(use|import|from|#\s*include|const|let|var|return)\b.*[;:({]/;
@@ -10,6 +12,18 @@ const DECLARATION =
 // Ends of words that end no sentence: e.g. and U.S.
 const SHORT_FORM = /(^|[\s(])(e\.g|i\.e|cf|vs|approx|incl|resp|dr|mr|mrs|ms|st|[A-Z](\.[A-Z])*)\.$/i;
 const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge/i;
+const TAG =
+  /<\/?(p|a|b|i|u|em|code|pre|tt|strong|ul|ol|li|dl|dt|dd|br|hr|h\d|div|span|table|tr|td|th|blockquote|sup|sub|img)\b[^<>]*>/gi;
+const ENTITY = { nbsp: ' ', lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+/** A comment without what only its reader for web pages understands: {@link Foo}, <p>, &nbsp; */
+const plain = (s) =>
+  s
+    .replace(
+      /\{@\w+\s+([^{}]*)\}/g,
+      (_, what) => /^[\w.#]+(?:\([^)]*\))?\s+(\S.*)$/s.exec(what)?.[1] ?? what.replace(/^#/, '').replace('#', '.'),
+    )
+    .replace(TAG, '')
+    .replace(/&(\w+);/g, (all, name) => ENTITY[name] ?? all);
 const HTML_FILE = /^(?:\s*<!--[\s\S]*?-->)?/;
 const MAX = 220;
 
@@ -18,7 +32,7 @@ export function summarise(f) {
   if (/\.(md|markdown)$/i.test(f.path)) return markdown(src);
   if (f.lang === 'python') {
     const m = /^(?:#[^\n]*\n|\s)*[ru]?("""|''')([\s\S]*?)\1/.exec(src);
-    return m && !LEGAL.test(m[2]) ? sentence(m[2].trim().split(/\n\s*\n/)[0]) : '';
+    return m ? firstOf(m[2]) : '';
   }
   if (f.lang === 'java') {
     // The package comes first; what the file is about stands above its class.
@@ -40,13 +54,30 @@ export function summarise(f) {
     const m = block.exec(rest);
     if (!m) return '';
     const after = rest.slice(m[0].length);
-    // Right above a declaration, in a file with more to it, a comment is about that declaration only.
-    const about = f.src.length > 1500 && DECLARATION.test(after.replace(/^\n/, ''));
-    const text = about ? '' : comment(m[0]);
+    // Right above a declaration, in a file with more to it, a comment is about that declaration only,
+    // unless the file has its name. In Rust, /// always is about what comes next, and //! about the file.
+    const isNext =
+      f.lang === 'rust'
+        ? /^(\/\/\/[^/]|\/\*\*[^*])/.test(m[0])
+        : f.src.length > 1500 && DECLARATION.test(after.replace(/^\n/, ''));
+    const same = (w) => w.replace(/_/g, '').toLowerCase();
+    const stem = same(f.path.split('/').pop().replace(/\..*$/, ''));
+    const isNamesake = (after.slice(0, 300).split(/[({=]/)[0].match(/\w+/g) || []).some((w) => same(w) === stem);
+    const text = isNext && !isNamesake ? '' : comment(m[0]);
     if (text) return text;
     rest = after;
   }
   return '';
+}
+
+/** The first paragraph of a docstring that is not about rights. */
+function firstOf(text) {
+  const p = text
+    .trim()
+    .split(/\n\s*\n/)
+    .slice(0, 2)
+    .find((t) => !LEGAL.test(t));
+  return p ? sentence(p) : '';
 }
 
 /** The first paragraph of a comment, unless the comment is a licence. */
@@ -56,11 +87,11 @@ function comment(raw) {
     .replace(/^\/\*+!?|\*+\/\s*$/g, '')
     .split('\n')
     .map((l) => l.replace(/^\s*(\/\/[/!]?|\*(?!\/)|#+)\s?/, '').trim())
-    .map((l) => l.replace(/^[@\\]brief\s+/, ''))
+    .map((l) => l.replace(/^[@\\]brief\s+/, '').replace(/^[\s|_\\/]*[|_\\/]{2,}[\s|_\\/]*/, '')) // big letters made of lines
     .filter((l) => !/^[@\\]\w+/.test(l)); // @file, @author, @date
   if (lines.some((l) => DIRECTIVE.test(l)) || lines.filter((l) => CODE_LINE.test(l)).length * 2 > lines.length) return '';
   for (const p of lines.join('\n').split(/\n\s*\n/)) {
-    const text = p.replace(/^[-=*#~_\s]+|[-=*#~_\s]+$/g, '');
+    const text = plain(p).replace(/^[-=*#~_\\\s]+|[-=*#~_\\\s]+$/g, '');
     if (/\p{L}{3}/u.test(text) && !EMPTY_WORDS.test(text) && !CODE_LINE.test(text)) return sentence(text);
   }
   return '';
@@ -73,7 +104,7 @@ function markdown(src) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/```[\s\S]*?(```|$)/g, '');
   for (const p of text.split(/\n\s*\n/)) {
-    const plain = p
+    const words = plain(p)
       .replace(/^#{1,6}[^\n]*\n?/gm, '')
       .replace(/^[^\n]+\n(={3,}|-{3,})[ \t]*(\n|$)/gm, '') // a title with a line under it
       .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
@@ -81,8 +112,9 @@ function markdown(src) {
       .replace(/<[^>]+>/g, '')
       .replace(/[*_`]/g, '')
       .trim();
-    if (plain.length < 20 || /^[|>\-=[+\d]/.test(plain) || PLEA.test(plain) || LEGAL.test(plain)) continue;
-    return sentence(plain);
+    if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
+    if (words.length < 20 || /^[|>\-=[+\d]/.test(words) || PLEA.test(words) || LEGAL.test(words)) continue;
+    return sentence(words);
   }
   return '';
 }
@@ -92,7 +124,7 @@ function sentence(s) {
   let first = flat;
   for (const m of flat.matchAll(/[.!?。！？](?=\s|$)/g)) {
     const head = flat.slice(0, m.index + 1);
-    if (head.length < 13 || SHORT_FORM.test(head)) continue;
+    if (head.length < 13 || SHORT_FORM.test(head) || /\s\d+\.$/.test(head)) continue; // also not at `1.` of a list
     first = head;
     break;
   }

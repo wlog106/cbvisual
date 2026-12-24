@@ -31,24 +31,48 @@ export function changedLines(a, b) {
   return out;
 }
 
+/** How much of the lines of two texts is the same, from 0 to 1. */
+export function likeness(a, b) {
+  const counts = new Map();
+  const [x, y] = [a, b].map((s) =>
+    s
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l.length > 3),
+  );
+  for (const line of x) counts.set(line, (counts.get(line) || 0) + 1);
+  let same = 0;
+  for (const line of y) {
+    const left = counts.get(line);
+    if (!left) continue;
+    same++;
+    counts.set(line, left - 1);
+  }
+  return same / Math.max(x.length, y.length, 1);
+}
+
 /** Pairs of indexes of lines that both texts share, in order. */
 function common(a, b) {
   const n = a.length;
   const m = b.length;
   const max = Math.min(n + m, LIMIT);
-  const reach = new Map([[1, 0]]); // diagonal -> furthest x
-  const trail = [];
+  const reach = new Int32Array(2 * max + 3); // furthest x on each diagonal k, at k + zero
+  const zero = max + 1;
+  const trail = []; // for each number of edits, the part of `reach` that they could change
   for (let d = 0; d <= max; d++) {
-    trail.push(new Map(reach));
+    trail.push(reach.slice(zero - d - 1, zero + d + 2));
     for (let k = -d; k <= d; k += 2) {
-      let x = k === -d || (k !== d && reach.get(k - 1) < reach.get(k + 1)) ? reach.get(k + 1) : reach.get(k - 1) + 1;
+      let x = goesDown(reach, zero, d, k) ? reach[zero + k + 1] : reach[zero + k - 1] + 1;
       while (x < n && x - k < m && a[x] === b[x - k]) x++;
-      reach.set(k, x);
+      reach[zero + k] = x;
       if (x >= n && x - k >= m) return unwind(trail, n, m);
     }
   }
   return [];
 }
+
+/** Is the best way to diagonal k by a line of the new text? If not, it is by one of the old. */
+const goesDown = (reach, zero, d, k) => k === -d || (k !== d && reach[zero + k - 1] < reach[zero + k + 1]);
 
 function unwind(trail, n, m) {
   const pairs = [];
@@ -57,8 +81,8 @@ function unwind(trail, n, m) {
   for (let d = trail.length - 1; d >= 0 && (x > 0 || y > 0); d--) {
     const reach = trail[d];
     const k = x - y;
-    const from = k === -d || (k !== d && reach.get(k - 1) < reach.get(k + 1)) ? k + 1 : k - 1;
-    const px = d ? reach.get(from) : 0;
+    const from = goesDown(reach, d + 1, d, k) ? k + 1 : k - 1;
+    const px = d ? reach[from + d + 1] : 0;
     const py = d ? px - from : 0;
     while (x > px && y > py) {
       x--;

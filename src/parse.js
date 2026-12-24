@@ -19,6 +19,12 @@ const GRAMMAR = {
   bash: 'bash',
 };
 
+/** patience: ms for one file. Text that is not in the language at all can take minutes. */
+export const limits = { patience: 8000 };
+
+/** A file that cannot be read in full; the message says why. */
+export class Unreadable extends Error {}
+
 let parser;
 const langs = {};
 
@@ -36,8 +42,13 @@ export async function initParser(names) {
 /** @returns {{t:string,s:number,e:number,f:string|null,k:any[],p:any}} */
 export function parse(lang, src) {
   parser.setLanguage(langs[lang]);
-  const tree = parser.parse(src),
-    c = tree.walk();
+  const end = Date.now() + limits.patience;
+  const tree = parser.parse(src, null, { progressCallback: () => Date.now() > end });
+  if (!tree) {
+    parser.reset();
+    throw new Unreadable('takes too long to parse');
+  }
+  const c = tree.walk();
   const conv = (p) => {
     const o = { t: c.nodeType, s: c.startIndex, e: c.endIndex, f: c.currentFieldName || null, k: [], p };
     if (c.gotoFirstChild()) {
@@ -54,6 +65,12 @@ export function parse(lang, src) {
   return root;
 }
 
+/** Places in a tree where the parser met something it does not know. */
+export function countErrors(n) {
+  let count = n.t === 'ERROR' ? 1 : 0;
+  for (const c of n.k) count += countErrors(c);
+  return count;
+}
 export const field = (n, f) => n.k.find((c) => c.f === f);
 export const fields = (n, f) => n.k.filter((c) => c.f === f);
 export const child = (n, ...t) => n.k.find((c) => t.includes(c.t));

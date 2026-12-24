@@ -13,6 +13,6 @@ export async function analyse(root) {
   table.packages = packages;
   analyseGo(table);
   analyseGeneric(table);
-  for (const f of table.tooDeep) skipped.push([f.path, 'nested too deeply to find all names in it']);
+  for (const [f, why] of table.partly) skipped.push([f.path, `shown without all of its arrows: ${why}`]);
   return { root, table, skipped };
 }

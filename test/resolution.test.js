@@ -2,6 +2,7 @@
 // kind of thing that a resolver working by name alone gets wrong. Lines count from 1; an arrow is
 // written as 'file:line name', and null means that there must be none.
 import test from 'node:test';
+import assert from 'node:assert/strict';
 import { check, text } from './helpers.js';
 
 test('ts: export * as ns is a name, not a wildcard', () =>
@@ -844,4 +845,355 @@ install x
 `,
     },
     { 'deploy.sh:1 install': null, 'all.sh:2 install': 'build.sh:1' },
+  ));
+
+test('sh: a handler of trap is a call, and load belongs to bats', () =>
+  check(
+    {
+      'main.sh': text`
+cleanup() { :; }
+note() { :; }
+load() { :; }
+trap cleanup EXIT
+trap 'note bye; exit 1' INT
+load data
+`,
+      'data.sh': 'x() { :; }\n',
+    },
+    { 'main.sh:4 cleanup': 'main.sh:1', 'main.sh:5 note': 'main.sh:2', 'main.sh:6 load': 'main.sh:3', 'main.sh:6 data': null },
+  ));
+
+test('java: a field and a method of one name are two things', () =>
+  check(
+    {
+      'a/Buf.java': text`
+package a;
+class Buf {
+  static final int[] BASIC = {};
+  static int[] BASIC() { return BASIC; }
+  private int size;
+  int size() { return size; }
+  int twice() { return size() + Buf.BASIC().length; }
+}
+`,
+    },
+    {
+      'a/Buf.java:4 BASIC': 'a/Buf.java:3',
+      'a/Buf.java:6 size': null,
+      'a/Buf.java:7 size': 'a/Buf.java:6',
+      'a/Buf.java:7 BASIC': 'a/Buf.java:4',
+    },
+  ));
+
+test('java: nested classes of one name, annotations, what a base class has', () =>
+  check(
+    {
+      'a/Mark.java': 'package a;\npublic @interface Mark {}\n',
+      'a/Base.java': text`
+package a;
+class Base {
+  enum State { ON, OFF }
+  static class In {}
+  Base(int a) {}
+  void put(String s) {}
+}
+`,
+      'a/U.java': text`
+package a;
+@Mark class U extends Base {
+  @Mark int f;
+  U(int a) { super(a); }
+  U() { this(1); }
+  void put(int a, int b) { put("x"); }
+  @Mark void g(@Mark int p, State s) {
+    In i = null;
+    switch (s) { case OFF: break; }
+    Object o = Base.State.ON;
+  }
+}
+`,
+      'a/N.java': text`
+package a;
+class N {
+  static class S {
+    static class Helper { static final Helper I = new Helper(); }
+  }
+  static class W {
+    static class Helper { static final Helper I = new Helper(); }
+    Helper h() { return Helper.I; }
+  }
+}
+`,
+      'a/R.java': text`
+package a;
+class R {
+  static R of(int a) { return null; }
+  static R of(String a) { return null; }
+  Object f() { return java.util.stream.Stream.of("a").map(R::of); }
+}
+record Pt(int x, int y) { int sum() { return x() + y; } }
+class C {
+  Pt mk() { return new Pt(1, 2); }
+  int go(Object o) { return o instanceof Pt z ? z.sum() : mk().sum(); }
+}
+`,
+      'b/Use.java': text`
+package b;
+import static a.Base.State.ON;
+class Use { Object o = ON; }
+`,
+    },
+    {
+      'a/U.java:2 Mark': 'a/Mark.java:2',
+      'a/U.java:3 Mark': 'a/Mark.java:2',
+      'a/U.java:4 super': 'a/Base.java:5',
+      'a/U.java:5 this': 'a/U.java:4',
+      'a/U.java:6 put': 'a/Base.java:6',
+      'a/U.java:7 Mark': 'a/Mark.java:2',
+      'a/U.java:7 State': 'a/Base.java:3',
+      'a/U.java:8 In': 'a/Base.java:4',
+      'a/U.java:9 OFF': 'a/Base.java:3',
+      'a/U.java:10 State': 'a/Base.java:3',
+      'a/U.java:10 ON': 'a/Base.java:3',
+
+      'a/N.java:8 Helper': 'a/N.java:7',
+      'a/N.java:8 I': 'a/N.java:7',
+      'a/R.java:5 of': null,
+      'a/R.java:10 sum': 'a/R.java:7',
+      'b/Use.java:3 ON': 'a/Base.java:3',
+    },
+  ));
+
+test('rs: names of the library, paths and types of one name', () =>
+  check(
+    {
+      'Cargo.toml': '[package]\nname = "a"\n',
+      'src/lib.rs': text`
+mod b; mod c; mod dfa; mod regex; mod syntax;
+pub fn f() -> Result<u8, u8> { assert_eq!(1, 1); Ok(1) }
+use std::ops::Range;
+`,
+      'src/b.rs': text`
+pub type Result<T> = std::result::Result<T, ()>;
+macro_rules! assert_eq { ($a:expr, $b:expr) => {} }
+`,
+      'src/c.rs': text`
+pub struct Range { a: u8 }
+pub fn g(r: crate::lib::std::ops::Range<u8>, m: Mutex) {}
+`,
+      'src/dfa.rs': 'pub struct Cache;\nimpl Cache { pub fn new() -> Cache { Cache } }\n',
+      'src/regex.rs': text`
+use crate::dfa;
+pub struct Cache { a: dfa::Cache }
+impl Cache {
+  pub fn new() -> Cache {
+    Cache { a: dfa::Cache::new() }
+  }
+}
+#[derive(Default)] pub struct Config { a: u8 }
+pub fn mk() -> Config { Config::default() }
+`,
+      'src/syntax.rs': text`
+pub struct Config { b: u8 }
+impl Default for Config { fn default() -> Config { Config { b: 1 } } }
+`,
+    },
+    {
+      'src/lib.rs:2 Result': null,
+      'src/lib.rs:2 assert_eq': null,
+      'src/c.rs:2 Range': null,
+      'src/regex.rs:5 new': 'src/dfa.rs:2',
+      'src/regex.rs:9 default': null,
+    },
+  ));
+
+test('rs: variants, constants in functions, aliases, traits as bounds', () =>
+  check(
+    {
+      'src/lib.rs': text`
+pub mod ast;
+pub struct Group; pub struct Slice; pub struct Date; pub struct Span(u8);
+pub enum Local { Group(u8), Other }
+fn a() -> u8 { const LIMIT: u8 = 1; LIMIT }
+fn b() -> u8 { const LIMIT: u8 = 2; LIMIT }
+pub trait Stream {
+  type Slice;
+  fn next(&self) -> u8;
+}
+fn f<I: Clone + Stream>(i: I) -> <I as Stream>::Slice { i.next() }
+fn k(k: &ast::Kind) -> u8 {
+  use self::ast::Kind::*;
+  match *k { Group(ref g) => g.size(), Other => 2 }
+}
+impl From<u8> for Span { fn from(a: u8) -> Span { Span(a) } }
+impl From<Date> for Span { fn from(a: Date) -> Span { Span(0) } }
+pub fn s(d: Date) -> Span { Span::from(d) }
+type Owned = Slice;
+impl Slice { fn len(&self) -> u8 { 1 } }
+fn o(x: Owned) -> u8 { x.len() }
+pub struct W<T>(T);
+impl<T> W<T> where T: Stream { fn w(&self) {} }
+fn t(x: &ast::Kind) -> u8 { if let ast::Kind::Group(g) = x { g.size::<u8>() } else { 0 } }
+#[cfg(feature = "std")] fn twice() {}
+#[cfg(not(feature = "std"))] fn twice() {}
+fn u() { twice() }
+`,
+      'src/ast.rs': text`
+pub enum Kind { Group(Inner), Other }
+pub struct Inner;
+impl Inner { pub fn size(&self) -> u8 { 1 } }
+`,
+    },
+    {
+      'src/lib.rs:3 Group': null,
+      'src/lib.rs:4 LIMIT': 'src/lib.rs:4',
+      'src/lib.rs:5 LIMIT': 'src/lib.rs:5',
+      'src/lib.rs:7 Slice': null,
+      'src/lib.rs:10 Slice': null,
+      'src/lib.rs:10 next': 'src/lib.rs:8',
+      'src/lib.rs:13 Group': 'src/ast.rs:1',
+      'src/lib.rs:13 Other': 'src/ast.rs:1',
+      'src/lib.rs:17 from': null,
+      'src/lib.rs:20 len': 'src/lib.rs:19',
+      'src/lib.rs:22 Stream': 'src/lib.rs:6',
+      'src/lib.rs:23 size': 'src/ast.rs:3',
+      'src/lib.rs:26 twice': 'src/lib.rs:24',
+    },
+  ));
+
+test('cpp: names of std, of parameters and of nested classes', () =>
+  check(
+    {
+      'a.h': text`
+enum class kind { string, other };
+namespace std { template <> struct hash<int*> {}; }
+class Compaction {
+ public:
+  Compaction(int level) : level_(level) {}
+  int level() const { return level_; }
+  int level_;
+};
+`,
+      'b.cpp': text`
+#include "a.h"
+#include "iter.h"
+#include "skip.h"
+std::string name(const std::locale& l) { return std::string("x"); }
+int f(Iterator* it) { return it->key(); }
+void g() { class Compaction { }; Compaction c; }
+`,
+      'skip.h': text`
+#include "iter.h"
+template <typename Key> class SkipList {
+ public:
+  class Iterator { public: Key& key() const; };
+};
+`,
+      'iter.h': 'class Iterator { public: virtual int key() const = 0; };\n',
+      'include/lib.hpp': 'template <class K> struct Map { int go() { return helper(1); } Key k; };\n',
+      'tests/t.cpp': text`
+#include "../include/lib.hpp"
+struct Key { int a; };
+int helper(int a) { return a; }
+`,
+    },
+    {
+      'b.cpp:4 string': null,
+      'b.cpp:5 Iterator': 'iter.h:1',
+      'b.cpp:5 key': 'iter.h:1',
+      'b.cpp:6 Compaction': null,
+      'a.h:5 level': null,
+      'skip.h:4 Key': null,
+      'include/lib.hpp:1 Key': null,
+      'include/lib.hpp:1 helper': null,
+    },
+  ));
+
+test('cpp: enums, aliases, templates and their special cases', () =>
+  check(
+    {
+      'a.cpp': text`
+enum class level { info, warn };
+struct Holder { enum class Mode { Fast }; using mode = Mode; };
+level f() { return level::info; }
+int g() { return static_cast<int>(Holder::Mode::Fast); }
+template <typename T> struct hash;
+template <> struct hash<int> { int a; };
+template <> struct hash<char> { int b; };
+hash<int> h;
+class Base { public: void tick(); int n(int a = 1); };
+void Base::tick() {}
+int Base::n(int a) { return a; }
+using Alias = Base;
+void z(Alias* a) { a->tick(); a->n(); }
+void Repair(int a, int b) {}
+void go() { Repair(); }
+using std::swap;
+#if FOO
+void swap(int a);
+#endif
+struct S { hash<int> get(level l = level::warn); };
+`,
+    },
+    {
+      'a.cpp:3 info': 'a.cpp:1',
+      'a.cpp:3 level': 'a.cpp:1',
+      'a.cpp:4 Fast': 'a.cpp:2',
+      'a.cpp:8 hash': 'a.cpp:5',
+      'a.cpp:13 tick': 'a.cpp:10',
+      'a.cpp:13 n': 'a.cpp:11',
+      'a.cpp:15 Repair': null,
+      'a.cpp:20 hash': 'a.cpp:5',
+    },
+  ));
+
+test('cpp: tests of gtest have names of their own and see their fixture', async () => {
+  const table = await check(
+    {
+      't.cpp': text`
+class DBTest : public testing::Test { public: void Put(int k) {} };
+void Put(int a) {}
+TEST_F(DBTest, One) { Put(1); }
+TEST(Plain, Two) { Put(1); }
+`,
+    },
+    { 't.cpp:3 Put': 't.cpp:1', 't.cpp:3 DBTest': 't.cpp:1', 't.cpp:4 Put': 't.cpp:2' },
+  );
+  const names = table.syms.filter((s) => s.kind === 'func').map((s) => s.name);
+  assert.deepEqual(names, ['Put', 'DBTest.One', 'Plain.Two']);
+});
+
+test('cpp: what the grammar cannot read does not cost the rest of the class', () =>
+  check(
+    {
+      'm.h': text`
+#define PRIVATE_UNLESS_TESTED private
+#define MY_TRY try
+#define MY_CATCH(e) catch (e)
+#define ENABLE_IF(...) typename enable<(__VA_ARGS__), int>::type = 0
+`,
+      'a.cpp': text`
+#include "m.h"
+class A {
+ PRIVATE_UNLESS_TESTED:
+  int one;
+  A(int a) :
+#ifdef _WIN32
+    one(1),
+#endif
+    two(2) {}
+  void run(B& j) {
+    MY_TRY { j.template get<int>(); } MY_CATCH (int& e) { }
+    x = typename T::iterator();
+  }
+  template <typename T, ENABLE_IF(sizeof(T) > 1)> void odd(T t) {}
+  template <typename T, typename enable<!is_ptr<T>::value && (sizeof(T) > 2), int>::type = 0> void odder(T t) {}
+  int two;
+  int last() { return two + one; }
+};
+int after() { return 1; }
+int use() { return after(); }
+`,
+    },
+    { 'a.cpp:17 two': null, 'a.cpp:17 one': null, 'a.cpp:20 after': 'a.cpp:19', 'a.cpp:11 MY_TRY': 'm.h:2' },
   ));

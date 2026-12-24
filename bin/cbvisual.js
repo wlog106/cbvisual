@@ -16,6 +16,7 @@ const HELP = `cbvisual <folder> [options]
       --name <name>  title of the map (default: the folder's name)
       --force        replace files that are not maps
   -v, --verbose      list the files that were left out
+        --version      show the version
   -h, --help         show this text
 `;
 const fail = (message, code) => {
@@ -31,11 +32,12 @@ try {
       out: { type: 'string', short: 'o' },
       site: { type: 'string' },
       serve: { type: 'boolean' },
-      port: { type: 'string', default: '4170' },
+      port: { type: 'string' },
       since: { type: 'string' },
       name: { type: 'string' },
       force: { type: 'boolean' },
       verbose: { type: 'boolean', short: 'v' },
+      version: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
   });
@@ -47,10 +49,19 @@ if (o.help) {
   console.log(HELP);
   process.exit(0);
 }
+if (o.version) {
+  console.log(JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../package.json'), 'utf8')).version);
+  process.exit(0);
+}
 if (positionals.length > 1) fail(`One folder at a time: ${positionals.join(' ')}`, 2);
 if (!positionals.length) fail(HELP, 2);
 const dir = path.resolve(positionals[0]);
 if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`Not a folder: ${positionals[0]}`, 2);
+// An option that would do nothing is a mistake that is better named than ignored.
+for (const name of ['out', 'site', 'since', 'name']) if (o[name] === '') fail(`--${name} needs a value`, 2);
+if (o.port !== undefined && !o.serve) fail('--port goes with --serve', 2);
+const outputs = ['out', 'site', 'serve'].filter((name) => o[name]);
+if (outputs.length > 1) fail(`Choose one of --${outputs.join(' and --')}`, 2);
 if (o.since !== undefined && !changesSince(dir, o.since)) fail(`Not a git revision in ${positionals[0]}: ${o.since}`, 2);
 
 const summary = (model) => {
@@ -59,7 +70,7 @@ const summary = (model) => {
 };
 
 if (o.serve) {
-  const port = Number(o.port);
+  const port = Number(o.port ?? 4170);
   if (!Number.isInteger(port) || port < 0 || port > 65535) fail(`Not a port: ${o.port}`, 2);
   try {
     const { url, model } = await serve(dir, { port, name: o.name, since: o.since, log: console.log });

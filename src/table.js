@@ -1,5 +1,5 @@
 // Shared symbol and reference store that every language analyser writes to.
-import { lineIndex } from './parse.js';
+import { lineIndex, Unreadable } from './parse.js';
 
 export const KINDS = ['func', 'method', 'type', 'interface', 'const', 'var', 'macro', 'class'];
 
@@ -14,18 +14,20 @@ export class Table {
       if (f.lang) f.ix = lineIndex(f.src);
     });
     this.syms = [];
-    this.tooDeep = []; // files nested deeper than the stack is
+    this.partly = new Map(); // file -> why not all names in it were found
     this.kin = []; // [symbol, what it implements or extends], for types and for their methods
     this.byPath = new Map(files.map((f) => [f.path, f]));
   }
 
-  /** Run fn on a file. One absurdly nested file must not cost the whole map: it is then shown as plain text. */
+  /** Run fn on a file. One absurd file must not cost the whole map: it is then shown as plain text. */
   guard(file, fn) {
     try {
       return fn();
     } catch (e) {
-      if (!(e instanceof RangeError)) throw e;
-      if (!this.tooDeep.includes(file)) this.tooDeep.push(file);
+      if (e instanceof Unreadable) this.partly.set(file, e.message);
+      else if (e instanceof RangeError)
+        this.partly.set(file, 'nested too deeply'); // deeper than the stack is
+      else throw e;
       return undefined;
     }
   }

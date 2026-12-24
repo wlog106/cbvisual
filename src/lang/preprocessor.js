@@ -8,7 +8,7 @@ const YES = 2;
 const ELSEWHERE =
   /WIN32|WIN64|WINDOWS|_MSC_|MINGW|CYGWIN|__APPLE__|__MACH__|BORLANDC|SUNPRO|WATCOM|__OS2__|__VMS|AMIGA|MSDOS|__arm|ARM64|__aarch64__|__clang|__INTEL|BIG_ENDIAN__$/;
 const HERE =
-  /^(__(GNUC|STDC|STDC_HOSTED|linux|gnu_linux|unix|x86_64|amd64|LP64|ELF|CHAR_BIT|GLIBC|SSE2?|OPTIMIZE|FILE|LINE|COUNTER)__|_LP64|__GLIBC__|__has_\w+|__SIZE\w*__|__SIZEOF_\w+__|__\w+_(TYPE|MAX)__|__GCC_\w+|linux|unix)$/;
+  /^(__(GNUC|STDC|STDC_HOSTED|linux|gnu_linux|unix|x86_64|amd64|LP64|ELF|CHAR_BIT|GLIBC|SSE2?|OPTIMIZE|FILE|LINE|COUNTER)__|_LP64|__GLIBC__|__has_\w+|__SIZE\w*__|__SIZEOF_\w+__|__\w+_(TYPE|MAX)__|__GCC_\w+|__EXCEPTIONS|__cpp_(exceptions|rtti|(if_)?constexpr|inline_variables|deduction_guides)|linux|unix)$/;
 const VALUE = {
   __STDC_VERSION__: 201112,
   __GNUC__: 13,
@@ -32,7 +32,10 @@ const VALUE = {
 const STANDARD =
   /^(SEEK_(SET|CUR|END)|(SCHAR|UCHAR|CHAR|SHRT|USHRT|INT|LONG|LLONG|SSIZE|U?INT(PTR|MAX|\d+))_(MIN|MAX)|PATH_MAX|S_I[A-Z]{3,6}|O_(RDONLY|WRONLY|RDWR|CREAT|EXCL|TRUNC|APPEND|NONBLOCK|CLOEXEC)|SIG[A-Z]{3,5}|E(INTR|AGAIN|INVAL|NOENT|EXIST|WOULDBLOCK|OVERFLOW|LOOP)|STD(IN|OUT|ERR)_FILENO|EXIT_(SUCCESS|FAILURE)|M_(PI|E)|CLOCK_(MONOTONIC|REALTIME)|NULL|EOF)$/;
 
-const DECORATION = /^(extern|static|inline|const|register|volatile|restrict|far|__?\w+|\[\[.*|"C")(?=[\s(]|$)/;
+const MAX_INCLUDES = 200; // gcc's own limit for headers inside headers
+
+const DECORATION =
+  /^(noexcept|constexpr|override|final|throw|explicit|virtual|friend|mutable|thread_local|consteval|constinit|extern|static|inline|const|register|volatile|restrict|far|__?\w+|(?:[A-Z][A-Z0-9_]*\()?\[\[.*|"C")(?=[\s(]|$)/;
 
 /**
  * What the files of the repository define: all names, and the `noise` among them, words that
@@ -65,11 +68,13 @@ export function macrosDefinedIn(files, branches) {
     const only = /^\(\s*(\w+)\s*\)$/.exec(params || '')?.[1];
     if (only && noise.has(name) && new RegExp(`(^|\\W)${only}(\\s+__\\w+)?$`).test(text)) wraps.add(name);
   }
+  const tries = live.filter((d) => /^(try$|catch\s*\()/.test(d.text)).map((d) => d.name);
   const either = (list) => (list.length ? new RegExp(`(?<!\\w)(${list.join('|')})(?!\\w)`, 'g') : null);
   return {
     names,
     words: either([...noise].filter((n) => !calls.has(n))),
     calls: either([...noise].filter((n) => calls.has(n))),
+    tries: either([...new Set(tries)]), // JSON_TRY { } JSON_CATCH (error&) { }
     wraps,
   };
 }
@@ -96,7 +101,7 @@ export class Branches {
   level(f, line) {
     return this.read(f).levels[line] ?? YES;
   }
-  read(f) {
+  read(f, depth = 0) {
     let r = this.seen.get(f);
     if (r) return r;
     const lines = withoutComments(f.src).split('\n');
@@ -150,8 +155,8 @@ export class Branches {
         case 'include':
           if (now !== NO) {
             const g = this.find(f, /["<]([^">]+)[">]/.exec(text)?.[1]);
-            if (g) {
-              this.read(g);
+            if (g && depth < MAX_INCLUDES) {
+              this.read(g, depth + 1);
               r.includes.push(g);
             }
           }
@@ -218,13 +223,18 @@ export class Branches {
     return NO;
   }
   holds(text, r) {
-    const v = this.evaluate(text, r, 0);
+    this.budget = 5000;
+    const v = this.evaluate(text, r, new Set());
     return v === null ? MAYBE : v ? YES : NO;
   }
-  /** The value of a condition, or null. Names that mean nothing count as 0, as in C. */
-  evaluate(text, r, depth) {
+  /**
+   * The value of a condition, or null. Names that mean nothing count as 0, as in C, and so does a
+   * macro inside itself: `open` has those being replaced. The budget stops macros that double at every step.
+   */
+  evaluate(text, r, open) {
     const tokens = text.match(/\w+|&&|\|\||[<>=!]=|<<|>>|\S/g) || [];
-    if (depth > 8 || tokens.length > 400) return null;
+    this.budget -= tokens.length;
+    if (open.size > 8 || tokens.length > 400 || this.budget < 0) return null;
     let i = 0;
     const word = (w) => {
       if (/^\d/.test(w)) return Number(w.replace(/[uUlL]+$/, '')) || Number.parseInt(w, 10) || 0;
@@ -236,10 +246,10 @@ export class Branches {
         return /^__has_/.test(w) ? 1 : null;
       }
       const is = this.isDefined(w, r);
-      if (is === NO) return 0;
+      if (is === NO || open.has(w)) return 0;
       const said = this.lookup(w, r);
-      if (said) return is === YES && said.value ? this.evaluate(said.value, r, depth + 1) : null;
-      if (w === '__cplusplus') return 201703;
+      if (said) return is === YES && said.value ? this.evaluate(said.value, r, new Set([...open, w])) : null;
+      if (w === '__cplusplus' || w.startsWith('__cpp_')) return 201703;
       return VALUE[w] ?? (is === YES ? 1 : null);
     };
     const unary = () => {
@@ -308,15 +318,15 @@ function withoutComments(src) {
  * name make the parser lose its way. Blank them out, and call note(name, start) for each. Offsets
  * stay the same.
  */
-export function hideMacroWords(src, defined, note) {
-  const directive = (text, at) => /^[ \t]*#/.test(text.slice(text.lastIndexOf('\n', at - 1) + 1, at + 1));
+export function hideMacroWords(src, defined, note, isCpp = false) {
   const cuts = []; // [from, to, name]
   if (defined.words)
-    for (const m of src.matchAll(defined.words)) if (!directive(src, m.index)) cuts.push([m.index, m.index + m[1].length, m[1]]);
+    for (const m of src.matchAll(defined.words))
+      if (!isDirective(src, m.index)) cuts.push([m.index, m.index + m[1].length, m[1]]);
   if (defined.calls) {
     for (const m of src.matchAll(defined.calls)) {
       const end = closing(src, m.index + m[1].length);
-      if (!end || directive(src, m.index)) continue;
+      if (!end || isDirective(src, m.index)) continue;
       if (defined.wraps.has(m[1])) cuts.push([m.index, src.indexOf('(', m.index) + 1, m[1]], [end - 1, end]);
       else cuts.push([m.index, end, m[1]]);
     }
@@ -332,6 +342,7 @@ export function hideMacroWords(src, defined, note) {
       cuts.push([from, from + m[2].length, m[2]]);
     }
   }
+  if (isCpp) cuts.push(...hardForGrammar(src, defined));
   if (!cuts.length) return src;
   cuts.sort((a, b) => a[0] - b[0]);
   let out = '';
@@ -341,6 +352,121 @@ export function hideMacroWords(src, defined, note) {
     if (name) note(name, from);
     out += src.slice(at, from) + src.slice(from, to).replace(/[^\n]/g, ' ');
     at = to;
+  }
+  return out + src.slice(at);
+}
+
+const isDirective = (src, at) => /^[ \t]*#/.test(src.slice(src.lastIndexOf('\n', at - 1) + 1, at + 1));
+
+/**
+ * An #if in the middle of a statement, say between the arguments of a call or before the body of a
+ * constructor, makes the parser lose the rest of the class. There only the branch that counts is
+ * kept, and the directives go. Everywhere else both branches stay. Offsets stay the same.
+ */
+export function joinStatements(f, branches) {
+  if (!/^[ \t]*#[ \t]*if/m.test(f.src)) return f.src;
+  const lines = f.src.split('\n');
+  const code = withoutComments(f.src).split('\n');
+  const open = []; // the #if around: { inside: a statement, kept: a branch of it already, on: this branch is kept }
+  let before = ''; // the code so far
+  lines.forEach((line, i) => {
+    const word = /^[ \t]*#[ \t]*(if|elif|else|endif)/.exec(code[i])?.[1];
+    const group = open.at(-1);
+    const blank = () => (lines[i] = ' '.repeat(line.length));
+    const start = (g) => {
+      const isEmpty = /^[ \t]*#[ \t]*(elif|else|endif)/.test(code[i + 1] || '');
+      g.on = !g.kept && !isEmpty && branches.level(f, i + 1) !== NO;
+      g.kept ||= g.on;
+    };
+    if (word === 'if') {
+      const inside = group?.inside || isOpen(before);
+      const next = { inside, kept: Boolean(group?.inside) && !group.on, on: true };
+      open.push(next);
+      if (inside) {
+        start(next);
+        blank();
+      }
+    } else if (word) {
+      if (word === 'endif') open.pop();
+      else if (group?.inside) start(group);
+      if (group?.inside) blank();
+    } else if (group?.inside && !group.on) blank();
+    else if (code[i].trim()) before = `${before.slice(-3000)}\n${code[i].trimEnd()}`;
+  });
+  return lines.join('\n');
+}
+/** Does this code stop in the middle of something? */
+function isOpen(code) {
+  if (!code || /[;{}\\]$/.test(code)) return false;
+  if (/(\b(public|private|protected|signals|default)|\bcase\b[^;:]*)\s*:$/.test(code)) return false;
+  if (/\benum\b[^{};]*\{[^{}]*$/.test(code)) return false; // the grammar knows about these
+  return !/^[ \t]*(#|[A-Z][A-Z0-9_]*[ \t]*(\(.*\))?$)/.test(code.slice(code.lastIndexOf('\n') + 1));
+}
+
+/**
+ * C++ that the grammar cannot read, and that costs whole classes: after it, fields look like
+ * variables of the file. Each cut leaves something that says the same as far as names go.
+ */
+function hardForGrammar(src, { names, tries }) {
+  const cuts = [];
+  const cut = (re, isMacro = false) => {
+    for (const m of src.matchAll(re)) {
+      const from = m.index + m[1].length;
+      if (!isMacro) cuts.push([from, from + m[2].length]);
+      else if (names.has(m[2])) cuts.push([from, from + m[2].length + (m[3]?.length || 0), m[2]]);
+    }
+  };
+  cut(/^([ \t]*)([A-Z][A-Z0-9_]{2,})([ \t]*:)[ \t]*$/gm, true); // PRIVATE_UNLESS_TESTED:
+  cut(/((?:\.|->|::)\s*)(template)(?=\s+\w+\s*<)/g); // j.template get<T>()
+  cut(/((?:[=(]|\breturn)\s*)(typename)\b/g); // x = typename T::iterator();
+  cut(/(\w*has_include\w*\s*\()(<[^)\n]*)/gi); // __has_include(<version>)
+  cut(/()(,\s*void\(\))(?=\s*\))/g); // decltype(f(x), void())
+  // template <typename T, ENABLE_IF(is_small<T>())>
+  for (const m of src.matchAll(/,\s*([A-Z][A-Z0-9_]{2,})(?=\()/g)) {
+    const start = m.index + m[0].length - m[1].length;
+    const end = names.has(m[1]) ? closing(src, start + m[1].length) : 0;
+    if (end && /^\s*>/.test(src.slice(end, end + 20))) cuts.push([m.index, start], [start, end, m[1]]);
+  }
+  for (const m of tries ? src.matchAll(tries) : [])
+    if (!isDirective(src, m.index)) cuts.push([m.index, closing(src, m.index + m[1].length) || m.index + m[1].length, m[1]]);
+  return cuts;
+}
+
+/**
+ * The same text with templates that only have the names of their parameters. For files that do not
+ * parse otherwise: conditions such as enable_if<(N > 0), int>::type = 0 are what the grammar fails at.
+ */
+export function plainTemplates(src) {
+  let out = '';
+  let at = 0;
+  for (const m of src.matchAll(/\btemplate\s*</g)) {
+    if (m.index < at) continue;
+    const parts = []; // where each parameter starts
+    let i = m.index + m[0].length;
+    let angles = 1;
+    let rounds = 0;
+    parts.push(i);
+    for (const end = Math.min(src.length, i + 4000); i < end; i++) {
+      const c = src[i];
+      if (c === '(' || c === '[' || c === '{') rounds++;
+      else if (c === ')' || c === ']' || c === '}') rounds--;
+      else if (rounds || src[i - 1] === '-') continue;
+      else if (c === '<') angles++;
+      else if (c === '>' && --angles === 0) break;
+      else if (c === ',' && angles === 1) parts.push(i);
+    }
+    if (angles) continue;
+    out += src.slice(at, parts[0]);
+    let isFirst = true;
+    parts.forEach((from, k) => {
+      const text = src.slice(from, parts[k + 1] ?? i);
+      const named =
+        /^,?\s*(?:(?:typename|class)\b\s*(?:\.\.\.)?\s*\w*|[\w:]+\s+(?:\.\.\.\s*)?\w+)(?=\s*(=|$))/.exec(text)?.[0] || '';
+      const keep = isFirst ? named.replace(',', ' ') : named;
+      out += keep + text.slice(keep.length).replace(/[^\n]/g, ' ');
+      if (named) isFirst = false;
+    });
+    at = i;
   }
   return out + src.slice(at);
 }

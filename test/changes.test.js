@@ -64,6 +64,35 @@ test('changed lines are found in files with any name, and new and removed files 
     },
   ));
 
+test('a file that was renamed is not all new', () =>
+  withProject(
+    { 'old/a.py': lines(20), 'old/b.py': lines(20).replaceAll('x', 'y'), 'gone.py': 'x = 1\n', 'stays.py': 'z = 1\n' },
+    async (dir) => {
+      run(dir, 'init', '-qb', 'main');
+      commit(dir, 'one');
+      const at = path.join.bind(null, dir);
+      fs.mkdirSync(at('new'));
+      fs.renameSync(at('old/a.py'), at('new/a.py'));
+      fs.rmSync(at('old/b.py'));
+      fs.writeFileSync(at('new/b2.py'), lines(20).replaceAll('x', 'y').replace('y3 = 3', 'y3 = 4'));
+      fs.rmSync(at('gone.py'));
+      fs.writeFileSync(at('fresh.py'), lines(5).replaceAll('x', 'other'));
+      const c = changesSince(dir, 'main');
+      assert.deepEqual(c.files.get('new/b2.py'), [[3, 3]]);
+      assert.deepEqual(c.files.get('new/a.py') ?? [], [], 'moved, not a line changed');
+      assert.deepEqual(c.files.get('fresh.py'), [[0, Infinity]]);
+      assert.deepEqual(c.removed, ['gone.py']);
+    },
+  ));
+
+test('two long texts with nothing in common are compared without much memory', () => {
+  const text = (name) => Array.from({ length: 6000 }, (_, i) => `${name}${i}`).join('\n');
+  const before = process.memoryUsage().arrayBuffers;
+  const ranges = changedLines(text('a'), text('b'));
+  assert.deepEqual(ranges, [[0, 5999]]);
+  assert.ok(process.memoryUsage().arrayBuffers - before < 150e6);
+});
+
 test('the lines called new are exactly the ones a diff would need', () => {
   const next = random(5);
   for (let round = 0; round < 400; round++) {
