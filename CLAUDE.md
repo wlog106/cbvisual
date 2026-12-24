@@ -44,7 +44,7 @@ npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed,
 ```
 
 A wrong or missing arrow becomes a case in `test/resolution.test.js`. How right the arrows are is measured against the
-compilers: `tools/compare-go.js` for Go, `tools/accuracy/run.js` for TypeScript, Python and C. The commands are at the
+compilers: `tools/compare-go.js` for Go, `tools/accuracy/run.js` for the others. The commands are at the
 top of each. CI fails below their limits; raise the limits when the numbers go up.
 
 In browser tests, wait for a frame (`page.settle()`) before asking what is under the pointer, and take numbers from the

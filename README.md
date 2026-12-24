@@ -62,17 +62,22 @@ The switches for light and dark, and for English and Chinese, are at the foot of
 Go, C, C++, Python, JavaScript, TypeScript, Rust, Java and Bash get symbols and arrows. Other text files are shown
 without them. The rule is that a missing arrow is better than a wrong one: when a name cannot be settled, none is drawn.
 
-Where a language has a tool that knows for certain, the arrows are compared with it, name by name, in CI:
+Where a language has a tool that knows for certain, the arrows are compared with it, name by name. CI repeats that on
+some of these packages for every change:
 
 | Language | Compared with | On | Arrows that are right | Uses that have one |
 | --- | --- | --- | --- | --- |
 | Go | the Go type checker | CrowdSec, Hugo, Prometheus, x/tools | 100.0% | 99.7 to 99.97% |
 | TypeScript, JavaScript | the TypeScript checker | zod, RxJS, Svelte, ESLint and 5 more | 99.4% | 95.5% |
 | Python | pyright | httpx, Jinja, Rich, Scrapy, Flask, Requests | 99.8% | 96.0% |
-| C | libclang | libgit2, zstd, Lua, zlib, nanoMODBUS | 96.8% | 94.7% |
+| Rust | rustdoc | regex, jiff, winnow, bytes, hashbrown and 6 more | 99.9% | 92.2% |
+| Java | javac | Guava, Jackson, Gson, Commons Collections and 2 more | 99.9% | 93.2% |
+| C | libclang | libgit2, zstd, Lua, zlib, nanoMODBUS | 96.7% | 95.0% |
+| C++ | libclang | LevelDB, double-conversion, spdlog, nlohmann/json | 96.8% | 87.2% |
 
-In C, most of the remaining wrong ones point into another `#if` branch than the build that they were compared with. C++,
-Rust, Java and Bash are resolved with scopes, imports and simple types, and are checked only on small cases.
+In C and C++, most of the wrong ones point into another `#if` branch than the build that they were compared with.
+LevelDB and double-conversion, which have few of them, reach 99.9%. Mistakes found in these packages were mended, so
+others may do a little worse. Bash is checked only on small cases.
 
 ## Options
 
@@ -85,7 +90,8 @@ cbvisual <folder>
       --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
       --name <name>  title of the map (default: the folder's name)
       --force        replace files that are not maps
-  -v, --verbose      list the files that were left out
+    -v, --verbose      list the files that were left out
+      --version      show the version
 ```
 
 Fonts: Barlow Semi Condensed and JetBrains Mono, both under the SIL Open Font License (see `viewer/fonts`).

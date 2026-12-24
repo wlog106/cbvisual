@@ -641,6 +641,14 @@ export class World {
     const own = file.members?.get(type)?.get(name);
     if (own !== undefined && this.table.syms[own].kind === 'proto') return this.bodyOf(f, own) ?? own;
     if (own !== undefined) return own;
+    if (FAMILY[file.lang] === 'c') {
+      // struct Store::Writer { } stands outside the class, often in another file.
+      const outside = (this.memberNames.get(`c ${name}`) || []).filter((s) => {
+        const sym = this.table.syms[s];
+        return sym.recv === type && isType(sym);
+      });
+      if (outside.length) return nearestSym(this.table, f, outside);
+    }
     if (file.ownFields?.has(`${type}.${name}`)) return null; // a field here, whatever a base type has
     if (id === null && !file.members?.has(type)) return null;
     for (const b of above(file, type)) {

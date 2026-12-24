@@ -318,7 +318,7 @@ function withoutComments(src) {
  * name make the parser lose its way. Blank them out, and call note(name, start) for each. Offsets
  * stay the same.
  */
-export function hideMacroWords(src, defined, note, isCpp = false) {
+export function hideMacroWords(src, defined, note, isCpp = false, withOperators = false) {
   const cuts = []; // [from, to, name]
   if (defined.words)
     for (const m of src.matchAll(defined.words))
@@ -342,7 +342,7 @@ export function hideMacroWords(src, defined, note, isCpp = false) {
       cuts.push([from, from + m[2].length, m[2]]);
     }
   }
-  if (isCpp) cuts.push(...hardForGrammar(src, defined));
+  if (isCpp) cuts.push(...hardForGrammar(src, defined, withOperators));
   if (!cuts.length) return src;
   cuts.sort((a, b) => a[0] - b[0]);
   let out = '';
@@ -423,7 +423,7 @@ function isOpen(code) {
  * C++ that the grammar cannot read, and that costs whole classes: after it, fields look like
  * variables of the file. Each cut leaves something that says the same as far as names go.
  */
-function hardForGrammar(src, { names, tries }) {
+function hardForGrammar(src, { names, tries }, withOperators) {
   const cuts = [];
   const cut = (re, isMacro = false) => {
     for (const m of src.matchAll(re)) {
@@ -433,6 +433,9 @@ function hardForGrammar(src, { names, tries }) {
     }
   };
   cut(/^([ \t]*)([A-Z][A-Z0-9_]{2,})([ \t]*:)[ \t]*$/gm, true); // PRIVATE_UNLESS_TESTED:
+  // BINARY_OP(IsEq, ==) on a line of its own: it makes a method, but no code takes an operator like that
+  if (!withOperators)
+    cut(/^([ \t]*)([A-Z][A-Z0-9_]{2,})(\((?:[^()\n]*,)?[ \t]*[-+*/%&|^<>=!~]+[ \t]*(?:,[^()\n]*)?\))[ \t]*;?[ \t]*$/gm, true);
   cut(/((?:\.|->|::)\s*)(template)(?=\s+\w+\s*<)/g); // j.template get<T>()
   cut(/((?:[=(]|\breturn)\s*)(typename)\b/g); // x = typename T::iterator();
   cut(/(\w*has_include\w*\s*\()(<[^)\n]*)/gi); // __has_include(<version>)

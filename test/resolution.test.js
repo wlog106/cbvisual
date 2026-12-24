@@ -1183,7 +1183,7 @@ class A {
 #endif
     two(2) {}
   void run(B& j) {
-    MY_TRY { j.template get<int>(); } MY_CATCH (int& e) { }
+      MY_TRY { j.template get<int>(); } MY_CATCH (int& e) { }
     x = typename T::iterator();
   }
   template <typename T, ENABLE_IF(sizeof(T) > 1)> void odd(T t) {}
@@ -1294,4 +1294,86 @@ int g(int a) {
 `,
     },
     { 'a.c:4 OLD': 'a.c:1', 'a.c:5 OLD': 'a.c:1', 'a.c:8 API': 'a.c:2', 'a.c:13 OLD': 'a.c:1', 'a.c:12 f': 'a.c:8' },
+  ));
+
+test('cpp: constants of a class are on the map', () =>
+  check(
+    {
+      'a.h': text`
+template <typename T> class Big {
+  static const int kSize = 4;
+  static constexpr unsigned kMask = kSize - 1;
+  static int* cache;
+  int bits() const { return kSize; }
+};
+struct S { static const int kIn = 4; int get(); };
+`,
+      'a.cpp': text`
+#include "a.h"
+int S::get() { return kIn; }
+int f() { return S::kIn; }
+`,
+    },
+    { 'a.h:3 kSize': 'a.h:2', 'a.h:5 kSize': 'a.h:2', 'a.cpp:2 kIn': 'a.h:7', 'a.cpp:3 kIn': 'a.h:7' },
+  ));
+
+test('cpp: a macro that is given an operator does not cost the class and all that follows', () =>
+  check(
+    {
+      't.h': text`
+class Tester {
+ public:
+  Tester(int line) {}
+#define BINARY_OP(name, op) \\
+  Tester& name(int x, int y) { return *this; }
+
+  BINARY_OP(IsEq, ==)
+  BINARY_OP(IsLt, <)
+#undef BINARY_OP
+  template <class V>
+  Tester& operator<<(const V& value) { return *this; }
+};
+#define ASSERT_EQ(a, b) \\
+  Tester(__LINE__).IsEq((a), (b))
+`,
+      't.cpp': text`
+#include "t.h"
+void f() { ASSERT_EQ(1, 2); Tester t(1); }
+`,
+    },
+    { 't.h:7 BINARY_OP': 't.h:4', 't.cpp:2 ASSERT_EQ': 't.h:13', 't.cpp:2 Tester': 't.h:1' },
+  ));
+
+test('cpp: a class announced in another, and a TEST that the repository made itself', () =>
+  check(
+    {
+      'log.h': 'class Writer { public: void Add() {} };\n',
+      'db.h': text`
+class Store {
+  struct Writer;
+  Writer* last;
+  void Go(Writer* w);
+};
+`,
+      'db.cpp': text`
+#include "db.h"
+#include "log.h"
+struct Store::Writer {
+  int done;
+};
+void Store::Go(Writer* w) { Writer own; }
+`,
+      't.cpp': text`
+#define TEST(base, name) class name : public base { void run(); }; void name::run()
+class StoreTest { public: void Put() {} };
+TEST(StoreTest, One) { Put(); }
+`,
+    },
+    {
+      'db.cpp:6 Writer': 'db.cpp:3',
+      'db.h:3 Writer': 'db.cpp:3',
+      't.cpp:3 Put': 't.cpp:2',
+      't.cpp:3 TEST': 't.cpp:1',
+      't.cpp:3 StoreTest': 't.cpp:2',
+    },
   ));

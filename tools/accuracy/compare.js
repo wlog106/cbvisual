@@ -3,8 +3,9 @@
 // A truth file lists names as { f: file, o: offset, n: name, c: class, k: kind, d: definitions }, where
 // the class is `in` for a definition that a map shows, `out` for anything else (a local, a field, a
 // library), `def` for a name that is being defined and `unknown` where the oracle has no answer.
-// Each definition is [file, offset, kind, shown, owner].
-const FAMILY = { ts: /^(javascript|typescript|tsx)$/, py: /^python$/, c: /^(c|cpp)$/ };
+// Each definition is [file, offset, kind, shown, owner]. `isTrait`: it is a method of a trait, and the map
+// may well know the one of the type.
+const FAMILY = { ts: /^(javascript|typescript|tsx)$/, py: /^python$/, c: /^(c|cpp)$/, rust: /^rust$/, java: /^java$/ };
 
 export function compare(table, truth) {
   const seen = new Set(truth.seen);
@@ -32,6 +33,10 @@ export function compare(table, truth) {
       const s = table.syms[target];
       if (!u || u.c === 'unknown' || (u.c === 'def' && truth.lang !== 'py')) continue;
       const good = (u.d || []).some((d) => `${d[0]}:${d[1]}` === at(s) || describes(d, s, u.n));
+      if (!good && u.isTrait && s.kind === 'method' && s.name === u.n) {
+        answered.set(use, true);
+        continue;
+      }
       if (good) right++;
       else wrong.push(`${line(f.path, o)} ${u.n} -> ${line(...splitPlace(at(s)))}, should be ${u.d ? line(...u.d[0]) : u.k}`);
       answered.set(use, good);

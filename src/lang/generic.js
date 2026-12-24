@@ -32,12 +32,24 @@ class Scope {
 function parseC(f, world, ctx) {
   const isCpp = f.lang === 'cpp';
   const note = (name, s) => ctx.want({ s, e: s + name.length }, undefined, name);
-  const src = hideMacroWords(joinStatements(f, world.branches, world.defined, note), world.defined, note, isCpp);
-  const tree = parse(f.lang, src);
-  const lost = isCpp ? countErrors(tree) : 0;
-  if (!lost) return tree;
-  const other = parse(f.lang, plainTemplates(src));
-  return countErrors(other) < lost ? other : tree;
+  const joined = joinStatements(f, world.branches, world.defined, note);
+  const src = hideMacroWords(joined, world.defined, note, isCpp);
+  // Where the parser fails, it may do better on a text that hides more, or less. What it makes of a
+  // long file that it cannot read as a whole is a matter of luck.
+  let best = parse(f.lang, src);
+  let least = isCpp ? countErrors(best) : 0;
+  const tries = [
+    () => plainTemplates(src),
+    () => (best.t === 'ERROR' ? hideMacroWords(joined, world.defined, () => {}, isCpp, true) : src),
+  ];
+  for (const make of tries) {
+    const text = least ? make() : src;
+    if (text === src) continue;
+    const tree = parse(f.lang, text);
+    const errors = countErrors(tree);
+    if (errors < least) [best, least] = [tree, errors];
+  }
+  return best;
 }
 
 export function analyseGeneric(table) {

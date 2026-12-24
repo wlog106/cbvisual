@@ -201,12 +201,16 @@ export function walkC(root, x) {
   const gtest = (fd, id) => {
     const list = field(fd, 'parameters')?.k || [];
     return cpp && /^(TYPED_)?TEST(_F|_P)?$/.test(x.text(id)) && list.length === 2 && list.every((p) => p.k.length === 1)
-      ? [x.text(id), ...list]
+      ? [id, ...list]
       : null;
   };
-  const testBody = (n, macro, fixture, test) => {
+  const testBody = (n, word, fixture, test) => {
+    const macro = x.text(word);
+    if (x.world.defined.names.has(macro)) x.want(word);
     const sym = define(`${x.text(fixture)}.${x.text(test)}`, 'func', n, fixture);
-    const isClass = macro !== 'TEST'; // the body is a method of a class made from the fixture
+    // Some repositories have a TEST of their own, whose first name is the class.
+    const own = x.f.top.get(x.text(fixture));
+    const isClass = macro !== 'TEST' || (own !== undefined && /^(class|type)$/.test(x.table.syms[own].kind)); // the body is a method of a class made from the fixture
     x.within(sym, () =>
       x.scoped(() => {
         if (isClass) {
@@ -279,8 +283,14 @@ export function walkC(root, x) {
     if (found(inner)) x.member(owner, x.table.syms[inner].name, inner);
   };
   const typeBody = (n, extent, alias) => {
-    const nm = field(n, 'name') || alias,
-      b = field(n, 'body');
+    let nm = field(n, 'name') || alias;
+    const b = field(n, 'body');
+    let outer = null; // struct Store::Writer { }, which the class Store only announced
+    while (nm?.t === 'qualified_identifier' && field(nm, 'name')) {
+      const s = field(nm, 'scope');
+      if (s) outer = x.text(s);
+      nm = field(nm, 'name');
+    }
     if (!b && nm && extent.t === 'template_declaration' && !x.scope.cls) {
       // Its only body may be that of special cases: template <class T> struct hash;
       define(x.text(nm), n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { ahead: true });
@@ -291,6 +301,10 @@ export function walkC(root, x) {
     const name = x.text(nm.t === 'template_type' ? nm.k[0] : nm);
     const isSpecial = nm.t === 'template_type'; // template <> struct hash<Foo>
     const id = define(name, n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { special: isSpecial });
+    if (outer) {
+      x.member(outer, name, id);
+      x.table.syms[id].recv = outer;
+    }
     if (alias) {
       x.f.top.set(x.text(alias), id);
       nameType(x.text(alias), id);
@@ -321,13 +335,19 @@ export function walkC(root, x) {
             });
           } else if (m.t === 'field_declaration') {
             const ty = typeName(m);
+            // static const int kMax = 3; is a constant that every object shares, not a field of each.
+            const isShared = cpp && /^(?=[^=;({]*\bstatic\b)[^=;({]*\bconst(expr)?\b/.test(x.text(m));
             for (const d of fields(m, 'declarator')) {
               const i = declName(d);
               if (!i) continue;
               // In C these are fields that point to functions.
               const fd = isFunc(d);
               if (cpp && fd && !isPointer(fd)) announce(m, d, i, name);
-              else x.f.fieldTypes.set(`${name}.${x.text(i)}`, ty || OTHER);
+              else {
+                x.f.fieldTypes.set(`${name}.${x.text(i)}`, ty || OTHER);
+                if (isShared && !fd && i.t === 'field_identifier')
+                  x.member(name, x.text(i), x.table.def(x.f, x.text(i), 'const', m, i, id));
+              }
             }
             const t = field(m, 'type');
             if (t) {

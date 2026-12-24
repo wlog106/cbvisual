@@ -1,8 +1,8 @@
 // Differential test: the arrows of cbvisual against the tools that know each language best. These
-// are the TypeScript checker, pyright and libclang; Go has tools/compare-go.js.
+// are the TypeScript checker, pyright, libclang (C and C++), rustdoc and javac; Go has tools/compare-go.js.
 //
 //   (cd tools/accuracy && npm ci && pip install libclang==18.1.1)
-//   node tools/accuracy/run.js [ts] [py] [c] [name of a project…] [--show 20] [--dir folder]
+//   node tools/accuracy/run.js [ts] [py] [c] [rust] [java] [name of a project…] [--show 20] [--dir folder]
 //
 // Downloads pinned packages, checks their hashes, unpacks them and never runs anything in them.
 import { execFileSync } from 'node:child_process';
@@ -17,6 +17,8 @@ import { compare } from './compare.js';
 const here = import.meta.dirname;
 const npm = (name, version) => `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`;
 const crate = (name, version) => `https://static.crates.io/crates/${name}/${name}-${version}.crate`;
+const maven = (group, name, version) =>
+  `https://repo1.maven.org/maven2/${group}/${name}/${version}/${name}-${version}-sources.jar`;
 const pypi = (name, version) => ({ index: `https://pypi.org/pypi/${name}/${version}/json` });
 
 /** `at` is the folder inside the archive; the limits lie a little below what was reached last. */
@@ -73,6 +75,56 @@ const PROJECTS = {
     options: ['-I@/lib', '-I@/lib/common', '-I@/lib/legacy', '-DZSTD_LEGACY_SUPPORT=1', '-DZSTD_MULTITHREAD'],
     limits: { precision: 95.5, recall: 94 },
   },
+  'double-conversion': {
+    lang: 'c',
+    url: crate('double-conversion-sys', '0.1.0'),
+    sha256: '3f8e416d2befc983ebda25fc56d9296e489d9d7b729cfb8280c8fafe6c3c9c98',
+    at: 'double-conversion',
+    keep: ['double-conversion'],
+    options: ['-I@'],
+    limits: { precision: 99.7, recall: 96 },
+  },
+  leveldb: {
+    lang: 'c',
+    url: crate('leveldb-sys', '2.0.9'),
+    sha256: '9dd94a4d0242a437e5e41a27c782b69a624469ca1c4d1e5cb3c337f74a8031d4',
+    at: 'deps/leveldb-1.22',
+    options: ['-I@', '-I@/include', '-DLEVELDB_PLATFORM_POSIX=1'],
+    limits: { precision: 99.7, recall: 96 },
+  },
+  'aho-corasick': {
+    lang: 'rust',
+    url: crate('aho-corasick', '1.1.3'),
+    sha256: '8e60d3430d3a69478ad0993f19238d2df97c507009a52b3c10addcd7f6bcb916',
+    options: ['--cfg', 'feature="std"'],
+    limits: { precision: 99.6, recall: 88 },
+  },
+  bytes: {
+    lang: 'rust',
+    url: crate('bytes', '1.8.0'),
+    sha256: '9ac0150caa2ae65ca5bd83f25c7de183dea78d4d366469f148435e2acfbad0da',
+    options: ['--cfg', 'feature="std"'],
+    limits: { precision: 99.9, recall: 92.5 },
+  },
+  'regex-syntax': {
+    lang: 'rust',
+    url: crate('regex-syntax', '0.8.5'),
+    sha256: '2b15c43186be67a4fd63bee50d0303afffcef381492ebe2c5d87f324e1b8815c',
+    options: ['--cfg', 'feature="std"', '--cfg', 'feature="unicode"'],
+    limits: { precision: 99.9, recall: 96 },
+  },
+  gson: {
+    lang: 'java',
+    url: maven('com/google/code/gson', 'gson', '2.11.0'),
+    sha256: '49a853f71bc874ee1898a4ad5009b57d0c536e5a998b3890253ffbf4b7276ad3',
+    limits: { precision: 99.9, recall: 93.5 },
+  },
+  collections: {
+    lang: 'java',
+    url: maven('org/apache/commons', 'commons-collections4', '4.4'),
+    sha256: '93b4ff13ee810830a247dfa83bf5b73c401a591af4c11f3efb9b9da581e70452',
+    limits: { precision: 99.6, recall: 96 },
+  },
 };
 
 const { values: opt, positionals } = parseArgs({
@@ -109,8 +161,10 @@ async function fetchProject(name) {
   const unpacked = path.join(base, 'unpacked');
   fs.mkdirSync(unpacked, { recursive: true });
   fs.writeFileSync(path.join(base, 'archive.tgz'), data);
-  execFileSync('tar', ['-xzf', path.join(base, 'archive.tgz'), '-C', unpacked, '--no-same-owner']);
-  const [top] = fs.readdirSync(unpacked);
+  const isJar = from.endsWith('.jar'); // a zip file, without a folder around it all
+  if (isJar) execFileSync('unzip', ['-qo', path.join(base, 'archive.tgz'), '-d', unpacked]);
+  else execFileSync('tar', ['-xzf', path.join(base, 'archive.tgz'), '-C', unpacked, '--no-same-owner']);
+  const top = isJar ? '' : fs.readdirSync(unpacked)[0];
   const inside = path.join(unpacked, top, at);
   const files = path.join(base, 'files');
   fs.mkdirSync(files, { recursive: true });
@@ -124,13 +178,15 @@ function plain(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) plain(p);
-    else if (e.isFile() && /\.(c|h|py|pyi|js|mjs|cjs|ts|tsx)$/.test(e.name)) {
+    else if (e.isFile() && /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx)$/.test(e.name)) {
       const src = fs.readFileSync(p, 'utf8');
       const text = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
       if (text !== src) fs.writeFileSync(p, text);
     }
   }
 }
+
+const javac = ['tree', 'code'].flatMap((p) => ['--add-exports', `jdk.compiler/com.sun.tools.javac.${p}=ALL-UNNAMED`]);
 
 /** What the reference tool says, from its own process. */
 function askOracle(lang, root, files, options) {
@@ -141,6 +197,8 @@ function askOracle(lang, root, files, options) {
     ts: [process.execPath, path.join(here, 'oracle-ts.js'), root, list, out, JSON.stringify(options || {})],
     py: [process.execPath, path.join(here, 'oracle-py.js'), root, list, out, opt.python],
     c: [opt.python, '-I', path.join(here, 'oracle-c.py'), root, list, out, ...(Array.isArray(options) ? options : [])],
+    rust: [process.execPath, path.join(here, 'oracle-rust.js'), root, list, out, ...(Array.isArray(options) ? options : [])],
+    java: ['java', ...javac, path.join(here, 'OracleJava.java'), root, out],
   }[lang];
   execFileSync(program, args, { stdio: ['ignore', 'ignore', 'inherit'] });
   return JSON.parse(fs.readFileSync(out, 'utf8'));
@@ -159,7 +217,7 @@ for (const name of wanted) {
   const { precision, recall, uses, wrong, missing } = compare(table, truth);
   const ok = precision >= limits.precision && recall >= limits.recall;
   console.log(
-    `${ok ? 'ok  ' : 'FAIL'} ${lang.padEnd(3)} ${name.padEnd(8)} ${uses} uses. ` +
+    `${ok ? 'ok  ' : 'FAIL'} ${lang.padEnd(4)} ${name.padEnd(17)} ${uses} uses. ` +
       `Precision ${precision.toFixed(2)}% (at least ${limits.precision}%), recall ${recall.toFixed(2)}% (at least ${limits.recall}%)`,
   );
   if (!ok) process.exitCode = 1;

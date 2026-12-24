@@ -1,7 +1,7 @@
-"""What libclang says about every name in C files. It reads them; nothing is built or run.
+"""What libclang says about every name in C or C++ files. It reads them; nothing is built or run.
   python3 -I oracle-c.py <folder> <files.json> <truth.json> [clang options; @ stands for the folder]
 The format of the truth file is described in compare.js. In `d`, definitions come first."""
-import collections, glob, json, multiprocessing as mp, os, sys
+import collections, glob, json, re, multiprocessing as mp, os, sys
 from ctypes import POINTER, byref, cast, c_uint, c_void_p, c_int, Structure, py_object
 import clang.cindex as ci
 
@@ -15,8 +15,11 @@ def headers():
         sys.exit('no stddef.h: install clang or gcc')
     return ['-isystem', os.path.dirname(found[-1])]
 
+SOURCE = re.compile(r'\.(c|cc|cpp|cxx)$')
+todo = [f['path'] for f in listed if f['lang'] in ('c', 'cpp') and SOURCE.search(f['path'])]
+is_cpp = any(not p.endswith('.c') for p in todo)
 
-args = [a.replace('@', root) for a in sys.argv[4:]] + ['-w', '-ferror-limit=0', *headers(), '-std=gnu11']
+args = [a.replace('@', root) for a in sys.argv[4:]] + ['-w', '-ferror-limit=0', *headers(), *(['-x', 'c++', '-std=c++17'] if is_cpp else ['-std=gnu11'])]
 lib = ci.conf.lib
 lib.clang_getFileLocation.argtypes = [ci.SourceLocation, POINTER(c_void_p), POINTER(c_uint), POINTER(c_uint), POINTER(c_uint)]
 lib.clang_getFileLocation.restype = None
@@ -27,7 +30,16 @@ lib.clang_getAllSkippedRanges.restype = POINTER(RangeList)
 K = ci.CursorKind
 DECL = {K.FUNCTION_DECL.value: 'func', K.VAR_DECL.value: 'var', K.TYPEDEF_DECL.value: 'type', K.STRUCT_DECL.value: 'type',
         K.UNION_DECL.value: 'type', K.ENUM_DECL.value: 'type', K.ENUM_CONSTANT_DECL.value: 'const'}
-REF = {K.DECL_REF_EXPR.value, K.MEMBER_REF_EXPR.value, K.TYPE_REF.value, K.MEMBER_REF.value}
+TYPES = {K.STRUCT_DECL.value, K.UNION_DECL.value, K.ENUM_DECL.value}
+FUNCS = {K.FUNCTION_DECL.value}
+OVERLOADED = K.OVERLOADED_DECL_REF.value
+if is_cpp:
+    TYPES |= {K.CLASS_DECL.value, K.CLASS_TEMPLATE.value, K.CLASS_TEMPLATE_PARTIAL_SPECIALIZATION.value}
+    ALIASES = {K.TYPE_ALIAS_DECL.value, K.TYPE_ALIAS_TEMPLATE_DECL.value}
+    FUNCS |= {K.CXX_METHOD.value, K.CONSTRUCTOR.value, K.DESTRUCTOR.value, K.CONVERSION_FUNCTION.value, K.FUNCTION_TEMPLATE.value}
+    DECL.update({k: 'type' for k in TYPES | ALIASES} | {k: 'func' for k in FUNCS})
+REF = {K.DECL_REF_EXPR.value, K.MEMBER_REF_EXPR.value, K.TYPE_REF.value, K.MEMBER_REF.value, K.TEMPLATE_REF.value, OVERLOADED}
+DEFINES = {K.TYPEDEF_DECL.value, K.ENUM_CONSTANT_DECL.value, K.TYPE_ALIAS_DECL.value, K.TYPE_ALIAS_TEMPLATE_DECL.value}
 MACRO_DEF, MACRO_USE = K.MACRO_DEFINITION.value, K.MACRO_INSTANTIATION.value
 TU, FN = K.TRANSLATION_UNIT.value, K.FUNCTION_DECL.value
 text = {}
@@ -61,7 +73,7 @@ def one(path):
     def is_local(c):
         p = c.semantic_parent
         while p is not None and p._kind_id != TU:
-            if p._kind_id == FN: return True
+            if p._kind_id in FUNCS: return True
             p = p.semantic_parent
         return False
     def note(d, usr):
@@ -70,7 +82,7 @@ def one(path):
         if pl is None or pl[0] is None: return False
         if d._kind_id == FN and not d.is_definition() and d.extent.start.offset == lib_offset(d): return False   # implicit declaration: the call itself
         kind = DECL[d._kind_id]
-        isdef = bool(d.is_definition()) or d._kind_id in (K.TYPEDEF_DECL.value, K.ENUM_CONSTANT_DECL.value)
+        isdef = bool(d.is_definition()) or d._kind_id in DEFINES
         decls[usr].setdefault(pl, (kind, isdef))
         if d._kind_id == K.TYPEDEF_DECL.value:       # typedef struct tag { ... } name;  one definition with two names
             for ch in d.get_children():
@@ -85,6 +97,13 @@ def one(path):
                     q = at(lib.clang_getCursorLocation(u))
                     if q and q[0]: decls[usr].setdefault(q, ('same typedef', True))
         return True
+    def general(r):
+        """the template, not one of its instances"""
+        for _ in range(3 if is_cpp and r is not None else 0):
+            t = lib.clang_getSpecializedCursorTemplate(r)
+            if t is None or t._kind_id < 1 or 70 <= t._kind_id < 72: break
+            r = t
+        return r
     def visit(c, parent, _):
         k = c._kind_id
         c._tu = parent._tu = tu
@@ -101,10 +120,12 @@ def one(path):
             return 1
         if k == MACRO_DEF: return 1
         if k in REF:
-            r = lib.clang_getCursorReferenced(c)
+            r = general(lib.clang_getCursorReferenced(c))
             pl = at(lib.clang_getCursorLocation(c))
-            if r is not None and pl and pl[0] and uses.get(pl, (0, ''))[1] != 'macro':
-                n = r.spelling
+            if r is not None and pl and pl[0] and OVERLOADED in (k, r._kind_id):
+                if uses.get(pl, (0, ''))[1] != 'macro': uses.setdefault(pl, (c.spelling, 'unknown', 'overloaded'))
+            elif r is not None and pl and pl[0] and uses.get(pl, (0, ''))[1] != 'macro':
+                n = r.spelling.split('<')[0]
                 if n and content(pl[0])[pl[1]:pl[1] + len(n)] == n.encode():
                     rk = r._kind_id
                     if rk not in DECL: uses[pl] = (n, 'out', 'field' if rk == K.FIELD_DECL.value else 'param' if rk == K.PARM_DECL.value else 'other')
@@ -130,7 +151,6 @@ def one(path):
     return path, (uses, dict(decls), inside, skipped, fatal, sum(d.severity >= 3 for d in tu.diagnostics))
 
 if __name__ == '__main__':
-    todo = [f['path'] for f in listed if f['lang'] == 'c' and f['path'].endswith('.c')]
     uses, decls, seen, skip, bad = collections.defaultdict(list), collections.defaultdict(dict), set(), collections.defaultdict(list), []
     errs = 0
     with mp.Pool(4) as pool:
@@ -169,6 +189,7 @@ if __name__ == '__main__':
                 c = 'in'; k = next((kd for _, kd in defs if kd != 'same typedef'), next(iter(m.values()))[0])
                 d += [[p[0], u16(*p), kd, 1, None] for p, kd in defs]
                 d += [[p[0], u16(*p), 'declaration', 1, None] for p, (kd, isd) in m.items() if not isd]
+            elif cls == 'unknown': c = 'unknown' if c != 'in' else c
             elif c != 'in': k = x
         count[c] += 1
         out.append({'f': f, 'o': u16(f, o), 'n': vs[0][0], 'c': c, 'k': k, **({'d': d} if d else {})})
