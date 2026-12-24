@@ -57,7 +57,7 @@ function place(n, x, y, w, h, old) {
   if (n.type === 'file') return setText(n);
   const m = Math.sqrt(w * h);
   const pad = m * 0.012;
-  n.head = n.parent ? Math.min(m * 0.062, h * 0.16) : 0;
+  n.head = n.parent ? Math.min(m * 0.08, h * 0.16) : 0;
   if (!n.kids.length) return;
   n.kids = arrange(n.kids, n.order);
   n.links = linksOf(n.edges);
@@ -210,7 +210,7 @@ function shape(a, b, n) {
 /** Pick the number of columns that lets the text be as large as the box allows. */
 function setText(f) {
   const m = Math.sqrt(f.w * f.h);
-  f.head = Math.min(m * 0.112, f.h * 0.2);
+  f.head = Math.min(m * 0.125, f.h * 0.2);
   const pad = m * 0.02;
   const w = f.w - 2 * pad;
   const h = f.h - f.head - pad;

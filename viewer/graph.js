@@ -142,7 +142,7 @@ export class Graph {
       f.parent.kids.push(f);
     }
     joinChains(root); // src/main/java becomes one folder
-    findTails(root);
+    findNames(root, usualEnding(this.files));
     this.total(root);
     for (const [a, b, n] of this.fileEdges) {
       if (!a.parent || !b.parent) continue;
@@ -196,12 +196,31 @@ function joinChains(d) {
 }
 
 /** Siblings that begin alike are told apart by the rest: notification-http, -email, -file. */
-function findTails(d) {
-  const tails = tailsOf(d.kids.map((k) => k.name));
+function findNames(d, ending) {
+  const names = namesOf(
+    d.kids.map((k) => k.name),
+    ending,
+  );
   for (const k of d.kids) {
-    k.tails = tails.get(k.name);
-    if (k.type === 'dir') findTails(k);
+    k.names = names.get(k.name);
+    if (k.type === 'dir') findNames(k, ending);
   }
+}
+/** The ending that nearly all code files have. It tells nothing, so it is the first to go where there is little room. */
+function usualEnding(files) {
+  const count = new Map();
+  const code = files.filter((f) => f.cls === 0);
+  for (const f of code) {
+    const ending = /.(\.\w+)$/.exec(f.name)?.[1];
+    if (ending) count.set(ending, (count.get(ending) || 0) + 1);
+  }
+  const [most] = [...count].sort((a, b) => b[1] - a[1]);
+  return most && most[1] > code.length * 0.8 ? most[0] : null;
+}
+/** For each name its shorter versions, itself first: without the usual ending, then without what it shares with others. */
+export function namesOf(names, ending = null) {
+  const bare = (s) => (ending && s.endsWith(ending) && s.length > ending.length + 1 ? s.slice(0, -ending.length) : s);
+  return new Map([...tailsOf(names)].map(([name, tails]) => [name, [...new Set([name, ...tails].flatMap((s) => [s, bare(s)]))]]));
 }
 
 /** For each name what is left of it without the words it shares with others, from the longest rest to the shortest. */
@@ -215,7 +234,7 @@ export function tailsOf(names) {
   }
   const rest = ([name, at]) => [
     name,
-    at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i).replace(/^\./, '')}`),
+    at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i).replace(/^[._-]+/, '')}`),
   ];
   return new Map([...cuts].map(rest));
 }

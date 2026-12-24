@@ -4,7 +4,7 @@ import { GLYPH, cutAt, linesBox, widthOf } from './layout.js';
 import { silhouette, tokenize, TOKENS } from './highlight.js';
 import { Camera } from './camera.js';
 import { crosses } from './arrows.js';
-import { tailsOf } from './graph.js';
+import { namesOf } from './graph.js';
 import { isFunction, isTypeSymbol } from './symbols.js';
 import { clip, fitName, hasHeader, headerSize, setFont, fitLine } from './labels.js';
 import { Marks, POINTED, isIn, isSameArrow, outer, smooth } from './marks.js';
@@ -13,7 +13,7 @@ import { CODE_FONT, THEMES } from './theme.js';
 const TEXT_ON = 6.5; // line height in pixels at which text replaces line shapes
 const NAMES_OFF = 9; // and at which it can be read well enough to do without the names on top
 const FLASH_MS = 2600;
-const TOP_NAME = 24; // largest name on the map
+const TOP_NAME = 20; // largest name on the map
 const EDGE = 8; // the rim of an open folder that still means the folder
 
 export class View extends Marks {
@@ -337,12 +337,11 @@ export class View extends Marks {
   addLabel(l) {
     if (l.kind === 'centre') {
       const dir = l.node.type === 'dir';
-      const max = Math.min(dir ? 24 : 13, l.size);
-      l.fit = fitName(this.g, l.node.name, l.r.w, l.r.h, {
+      const max = Math.min(dir ? TOP_NAME : 12, l.size);
+      l.fit = fitName(this.g, l.node.names, l.r.w, l.r.h, {
         weight: dir ? 700 : 500,
         min: dir ? 9.5 : 9,
         max,
-        tails: l.node.tails,
       });
       if (!l.fit) return;
     }
@@ -522,8 +521,8 @@ export class View extends Marks {
     const t = f.text;
     const { x, y, colW, gw } = this.textFrame(f);
     const width = colW - 2 * gw;
-    if (width < 40) return;
-    f.symTails ||= tailsOf(f.syms.map((s) => s.name));
+    if (width < 64) return;
+    f.symNames ||= namesOf(f.syms.map((s) => s.name));
     const taken = new Map(); // column -> bottom of the last name in it
     for (const s of [...f.syms].sort((a, b) => a.l0 - b.l0 || b.l1 - a.l1)) {
       if (!blockKind(s) || s.l1 - s.l0 < 2) continue;
@@ -563,20 +562,20 @@ export class View extends Marks {
     const { g } = this;
     const { node: s, x, y, room, size } = l;
     setFont(g, 500, size);
-    l.text = fitLine(g, s.name, s.file.symTails.get(s.name), room);
+    l.text = fitLine(g, s.file.symNames.get(s.name), room);
     l.box = { x, y: y - size / 2, w: g.measureText(l.text).width, h: size };
   }
   measureHeader(l) {
     const { g, cam } = this;
     const { node: n, r, size: most } = l;
     const dir = n.type === 'dir';
-    const size = headerSize(n, cam.k, Math.min(dir ? 24 : 15, most));
+    const size = headerSize(n, cam.k, Math.min(dir ? 22 : 15, most));
     const pad = r.w * (dir ? 0.012 : 0.02) + 2;
     const y = r.y + n.head * cam.k * 0.52;
     const x = Math.max(r.x + pad, Math.min(8, r.x + r.w - 60)); // stay in view while its box is
     const room = r.x + r.w - pad - x;
     setFont(g, dir ? 700 : 500, size);
-    l.text = clip(g, n.name, room);
+    l.text = fitLine(g, n.names, room);
     const w = g.measureText(l.text).width;
     Object.assign(l, { size, box: { x, y: y - size / 2, w, h: size }, more: [] });
     if (room - w < 90 || size < 10) return;

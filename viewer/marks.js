@@ -7,7 +7,8 @@ import { boxOf, linesBox } from './layout.js';
 
 const MAX_FRAMES = 30; // around what a selected box is tied to; where there are more they tell nothing
 const MAX_FAN = 8; // arrows to it, and as many away from it
-const MAX_GLANCE = 5; // the same while the pointer only passes over it, and on a phone
+const MAX_GLANCE = 5; // the same while the pointer only passes over it
+const MAX_NARROW = 4; // and on a phone
 const MAX_AWAY = 6; // arrows to something out of view
 const [TAG_SIZE, TAG_HEIGHT] = [11, 17];
 const CROWDED = 420; // the most that a tag may cover of other things, in square pixels
@@ -92,10 +93,8 @@ export class Marks {
     if (strength <= 0.02) return;
     // No more than find a place around it.
     const { w, h } = this.partInView(focus) || { w: 0, h: 0 };
-    const fan = Math.min(
-      Math.max(3, Math.round((w + h) / 14)),
-      focus === this.selected && this.cam.w > 500 ? MAX_FAN : MAX_GLANCE,
-    );
+    const most = this.cam.w < 500 ? MAX_NARROW : focus === this.selected ? MAX_FAN : MAX_GLANCE;
+    const fan = Math.min(Math.max(3, Math.round((w + h) / 14)), most);
     const all = [];
     const add = (list, color, isOut, kind = '') => {
       const by = new Map();
@@ -111,8 +110,8 @@ export class Marks {
     add(kin(rel.bases), theme.out, true, 'kin');
     add(rel.in, theme.in, false);
     add(rel.out, theme.out, true);
-    const most = Math.log2(1 + Math.max(1, ...all.map((x) => x.count)));
-    const shareOf = ({ kind, count }) => (kind ? 0.4 : Math.log2(1 + count) / most);
+    const heaviest = Math.log2(1 + Math.max(1, ...all.map((x) => x.count)));
+    const shareOf = ({ kind, count }) => (kind ? 0.4 : Math.log2(1 + count) / heaviest);
     all.sort((p, q) => shareOf(q) - shareOf(p));
     this.putAside(
       focus,

@@ -7,7 +7,7 @@ import { Camera, zoomPath } from '../viewer/camera.js';
 import { docOf, signature } from '../viewer/excerpt.js';
 import { titleOf } from '../viewer/symbols.js';
 import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
-import { tailsOf } from '../viewer/graph.js';
+import { namesOf, tailsOf } from '../viewer/graph.js';
 import { clip, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { score, search } from '../viewer/search.js';
@@ -114,7 +114,7 @@ test('a fitted name always stays inside its box', () => {
     const name = names[Math.floor(next() * names.length)];
     const w = 8 + next() ** 2 * 300;
     const h = 8 + next() ** 2 * 300;
-    const fit = fitName(pen, name, w, h, { weight: 700, min: 9.5, max: 24 });
+    const fit = fitName(pen, [name], w, h, { weight: 700, min: 9.5, max: 24 });
     if (!fit) continue;
     pen.font = `700 ${fit.size}px x`;
     const long = Math.max(...fit.lines.map((s) => pen.measureText(s).width));
@@ -176,13 +176,41 @@ test('a string is one colour but for the names in its holes', () =>
 test('names that begin alike are cut at the front, so that they can be told apart', () => {
   const names = ['ZSTD_seekable_init', 'ZSTD_seekable_free', 'ZSTD_seekable_read', 'ZSTD_x', 'other'];
   const tails = tailsOf(names);
-  assert.deepEqual(tails.get(names[0]), ['…_seekable_init', '…_init']);
+  assert.deepEqual(tails.get(names[0]), ['…seekable_init', '…init']);
   assert.deepEqual(tails.get('other'), []);
   pen.font = '500 10px x';
-  const cut = names.slice(0, 3).map((s) => fitLine(pen, s, tails.get(s), 36));
+  const cut = names.slice(0, 3).map((s) => fitLine(pen, [s, ...tails.get(s)], 36));
   assert.equal(new Set(cut).size, 3, cut.join());
-  assert.equal(fitLine(pen, names[0], tails.get(names[0]), 500), names[0]);
+  assert.equal(fitLine(pen, [names[0], ...tails.get(names[0])], 500), names[0]);
   for (let w = 0; w < 60; w++) assert.doesNotMatch(clip(pen, 'ab😀😀cd', w), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
+test('long names are set in lines that end where a word does, and are never cut at both ends', () => {
+  const files = [
+    ...['', '.TResult', 'Extensions', 'Extensions.TResult'].map((s) => `CircuitBreakerStrategyOptions${s}.cs`),
+    ...['Opened', 'Closed', 'HalfOpened'].map((s) => `OnCircuit${s}Arguments.cs`),
+    ...['HTTPServer.cs', '_private_module.cs', 'Retry.cs', 'x.y.cs', '__init__.py', 'kubernetesaudit.cs'],
+  ];
+  const names = namesOf(files, '.cs');
+  assert.deepEqual(names.get('Retry.cs'), ['Retry.cs', 'Retry']);
+  assert.deepEqual(names.get('__init__.py'), ['__init__.py']);
+  const cuts = [];
+  let [cut, all] = [0, 0];
+  for (const file of files)
+    for (let w = 24; w < 160; w += 8)
+      for (let h = 14; h < 90; h += 8) {
+        const fit = fitName(pen, names.get(file), w, h, { weight: 500, min: 9, max: 12 });
+        if (!fit) continue;
+        const text = fit.lines.join('');
+        assert.doesNotMatch(text, /^….*…$/, `${file} in ${w}x${h}`);
+        assert.ok(file.includes(text.replace(/…/g, '')), text);
+        assert.ok(!fit.lines.some((s) => /^\.?(cs|py)$/.test(s)), `an ending alone: ${fit.lines}`);
+        all++;
+        if (text.includes('…')) cut++;
+        else cuts.push(...fit.lines.slice(0, -1));
+      }
+  assert.ok(cuts.includes('Strategy') || cuts.includes('CircuitBreaker'), [...new Set(cuts)].join());
+  assert.ok(cut < all * 0.5, `${cut} of ${all} are cut`);
 });
 
 function camera() {

@@ -2,6 +2,7 @@
 import { $, h, num, prefs } from './dom.js';
 import { CLASS_NAME, CODE, Graph, fileOf } from './graph.js';
 import { Heat, heatsOf } from './heat.js';
+import { forgetSettings } from './labels.js';
 import { boxOf, layout, linesBox } from './layout.js';
 import { View } from './render.js';
 import { CODE_FONT, UI_FONT } from './theme.js';
@@ -684,7 +685,10 @@ class App {
       document.fonts.load(`500 16px ${UI_FONT}`),
       document.fonts.load(`16px ${CODE_FONT}`),
     ]).then(
-      () => this.view.redraw(),
+      () => {
+        forgetSettings();
+        this.view.redraw();
+      },
       () => {},
     );
   }

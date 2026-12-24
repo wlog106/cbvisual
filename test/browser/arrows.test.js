@@ -61,7 +61,7 @@ for (const repo of ['own', 'big'])
           }, area);
           const { count, short, piled, unnamed } = await faults(page);
           assert.equal(others, 0, `${others} arrows have nothing to do with ${area}`);
-          assert.ok(count <= (size === 'phone' ? 10 : 16), `${count} arrows around ${area}`);
+          assert.ok(count <= (size === 'phone' ? 8 : 16), `${count} arrows around ${area}`);
           assert.deepEqual({ short, piled, unnamed }, { short: [], piled: [], unnamed: [] }, area);
           seen += count;
         }

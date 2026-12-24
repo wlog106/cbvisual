@@ -123,3 +123,34 @@ test('everything on the map has a colour from the theme', () =>
     });
     assert.deepEqual(bad, []);
   }));
+
+test('while zooming in, no name shrinks much, and none is cut at both ends', () =>
+  open({}, async (page) => {
+    const { bad, seen } = await page.evaluate(() => {
+      const { view } = cbv;
+      const { cam } = view;
+      const read = (l) =>
+        l.kind === 'centre' ? { size: l.fit.size, text: l.fit.lines.join('') } : { size: l.size, text: l.text };
+      const out = { bad: [], seen: 0 };
+      for (const n of [...cbv.root.regions].sort((a, b) => b.weight - a.weight).slice(0, 4)) {
+        cam.set(cam.fit(cbv.root));
+        const r = cam.rect(n);
+        let before = new Map();
+        for (let i = 0; i < 24; i++) {
+          view.draw();
+          const now = new Map(view.labels.map((l) => [l.node, read(l)]));
+          for (const [node, { size, text }] of now) {
+            const was = before.get(node);
+            if (/^….*…$/.test(text)) out.bad.push(`${node.name} is written ${text}`);
+            if (was && size < was.size * 0.79) out.bad.push(`${node.name} shrinks from ${was.size} to ${size}`);
+            out.seen++;
+          }
+          before = now;
+          cam.zoomAt(r.x + r.w / 2, r.y + r.h / 2, 1.12);
+        }
+      }
+      return out;
+    });
+    assert.ok(seen > 1000, `${seen} names`);
+    assert.deepEqual(bad, []);
+  }));

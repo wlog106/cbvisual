@@ -2,6 +2,7 @@
 // bends the way that crosses the fewest names. All in pixels of the view; nothing is drawn here.
 
 const APART = 14; // ends keep this far from each other, and from the corners of their box
+const CLOSEST = 10; // and never come closer than this if there is any other place
 const SHORTEST = 40; // between neighbours an arrow reaches into both, to be at least this long
 const BENDS = [1, -1, 0.5, -0.5, 1.6, -1.6, 2.2, -2.2, 3, -3]; // 1 is what looks best
 const PIECES = 12; // straight pieces that a line is taken for when looking at what it crosses
@@ -145,7 +146,7 @@ function wayFor(arrow, taken, was) {
   if (!best.length) return null;
   if (best[0].all < 0.5) return best[0]; // it cannot get much better
   const fine = best.flatMap(({ out, into, p, q, bend, cost }) => {
-    const [one, other] = [stepsOn(from, out, p), stepsOn(to, into, q)];
+    const [one, other] = [stepsOn(from, out, p, near.ends), stepsOn(to, into, q, near.ends)];
     return one.flatMap(([P, i]) => other.map(([Q, j]) => ({ out, into, p: P, q: Q, bend, cost: cost + (i + j) * 0.06 })));
   });
   return cheapest([...best, ...fine], near, from, to, 1)[0];
@@ -181,12 +182,16 @@ function sidesFor(a, b) {
 function placeOn(box, side, other, place) {
   return (place?.side === side ? place.at : aimed(box, side, other).at) / box[side.length];
 }
-/** The places next to it, each with how many steps away it is. */
-function stepsOn(box, side, share) {
+/** The nearest places to it that are free, itself first, each with how many steps away it is. */
+function stepsOn(box, side, share, ends) {
   const [low, high] = roomOn(box, side);
-  const step = Math.min(APART, Math.max(4, (high - low) / 4));
-  const all = [0, 1, -1, 2, -2, 3, -3].map((i) => [share * box[side.length] + i * step, Math.abs(i)]);
-  return all.filter(([at, i]) => !i || (at >= low && at <= high)).map(([at, i]) => [at / box[side.length], i]);
+  const at = share * box[side.length];
+  const edge = box[side.axis] + (side.way > 0 ? box[side.size] : 0);
+  const near = ends.filter((e) => Math.abs(e[side.axis] - edge) < 2 * SHORTEST).map((e) => e[side.along] - box[side.along]);
+  const isFree = (x) => near.every((e) => Math.abs(e - x) >= CLOSEST);
+  const steps = Array.from({ length: 13 }, (_, i) => (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (APART / 2));
+  const free = steps.map((by) => [at + by, Math.abs(by) / APART]).filter(([x]) => x >= low && x <= high && isFree(x));
+  return [[at, 0], ...free.filter(([, far]) => far)].slice(0, 7).map(([x, far]) => [x / box[side.length], far]);
 }
 /** What two boxes have in common along an axis. */
 const sharedBy = (a, b, along, length) => [Math.max(a[along], b[along]), Math.min(a[along] + a[length], b[along] + b[length])];
@@ -271,7 +276,7 @@ function priceOf(line, { out, into }, { ends, lines, names, frame }, most) {
   for (const e of ends)
     for (const mine of [p, q]) {
       const d = Math.hypot(e.x - mine.x, e.y - mine.y);
-      if (d < APART - 1) price += 2.5 * (1 - d / APART);
+      if (d < APART - 1) price += 2.5 * (1 - d / APART) + (d < CLOSEST ? 3 : 0);
     }
   if (price > most) return price;
   const pieces = piecesOf(line);
