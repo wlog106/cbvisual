@@ -1,0 +1,493 @@
+// The panel on the right: what the selected thing is, what it uses and what uses it.
+import { $, h, num } from './dom.js';
+import { docOf, signature } from './excerpt.js';
+import { CLASS_NAME, fileOf, filesIn } from './graph.js';
+import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
+import { LANG_NAMES } from './strings.js';
+import { isFunction, isTypeSymbol, signOf, titleOf } from './symbols.js';
+import { mentionOf } from './trace.js';
+
+const SHORT = 8; // rows shown before "Show more"
+const LONG = 200; // and how many more each time after that
+const MANY_ARROWS = 200;
+
+export class Panel {
+  constructor(app) {
+    this.app = app;
+    this.box = $('card');
+    this.about = ''; // what the card is about
+    this.opened = new Map(); // title of a section -> rows shown, while it is about that
+  }
+
+  show(node) {
+    const { app } = this;
+    const { pair } = app;
+    const about = JSON.stringify(pair ? [app.nameOf(pair.from), app.nameOf(pair.to), 'steps' in pair] : node && app.nameOf(node));
+    const top = about === this.about ? this.box.scrollTop : 0; // the code changed, the reader is still here
+    if (about !== this.about) this.opened.clear();
+    this.about = about;
+    let content;
+    if (app.pair) content = 'steps' in app.pair ? this.path(app.pair) : this.arrow(app.pair);
+    else if (!node || node === app.root) content = this.overview();
+    else if (node.type === 'dir') content = this.folder(node);
+    else if (node.type === 'file') content = this.file(node);
+    else content = this.symbol(node);
+    const focused = this.box.contains(document.activeElement);
+    this.box.replaceChildren(...content.flat(Infinity).filter(Boolean));
+    if (focused) this.box.querySelector('h1').focus(); // or the keyboard would start from the top of the page
+    this.box.scrollTop = top;
+    this.peek(node);
+  }
+  /** On a phone the panel is folded away; one line says what was tapped. */
+  peek(node) {
+    const { app } = this;
+    const { words } = app;
+    const shown = app.pair || (node && node !== app.root && node === app.view.selected);
+    document.body.classList.toggle('peeking', Boolean(shown));
+    if (!shown) return;
+    let facts;
+    if (app.pair && 'steps' in app.pair) facts = app.pair.steps ? words.steps(app.pair.steps.length) : words.noSteps;
+    else if (app.pair) facts = words.references(between(app.graph, app.pair.from, app.pair.to).total);
+    else {
+      const rel = app.relations(node);
+      facts = [words.sideUsedBy(rel.in.length), words.sideUses(rel.out.length)].join(words.comma);
+    }
+    const name = app.pair ? `${titleOf(app.pair.from)} → ${titleOf(app.pair.to)}` : titleOf(node);
+    $('peek').replaceChildren(h('b', {}, name), h('span', {}, facts));
+    $('peek').title = words.details;
+  }
+  heading(text) {
+    // A long name may break where one of its words begins.
+    const words = text.split(/(?<=[._/])(?=.)|(?<=[a-z\d])(?=[A-Z])/);
+    return h(
+      'h1',
+      { tabindex: '-1' },
+      words.flatMap((w, i) => (i ? [h('wbr'), w] : [w])),
+    );
+  }
+
+  // ---- parts -----------------------------------------------------------------------------------------
+  chip(n) {
+    const { app } = this;
+    const { theme, heat } = app.view;
+    const box = n.type === 'sym' ? n.file : n;
+    const region = isShown(n, app.root) && box.region;
+    const round = isFunction(n) || n.kind === 'macro';
+    const level = heat && region ? heat.hottest(box) : null;
+    const colour = heat ? theme.heat[level] : region && !box.cls && theme.edge(region.hue);
+    return h('i', { class: round ? 'chip round' : 'chip', style: colour ? `background:${colour}` : null });
+  }
+  name(n) {
+    if (n.type === 'dir') return n.path || n.name;
+    if (n.type === 'file') return n.name;
+    return [n.recv && h('em', {}, `${n.recv}.`), n.name, h('em', {}, signOf(n))];
+  }
+  row(n, { count = '', note = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
+    const { app } = this;
+    const hint = (node) => () => {
+      app.view.hint = node && isShown(node, app.root) ? node : null;
+      app.view.redraw();
+    };
+    return h(
+      'button',
+      {
+        class: 'row',
+        title: n.type === 'sym' && signOf(n) ? titleOf(n) : null,
+        onclick: () => app.once(go),
+        onpointerenter: hint(n),
+        onpointerleave: hint(null),
+      },
+      this.chip(n),
+      h('b', {}, name),
+      h('span', {}, count),
+      note && h('small', {}, h('bdi', {}, note)),
+    );
+  }
+  /** `unit` says what the numbers in the rows count. */
+  section(title, items, make, { tone = null, max: least = SHORT, unit = null, total = true } = {}) {
+    if (!items.length) return [];
+    const max = this.opened.get(title) || least;
+    const { words } = this.app;
+    const list = h('div', {}, items.slice(0, max).map(make));
+    const offer = (from) => {
+      if (from >= items.length) return;
+      const next = items.slice(from, from + LONG);
+      const more = h('button', { class: 'more' }, words.more(next.length));
+      more.addEventListener('click', () => {
+        const rows = next.map(make);
+        more.replaceWith(...rows);
+        this.opened.set(title, from + LONG);
+        rows[0].focus();
+        offer(from + LONG);
+      });
+      list.append(more);
+    };
+    offer(max);
+    const head = [title, total && h('small', {}, num(items.length)), unit && h('small', { class: 'unit' }, unit)];
+    return [h('h2', { class: tone }, head), list];
+  }
+  /** One of the things that a file or a class holds. */
+  listed(s) {
+    return this.row(s, { name: [s.name, h('em', {}, signOf(s))], count: s.weight ? num(s.weight) : '' });
+  }
+  relations(n) {
+    const { app } = this;
+    const { words } = app;
+    const rel = relationsOf(app.graph, app.root, n);
+    const make = ([t, count]) => {
+      let note = '';
+      if (t.type === 'sym' && t.file !== n.file) note = t.file.path;
+      if (t.type === 'file') note = t.dir;
+      return this.row(t, { count: num(count), note });
+    };
+    return [
+      this.section(words.usedBy, rel.in, make, { tone: 'in', unit: words.counted }),
+      rel.hidden.map((k, c) => k > 0 && h('p', { class: 'sub' }, this.absent(k, c))),
+      !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && h('p', { class: 'sub' }, words.unused),
+      this.section(words.uses, rel.out, make, { tone: 'out', unit: words.counted }),
+    ];
+  }
+  /** Why some users are not on the map: their class is off, or only a part of the repository is shown. */
+  absent(count, cls) {
+    const { words, shown } = this.app;
+    return shown[cls] ? words.outside(count, words[CLASS_NAME[cls]]) : words.hidden(count, words[CLASS_NAME[cls]]);
+  }
+  /** Who implements or extends a type or method, and what it implements or extends itself. */
+  family(n) {
+    const { app } = this;
+    const { words } = app;
+    const make = (s) => this.row(s, { note: s.file.path });
+    const whole = n.parts?.[0] || n;
+    const shown = (list) => list.filter((s) => isShown(s, app.root));
+    const abstract = n.kind === 'interface' || (n.up >= 0 && app.graph.syms[n.up].kind === 'interface');
+    return [
+      this.section(abstract ? words.subs : words.heirs, shown(whole.subs), make, { tone: 'in' }),
+      this.section(words.bases, shown(whole.bases), make, { tone: 'out' }),
+    ];
+  }
+  libraries(n) {
+    const names = librariesOf(n).slice(0, 14);
+    if (!names.length) return [];
+    return [
+      h('h2', {}, this.app.words.external),
+      h(
+        'div',
+        { class: 'tags' },
+        names.map((s) => h('span', {}, s)),
+      ),
+    ];
+  }
+  /** What changed inside a node since the revision the map was compared with. */
+  changes(n) {
+    const { app } = this;
+    const { words, graph } = app;
+    if (!graph.changes) return [];
+    const { since, removed, unseen } = graph.changes;
+    if (n.type === 'file') {
+      const list = n.syms.filter((s) => s.changed && s.kind !== 'proto');
+      return this.section(words.changedHere, list, (s) => this.row(s), { tone: 'change' });
+    }
+    const files = filesIn(n).filter((f) => f.changed);
+    const make = (f) => this.row(f, { count: words.lines(f.changedLines), note: f.dir });
+    const list = this.section(
+      words.changes(since),
+      files.sort((a, b) => b.changedLines - a.changedLines),
+      make,
+      { tone: 'change' },
+    );
+    if (n !== app.root) return list;
+    const names = (all) => all.slice(0, 12).join(', ') + (all.length > 12 ? ', …' : '');
+    return [
+      list,
+      !files.length && !removed.length && !unseen.length && h('p', { class: 'sub' }, words.noChanges(since)),
+      removed.length > 0 && h('p', { class: 'sub' }, words.removed(names(removed))),
+      unseen.length > 0 && h('p', { class: 'sub' }, words.unseen(names(unseen))),
+    ];
+  }
+  /** When something last changed, and for a file how often. */
+  changedWhen(n) {
+    const { words, graph } = this.app;
+    const { history } = graph.model;
+    const known = history && filesIn(n).filter((f) => f.history);
+    if (!known?.length) return '';
+    const back = (days) => history.asOf - days * 86400;
+    const days = known.map((f) => f.history[0]).filter((d) => d >= 0);
+    let when = '';
+    if (days.length) when = words.lastChange(back(days.reduce((a, b) => Math.min(a, b))));
+    else if (history.from !== null) when = words.noChange(back(history.from));
+    if (n.type === 'dir') return when;
+    return [when, words.commits(n.history[1], history.days)].filter(Boolean).join(' · ');
+  }
+  /** The files that changed most often. */
+  restless(n) {
+    const { app } = this;
+    const { words } = app;
+    const { history } = app.graph.model;
+    if (!history) return [];
+    const files = filesIn(n).filter((f) => f.history?.[1] > 1);
+    return this.section(
+      words.restless,
+      files.sort((a, b) => b.history[1] - a.history[1]),
+      (f) => this.row(f, { count: num(f.history[1]), note: f.dir }),
+      { unit: words.countedCommits(history.days), total: false, max: app.view.heat ? SHORT : 5 },
+    );
+  }
+  /** Things to do with the selected node. */
+  actions(n) {
+    const { app } = this;
+    return h(
+      'div',
+      { class: 'actions' },
+      h('button', { onclick: () => app.finder.askTarget(n) }, app.words.trace),
+      h('button', { onclick: () => app.isolate(n) }, app.words.isolate),
+    );
+  }
+  facts(...parts) {
+    return h('div', { class: 'sub' }, parts.filter(Boolean).join(this.app.words.comma));
+  }
+  /** Paragraphs of a comment, one by one. */
+  prose(text) {
+    return text ? text.split('\n').map((t) => h('p', {}, t)) : [];
+  }
+
+  // ---- cards -----------------------------------------------------------------------------------------
+  folder(n) {
+    const { app } = this;
+    const { words } = app;
+    return [
+      // A name like v1 says little on its own.
+      this.heading(n.name.length > 3 ? n.name : lastTwo(n)),
+      this.facts(n.path !== n.name && n.path, words.files(n.count), words.lines(n.lines)),
+      this.facts(this.changedWhen(n)),
+      this.prose(n.doc),
+      this.actions(n),
+      this.changes(n),
+      app.view.heat && this.restless(n),
+      this.relations(n),
+      this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path })),
+      this.libraries(n),
+    ];
+  }
+  file(n) {
+    const { words } = this.app;
+    const top = contentsOf(n);
+    const all = top.length === 1 ? [...top, ...membersIn(top[0])] : top;
+    return [
+      this.heading(n.name),
+      this.facts(n.dir, words.lines(n.lines)),
+      this.facts(this.changedWhen(n)),
+      this.prose(n.doc),
+      this.actions(n),
+      this.changes(n),
+      this.section(words.contents, all, (s) => this.listed(s), { max: 14 }),
+      this.relations(n),
+      this.libraries(n),
+    ];
+  }
+  symbol(n) {
+    const { app } = this;
+    const doc = docOf(n);
+    return [
+      this.heading(titleOf(n)),
+      h(
+        'div',
+        { class: 'sub' },
+        app.words.kinds[n.kind] + app.words.comma,
+        h('button', { onclick: () => app.go(n.file) }, `${n.file.path}:${n.line + 1}`),
+      ),
+      this.prose(doc),
+      h('pre', {}, signature(n)),
+      this.actions(n),
+      this.section(
+        app.words.parts,
+        (n.parts || []).filter((s) => s !== n),
+        (s) => this.row(s, { name: s.file.name, note: s.file.dir }),
+      ),
+      this.section(app.words.members, membersIn(n), (s) => this.listed(s), { max: 14 }),
+      this.family(n),
+      this.relations(n),
+    ];
+  }
+  path({ from, to, steps }) {
+    const { app } = this;
+    const { words } = app;
+    const again = h('div', { class: 'actions' }, h('button', { onclick: () => app.trace(to, from) }, words.reverse));
+    if (!steps) return [this.heading(words.path), h('p', {}, words.noPath(titleOf(from), titleOf(to))), again];
+    const rows = steps.map(({ node, how }, i) => {
+      const next = steps[i + 1];
+      const line = next && next.how === 'uses' ? mentionOf(node, next.node) : null;
+      const f = node.type === 'sym' ? node.file : node;
+      const note = `${f.path}:${(line ?? node.line ?? 0) + 1}`;
+      const name = how === 'implemented' ? [h('em', {}, `${words.implementedBy} `), this.name(node)] : this.name(node);
+      const row = this.row(node, { name, note, go: () => (line === null ? app.go(node) : app.goLine(f, line)) });
+      row.firstChild.replaceWith(h('i', { class: 'step' }, String(i + 1)));
+      return row;
+    });
+    return [
+      this.heading(words.path),
+      h('div', { class: 'sub' }, words.pathNote(titleOf(from), titleOf(to))),
+      h('div', { class: 'steps' }, rows),
+      again,
+    ];
+  }
+  overview() {
+    const { app } = this;
+    const { graph, root, words } = app;
+    const byLang = new Map();
+    let total = 0;
+    for (const f of graph.files) {
+      if (!f.lang || !f.parent) continue;
+      byLang.set(f.lang, (byLang.get(f.lang) || 0) + f.lines);
+      total += f.lines;
+    }
+    const langs = [...byLang].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const hot = graph.syms
+      .filter((s) => s.file.cls === 0 && s.file.parent && s.weight)
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 60);
+    const libraries = this.libraries(root);
+    const leaned = mostLeanedOn(graph);
+    const entries = entryPoints(graph).filter((n) => !app.only || isShown(n, root));
+    return [
+      this.heading(graph.model.name),
+      this.facts(words.files(root.count), words.lines(root.lines), graph.model.commit && words.commit(graph.model.commit)),
+      this.prose(root.doc),
+      langs.length > 1 &&
+        langs[0][1] < total * 0.9 &&
+        h(
+          'div',
+          { class: 'bar' },
+          langs.map(([, n], i) => h('i', { style: `width:${(100 * n) / total}%;opacity:${1 - i * 0.21}` })),
+        ),
+      h(
+        'div',
+        { class: 'key' },
+        langs.map(([lang, n]) => h('span', {}, h('b', {}, LANG_NAMES[lang] || lang), ` ${percent(n / total)}`)),
+      ),
+      h(
+        'p',
+        { class: 'sub' },
+        [
+          matchMedia('(pointer: coarse)').matches ? words.helpTouch : words.help,
+          words.order,
+          ...(app.view.heat ? [] : [words.colours]),
+        ].join(words.space),
+      ),
+      this.changes(root),
+      app.view.heat && this.restless(root),
+      this.arrows(),
+      this.section(words.entry, entries, (n) => this.row(n, { name: fileOf(n).path }), { max: 6 }),
+      this.section(leaned.byFile ? words.leanedFiles : words.leaned, leaned.areas, ([r, n]) =>
+        this.row(r, { count: leaned.byFile ? words.files(n) : words.leanedNote(n) }),
+      ),
+      this.section(words.hot, hot, (s) => this.row(s, { count: num(s.weight), note: s.file.path }), {
+        unit: words.counted,
+        total: false,
+      }),
+      !app.view.heat && this.restless(root),
+      libraries,
+      h(
+        'p',
+        { class: 'sub made' },
+        h('a', { href: 'https://github.com/wlog106/cbvisual', target: '_blank', rel: 'noopener' }, words.madeWith),
+      ),
+    ];
+  }
+  /** The heaviest arrows by name, and how many of them to draw. */
+  arrows() {
+    const { app } = this;
+    const { words, view, root } = app;
+    const all = root.areaLinks;
+    if (!all.length) return [];
+    const most = Math.min(all.length, MANY_ARROWS);
+    const count = h(
+      'label',
+      { class: 'sub', for: 'arrows' },
+      words.arrowCount(Math.min(view.arrowCount, all.length), all.length),
+    );
+    const slider = h('input', { type: 'range', id: 'arrows', min: 0, max: most, title: words.arrowCountLabel });
+    slider.value = view.arrowCount;
+    slider.addEventListener('input', () => {
+      view.arrowCount = Number(slider.value);
+      count.textContent = words.arrowCount(view.arrowCount, all.length);
+      view.redraw();
+    });
+    const make = ([a, b, n]) => {
+      const over = (on) => () => {
+        view.over = on ? { a, b } : null;
+        view.redraw();
+      };
+      return h(
+        'button',
+        {
+          class: 'row',
+          onclick: () => app.once(() => app.showArrow(a, b, { fly: true })),
+          onpointerenter: over(true),
+          onpointerleave: over(false),
+        },
+        this.chip(a),
+        h('b', {}, a.name === b.name ? `${lastTwo(a)} → ${lastTwo(b)}` : `${a.name} → ${b.name}`),
+        h('span', {}, num(n)),
+      );
+    };
+    return [
+      this.section(words.arrows, all, make, { max: 6, unit: words.counted, total: false }),
+      all.length > 6 && [count, slider],
+    ];
+  }
+  /** What is behind one arrow. */
+  arrow({ from, to }) {
+    const { app } = this;
+    const { words, graph } = app;
+    const { total, targets, users } = between(graph, from, to);
+    const back = between(graph, to, from).total;
+    const place = (n) => (n.type === 'dir' ? n.path : titleOf(n));
+    return [
+      this.heading(`${titleOf(from)} → ${titleOf(to)}`),
+      h('div', { class: 'sub' }, words.arrowNote(total, place(from), place(to))),
+      back > 0 && h('div', { class: 'actions' }, h('button', { onclick: () => app.showArrow(to, from) }, words.otherWay(back))),
+      this.section(words.arrowTargets, targets, ([t, n]) => this.row(t, { count: num(n), note: t.file?.path || t.dir }), {
+        unit: words.counted,
+      }),
+      this.section(words.arrowUsers, users, ([u, t]) => {
+        const line = mentionOf(u, t) ?? u.line ?? 0;
+        const f = fileOf(u);
+        const name = [this.name(u), h('em', {}, ` → ${t.name}`)];
+        return this.row(u, { name, note: `${f.path}:${line + 1}`, go: () => app.goLine(f, line) });
+      }),
+    ];
+  }
+}
+
+/** For names that say too little: core/api instead of api. */
+function lastTwo(n) {
+  return n.path.split('/').slice(-2).join('/');
+}
+
+/**
+ * What a file holds, each name once. A header has its declarations; elsewhere those only announce
+ * what comes later. A macro that keeps a header from being read twice is nobody's business.
+ */
+function contentsOf(f) {
+  const out = new Map();
+  const guard = (s) =>
+    s.kind === 'macro' && !s.weight && new RegExp(`#\\s*ifndef\\s+${s.name}\\s+#\\s*define\\s+${s.name}\\s`).test(f.src);
+  const header = /\.(h|hh|hpp|hxx)$/.test(f.name);
+  for (const s of f.syms) {
+    const name = s.name + signOf(s).replace(/:\d+$/, ''); // overloads are several things, other branches of an #if are not
+    const known = out.get(name);
+    if (s.up >= 0 || (s.kind === 'proto' && !header) || (known && (known.kind !== 'proto' || s.kind === 'proto')) || guard(s))
+      continue;
+    out.set(name, s);
+  }
+  return [...out.values()].sort((a, b) => a.l0 - b.l0);
+}
+
+/** What a class holds, as it is written. */
+function membersIn(s) {
+  return isTypeSymbol(s) ? s.file.syms.filter((x) => x.up === s.id).sort((a, b) => a.l0 - b.l0) : [];
+}
+
+function percent(x) {
+  return `${(100 * x).toFixed(x < 0.1 ? 1 : 0)}%`;
+}

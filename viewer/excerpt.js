@@ -1,0 +1,111 @@
+// Pieces of source text shown in the panel: a symbol's signature and the comment above it.
+import { isFunction } from './symbols.js';
+
+const COMMENT =
+  /^(\/\/|\/\*|\*|--|#(?!\s*(include|define|if|ifdef|ifndef|endif|elif|else|pragma|undef|region|endregion|nullable|\[)))/;
+const NOT_PROSE = /^(\/\/go:|\/\/\s*nolint|#\[|(\/\/|#)\s*[-=*#]{4})/;
+const MARKS = /^(\/\*+!?|\/\/[/!]?|\*(?!\/)|#+|--)\s?|\*+\/$/g;
+const MAX_LINES = 14;
+const MAX_TAGGED = 80; // lines of a comment in C#, whose first part is what is wanted
+const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
+
+export function signature(s) {
+  const lines = s.file.src.split('\n');
+  if (!isFunction(s) && !/^(macro|proto|delegate)$/.test(s.kind)) {
+    const all = lines.slice(s.l0, s.l1 + 1);
+    const own = s.file.lang === 'python' ? withoutDocstring(all) : all; // that is shown above it
+    return dedent(own.slice(0, MAX_LINES)) + (own.length > MAX_LINES ? '\n…' : '');
+  }
+  const out = [];
+  for (let i = s.l0; i <= Math.min(s.l1, s.l0 + MAX_LINES); i++) {
+    out.push(lines[i]);
+    if (i >= s.line && /[{:;]\s*(\/\/.*|#.*)?$/.test(lines[i])) break;
+  }
+  return dedent(out).replace(/\s*\{\s*$/, '');
+}
+
+function withoutDocstring(lines) {
+  const from = lines.findIndex((l) => /:\s*(#.*)?$/.test(l)) + 1;
+  const open = /^\s*[ru]?("""|''')/.exec(lines[from] || '');
+  if (!from || !open) return lines;
+  const rest = lines.slice(from).join('\n');
+  const close = rest.indexOf(open[1], open[0].length);
+  if (close < 0) return lines;
+  const length = rest.slice(0, close).split('\n').length;
+  while (from + length < lines.length && !lines[from + length].trim()) lines.splice(from + length, 1);
+  return [...lines.slice(0, from), ...lines.slice(from + length)];
+}
+
+function dedent(lines) {
+  const pads = lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)[0].length);
+  const pad = pads.length ? Math.min(...pads) : 0;
+  return lines
+    .map((l) => `${l.slice(pad, pad + MAX_WIDTH)}${l.length > pad + MAX_WIDTH ? '…' : ''}`.replace(/\t/g, '  '))
+    .join('\n');
+}
+
+export function docOf(s) {
+  const lines = s.file.src.split('\n');
+  if (s.file.lang === 'python') return docstring(lines.slice(s.line, s.line + 20).join('\n'));
+  const isTagged = s.file.lang === 'csharp';
+  const out = [];
+  for (let i = s.l0 - 1; i >= 0 && out.length < (isTagged ? MAX_TAGGED : MAX_LINES); i--) {
+    const l = lines[i].trim();
+    if (!COMMENT.test(l) && !l.endsWith('*/')) break;
+    if (!NOT_PROSE.test(l)) out.unshift(l.replace(MARKS, '').replace(/^[@\\]brief\s+/, ''));
+  }
+  return shorten(flow(isTagged ? untagged(out.join('\n')).split('\n') : out));
+}
+
+/** What a comment in C# says, without the tags that it says it in. */
+export function untagged(text) {
+  const [, summary = text] = /<summary>([\s\S]*?)(?:<\/summary>|$)/.exec(text) || [];
+  return summary
+    .replace(/<(see|seealso|paramref|typeparamref)\s+\w+="(?:\w:)?([^"]*)"\s*\/>/g, (_, tag, what) =>
+      /^https?:/.test(what)
+        ? what
+        : what
+            .replace(/[{(`].*/, '')
+            .split('.')
+            .at(-1),
+    )
+    .replace(/<\/?(para|list)\b[^<>]*>/g, '\n\n')
+    .replace(/<\/?(item|code|br)\b[^<>]*>/g, '\n')
+    .replace(/<\/?[a-z]+\b[^<>]*>/g, '')
+    .replace(/&(lt|gt|amp|quot|apos);/g, (_, name) => ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" })[name]);
+}
+
+function docstring(text) {
+  const m = /^[^\n]*(?:\n(?!\s*(?:[ru]?"""|'''))[^\n]*)*?:\s*\n\s*[ru]?("""|''')([\s\S]*?)(?:\1|$)/.exec(text);
+  return m
+    ? shorten(
+        flow(
+          m[2]
+            .trim()
+            .split(/\n\s*\n/)[0]
+            .split('\n'),
+        ),
+      )
+    : '';
+}
+
+/** Join wrapped lines, but keep the breaks that mean something: blank lines, lists, short lines. */
+function flow(lines) {
+  let out = '';
+  const long = Math.max(...lines.map((l) => l.trim().length)) * 0.7;
+  lines.forEach((line, i) => {
+    const l = line.trim();
+    const last = lines[i - 1]?.trim() ?? '';
+    const starts = /^([-*•]|\d+[.)]|[@\\]\w)/.test(l) || (last.length < long && /^\p{Lu}/u.test(l));
+    out += (!l || !last || starts ? '\n' : ' ') + l;
+  });
+  return out;
+}
+
+function shorten(s, max = 400) {
+  s = s
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n[ \n]*/g, '\n')
+    .trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}

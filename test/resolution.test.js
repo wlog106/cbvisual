@@ -1,0 +1,1846 @@
+// What each arrow should point at, language by language. Every case here once went wrong, or is the
+// kind of thing that a resolver working by name alone gets wrong. Lines count from 1; an arrow is
+// written as 'file:line name', and null means that there must be none.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { arrowsOf } from '../src/analyse.js';
+import { check, checked, random, text } from './helpers.js';
+
+test('ts: export * as ns is a name, not a wildcard', () =>
+  check(
+    {
+      're.ts': 'export const str = /x/;\n',
+      'schema.ts': 'export function str() {}\n',
+      'all.ts': text`
+export * as re from './re';
+export * from './schema';
+`,
+      'main.ts': text`
+import * as z from './all';
+z.str();
+z.re.str;
+`,
+    },
+    { 'main.ts:2 str': 'schema.ts:1' },
+  ));
+
+test('ts: a member of an interface is an owner too', () =>
+  check(
+    {
+      'v4.ts': text`
+export interface Schema { nullable(): Schema }
+export declare function make(): Schema;
+`,
+      'v3.ts': 'export class Old { nullable() {} }\n',
+      'main.ts': text`
+import { make } from './v4';
+make().nullable();
+`,
+    },
+    { 'main.ts:2 nullable': null },
+  ));
+
+test('js: methods that built-in types have belong to nobody', () =>
+  check(
+    {
+      'rules.js': 'class Rules { forEach(fn) {} }\n',
+      'main.js': text`
+function run(list) {
+  list.forEach(String);
+}
+`,
+    },
+    { 'main.js:2 forEach': null },
+  ));
+
+test('ts: type parameters', () =>
+  check(
+    {
+      'h.ts': 'export type Id<T> = T;\n',
+      'm.ts': text`
+import type { Id } from './h';
+export interface Store<T, Id> {
+  get(key: Id): T;
+}
+export type U = Id<string>;
+interface Opts { a: 1 }
+export function f<T extends Opts>(x: T) {}
+`,
+    },
+    { 'm.ts:3 Id': null, 'm.ts:5 Id': 'h.ts:1', 'm.ts:7 Opts': 'm.ts:6' },
+  ));
+
+test('ts: names in signatures, mapped types and infer', () =>
+  check(
+    {
+      'm.ts': text`
+export type State = { a: number };
+export function options() {}
+export function Box<State>(s: State): State { return s; }
+export type Fn = (options: string) => void;
+type M = { [options in keyof State]: 1 };
+type C<T> = T extends infer State ? State : never;
+`,
+    },
+    { 'm.ts:3 State': null, 'm.ts:4 options': null, 'm.ts:5 options': null, 'm.ts:5 State': 'm.ts:1', 'm.ts:6 State': null },
+  ));
+
+test('js: a local declared further down', () =>
+  check(
+    {
+      'm.js': text`
+function spring() {}
+function go() {
+  const tick = () => spring.x;
+  const spring = { x: 1 };
+  return tick;
+}
+function size() {}
+function up(c) {
+  if (c) { var size = 2; }
+  return size;
+}
+const f = function spring() { return spring; };
+`,
+    },
+    { 'm.js:3 spring': null, 'm.js:10 size': null, 'm.js:12 spring': null },
+  ));
+
+test('ts: a local type alias', () =>
+  check(
+    {
+      'm.ts': text`
+const args = 1;
+function t() {
+  type args = string;
+  let a: args;
+}
+`,
+    },
+    { 'm.ts:4 args': null },
+  ));
+
+test('js: imported and re-exported names are uses', () =>
+  check(
+    {
+      'x.js': text`
+export function a() {}
+export default function b() {}
+`,
+      'index.js': "export { a } from './x.js';\n",
+      'm.js': "import b from './x.js';\n",
+      'y.cjs': text`
+function c() {}
+module.exports = { c };
+`,
+      'n.cjs': "const { c } = require('./y.cjs');\n",
+    },
+    { 'index.js:1 a': 'x.js:1', 'm.js:1 b': 'x.js:2', 'n.cjs:1 c': 'y.cjs:1' },
+  ));
+
+test('js: imports of package.json, a word as an alias', () =>
+  check(
+    {
+      'package.json': '{ "name": "p", "imports": { "#b": "./src/b.js", "#lib/*": "./lib/*.js" } }',
+      'src/b.js': text`
+export function id() {}
+const yes = 1;
+export { yes as true };
+`,
+      'lib/z.js': 'export function z() {}\n',
+      'src/m.js': text`
+import * as b from '#b';
+import { z } from '#lib/z';
+b.id();
+b.true;
+z();
+`,
+    },
+    { 'src/m.js:3 id': 'src/b.js:1', 'src/m.js:4 true': 'src/b.js:2', 'src/m.js:5 z': 'lib/z.js:1' },
+  ));
+
+test('js: an object as the default export', () =>
+  check(
+    {
+      'u.js': text`
+const isDate = (v) => v;
+export default { isDate };
+`,
+      'm.js': text`
+import utils from './u.js';
+utils.isDate(1);
+`,
+    },
+    { 'm.js:2 isDate': 'u.js:1' },
+  ));
+
+test('js: super, private methods, an import for its effects', () =>
+  check(
+    {
+      'm.js': text`
+import './side.js';
+class Base { close() {} }
+class A extends Base {
+  stop() { super.close(); this.#go(); }
+  #go() { helper(); }
+}
+class B { #go() {} }
+`,
+      'side.js': 'export function helper() {}\n',
+    },
+    { 'm.js:4 close': 'm.js:2', 'm.js:4 #go': 'm.js:5', 'm.js:5 helper': null },
+  ));
+
+test('js: functions assigned to something', () =>
+  check(
+    {
+      'a.js': text`
+function Queue() {}
+Queue.prototype.push = function () { this.grow(); };
+Queue.prototype.grow = function () {};
+exports.go = function () {};
+const app = {};
+app.listen = function listen() {};
+module.exports.stop = () => 1;
+`,
+      'b.js': text`
+const a = require('./a.js');
+a.go();
+a.stop();
+`,
+      'c.js': 'module.exports = { alpha() {}, beta: function () {} };\n',
+      'd.mjs': 'export default function () {}\n',
+      'e.mjs': text`
+import d from './d.mjs';
+d();
+`,
+    },
+    { 'a.js:2 grow': 'a.js:3', 'b.js:2 go': 'a.js:4', 'b.js:3 stop': 'a.js:7', 'e.mjs:2 d': 'd.mjs:1' },
+  ));
+
+test('ts: types through fields, calls and factories', () =>
+  check(
+    {
+      'a.ts': text`
+export class Base {
+  parse() {}
+  opt(): Opt<this> { return null as any; }
+  self() { return this; }
+}
+export class Opt<T> extends Base {}
+export class Str extends Base {
+  static create = (): Str => new Str();
+}
+const stringType = Str.create;
+export { stringType as string };
+export class Sub {
+  constructor(private src: Base | undefined) {}
+  async load(): Promise<Str> { return new Str(); }
+  run() { this.src?.parse(); }
+}
+`,
+      'm.ts': text`
+import * as z from './a';
+z.string().opt().parse();
+const s = z.string();
+s.self().parse();
+async function go(x: z.Sub) {
+  (await x.load()).parse();
+}
+`,
+    },
+    {
+      'm.ts:2 opt': 'a.ts:3',
+      'm.ts:2 parse': 'a.ts:2',
+      'm.ts:4 parse': 'a.ts:2',
+      'm.ts:6 parse': 'a.ts:2',
+      'a.ts:15 parse': 'a.ts:2',
+    },
+  ));
+
+test('ts: names of a namespace do not replace those of the file', () =>
+  check(
+    {
+      'm.ts': text`
+export type Entry = 1;
+export namespace Linter {
+  export type Entry = 2;
+}
+type A = Entry;
+type B = Linter.Entry;
+`,
+    },
+    { 'm.ts:5 Entry': 'm.ts:1', 'm.ts:6 Entry': 'm.ts:3' },
+  ));
+
+test('js: types in comments', () =>
+  check(
+    {
+      'p.js': text`
+export class Parser {
+  eat() {}
+}
+`,
+      'm.js': text`
+/** @import { Parser } from './p.js' */
+/**
+ * @param {Parser} parser
+ * @param {import('./p.js').Parser} other
+ */
+export function read(parser, other) {
+  parser.eat();
+  other.eat();
+}
+`,
+    },
+    { 'm.js:7 eat': 'p.js:2', 'm.js:8 eat': 'p.js:2' },
+  ));
+
+test('ts: methods of interfaces, and fields that hide them', () =>
+  check(
+    {
+      't.ts': text`
+export interface Clock {
+  now(): number;
+  tick(n: number): void;
+  tick(n: string): void;
+  inner: Clock;
+}
+export type Shape = { area(): number };
+`,
+      'm.ts': text`
+import type { Clock, Shape } from './t';
+export function go(c: Clock, s: Shape) {
+  c.now();
+  c.inner.tick(1);
+  s.area();
+}
+class Fake implements Clock {
+  now: () => number = () => 1;
+  tick() { this.now(); }
+  inner = this;
+}
+`,
+    },
+    { 'm.ts:3 now': 't.ts:2', 'm.ts:4 tick': 't.ts:3', 'm.ts:5 area': 't.ts:7', 'm.ts:9 now': 'm.ts:8' },
+  ));
+
+test("py: a field is not another class's method", () =>
+  check(
+    {
+      'parser.py': text`
+class Parser:
+    def __init__(self):
+        self.stream = []
+    def go(self):
+        return self.stream
+`,
+      'env.py': text`
+class Template:
+    def stream(self):
+        pass
+`,
+    },
+    { 'parser.py:3 stream': null, 'parser.py:5 stream': null },
+  ));
+
+test('py: a receiver of unknown type, and two that could own the name', () =>
+  check(
+    {
+      'm.py': text`
+class Request:
+    def __init__(self):
+        self.headers = {}
+class Client:
+    @property
+    def headers(self):
+        return {}
+def show(r):
+    return r.headers
+`,
+    },
+    { 'm.py:9 headers': null },
+  ));
+
+test('py: imports inside functions', () =>
+  check(
+    {
+      'a.py': text`
+def run():
+    pass
+`,
+      'b.py': text`
+def run():
+    pass
+`,
+      'm.py': text`
+def one():
+    from a import run
+    run()
+def two():
+    from b import run
+    run()
+`,
+    },
+    { 'm.py:3 run': 'a.py:1', 'm.py:6 run': 'b.py:1', 'm.py:2 run': 'a.py:1' },
+  ));
+
+test('py: a package with a json.py still imports the library', () =>
+  check(
+    {
+      'app/__init__.py': '',
+      'app/json.py': text`
+def loads(s):
+    return s
+`,
+      'app/main.py': text`
+import json
+json.loads("x")
+`,
+      'tool/helper.py': text`
+def f():
+    pass
+`,
+      'tool/run.py': text`
+import helper
+helper.f()
+`,
+    },
+    { 'app/main.py:2 loads': null, 'tool/run.py:2 f': 'tool/helper.py:1' },
+  ));
+
+test('py: names of the class body, properties, match', () =>
+  check(
+    {
+      'm.py': text`
+def value():
+    return 1
+name = "m"
+class A:
+    name = "a"
+    label = name + "x"
+    @property
+    def value(self):
+        return 1
+    @value.setter
+    def value(self, v):
+        pass
+def m(x):
+    match x:
+        case [value, *name]:
+            print(value, name)
+        case A():
+            pass
+`,
+    },
+    {
+      'm.py:6 name': null,
+      'm.py:10 value': 'm.py:8',
+      'm.py:15 value': null,
+      'm.py:16 value': null,
+      'm.py:16 name': null,
+      'm.py:17 A': 'm.py:4',
+    },
+  ));
+
+test('py: types through annotations, calls and properties', () =>
+  check(
+    {
+      'm.py': text`
+class Url:
+    @property
+    def host(self) -> str:
+        return ""
+class Request:
+    def __init__(self, url: "Url | None" = None):
+        self.url = url or Url()
+    def send(self):
+        return self
+    @classmethod
+    def make(cls):
+        return cls()
+def build() -> Request:
+    return Request()
+async def later() -> Request:
+    return Request()
+async def go():
+    build().url.host
+    build().send().send()
+    (await later()).send()
+    r = Request.make()
+    r.send()
+`,
+    },
+    { 'm.py:18 host': 'm.py:3', 'm.py:19 send': 'm.py:8', 'm.py:20 send': 'm.py:8', 'm.py:22 send': 'm.py:8' },
+  ));
+
+test('c: the #if branch that Linux builds', () =>
+  check(
+    {
+      'm.c': text`
+#ifdef __STDC__
+typedef unsigned char BYTE;
+#else
+typedef char BYTE;
+#endif
+BYTE get(void);
+#ifdef _WIN32
+int sock(void) { return 1; }
+#else
+int sock(void) { return 2; }
+#endif
+int main(void) { return sock(); }
+`,
+    },
+    { 'm.c:6 BYTE': 'm.c:2', 'm.c:12 sock': 'm.c:10' },
+  ));
+
+test('c: words that are only there for the compiler', () =>
+  check(
+    {
+      'm.h': text`
+#define BEGIN_DECL
+#define API extern
+#define EXPORT
+BEGIN_DECL
+
+typedef struct point { int x; } point;
+API int far_away(point *p);
+int EXPORT near_by (point *p);
+`,
+      'm.c': text`
+#include "m.h"
+typedef int lua_Integer;
+API lua_Integer luaL_optinteger (lua_Integer *L, int arg) {
+  return 1;
+}
+int EXPORT near_by (point *p) { return p->x; }
+int main(void) { return luaL_optinteger(0, near_by(0)); }
+`,
+    },
+    { 'm.c:6 point': 'm.h:6', 'm.c:7 luaL_optinteger': 'm.c:3', 'm.c:7 near_by': 'm.c:6' },
+  ));
+
+test('c: enums without a name, macros without a value, macros in functions', () =>
+  check(
+    {
+      'm.c': text`
+enum { RED, BLUE };
+#define USE_SSL
+#ifdef USE_SSL
+int f(void) {
+#define ONE 1
+  return RED + ONE;
+}
+#endif
+`,
+    },
+    { 'm.c:6 RED': 'm.c:1', 'm.c:3 USE_SSL': 'm.c:2', 'm.c:6 ONE': 'm.c:5' },
+  ));
+
+test('c: names that nothing included declares', () =>
+  check(
+    {
+      'src/m.c': text`
+#include <string.h>
+#include "m.h"
+int f(const char *s) { return strlen(s) + twice(LIMIT) + DEBUG_LEVEL; }
+`,
+      'src/m.h': text`
+static const int LIMIT = 3;
+static inline int twice(int a) { return 2 * a; }
+`,
+      'script/model.c': text`
+#define DEBUG_LEVEL 2
+int strlen(const char *s) { return 0; }
+`,
+    },
+    { 'src/m.c:3 strlen': null, 'src/m.c:3 DEBUG_LEVEL': null, 'src/m.c:3 twice': 'src/m.h:2', 'src/m.c:3 LIMIT': 'src/m.h:1' },
+  ));
+
+test('c: a struct and a function of one name', () =>
+  check(
+    {
+      'ring.c': text`
+struct ring { int n; };
+void ring(struct ring *r) {}
+int use(struct ring *r) { ring(r); return 0; }
+`,
+    },
+    { 'ring.c:2 ring': 'ring.c:1', 'ring.c:3 ring': ['ring.c:1', 'ring.c:2'] },
+  ));
+
+test('c: of several definitions, the last one above the use', () =>
+  check(
+    {
+      'm.c': text`
+#define SIZE 1
+int a = SIZE;
+#undef SIZE
+#define SIZE 2
+int b = SIZE;
+`,
+    },
+    { 'm.c:2 SIZE': 'm.c:1', 'm.c:5 SIZE': 'm.c:4' },
+  ));
+
+test('c: what a header defines depends on what was defined before', () =>
+  check(
+    {
+      'conf.h': text`
+#ifndef CONF_H
+#define CONF_H
+#define WIDE 1
+#if defined(__STDC__) && !defined(MODERN)
+#  define MODERN
+#endif
+#ifdef MODERN
+typedef unsigned long word;
+#else
+typedef unsigned word;
+#endif
+#if BITS == 8 || LONG_MAX < 0x7fffffff
+#define STEP 1
+#elif defined(MODERN) && (WIDE + 1) >> 1
+#define STEP 2
+#else
+#define STEP 3
+#endif
+#ifndef FAR
+#  define FAR
+#endif
+#endif
+`,
+      'm.c': text`
+#include "conf.h"
+word FAR f(void) {
+  return STEP;
+}
+`,
+    },
+    { 'm.c:2 word': 'conf.h:8', 'm.c:2 FAR': 'conf.h:20', 'm.c:3 STEP': 'conf.h:15' },
+  ));
+
+test('c: names in brackets or made by a macro', () =>
+  check(
+    {
+      'q.h': text`
+#define PRIV(n) _x_##n
+#define ATTR __attribute__((visibility("default")))
+#define EXT(type) ATTR type
+#define N 3
+#define CALLBACK(n) (*n)
+typedef int U32;
+EXT(int) get(U32 a);
+extern int (gettop) (U32 L);
+int (one) (U32 *L);
+typedef int CALLBACK(done_cb)(const char *a);
+struct s { int CALLBACK(write)(U32 st); };
+`,
+      'q.c': text`
+#include "q.h"
+int f(U32 rep[N], int (*cb)(U32 x)) { return get(1) + gettop(2) + one(0); }
+const int PRIV(table)[] = { N };
+int PRIV(go)(int a) { return PRIV(table)[0]; }
+int get(U32 a) { return a; }
+int gettop(U32 a) { return a; }
+int one(U32 *a) { return 1; }
+done_cb last;
+`,
+    },
+    {
+      'q.c:2 U32': 'q.h:6',
+      'q.c:2 N': 'q.h:4',
+      'q.c:2 get': 'q.c:5',
+      'q.c:2 gettop': 'q.c:6',
+      'q.c:2 one': 'q.c:7',
+      'q.c:4 table': 'q.c:3',
+      'q.c:4 PRIV': 'q.h:1',
+      'q.c:8 done_cb': 'q.h:10',
+    },
+  ));
+
+test('c: a type in several headers, and a macro over a function', () =>
+  check(
+    {
+      'a/oid.h': text`
+typedef struct oid {
+  int id;
+} oid;
+`,
+      'a/array.h': 'typedef struct oid oid;\n',
+      'inner.h': text`
+#define is_error is_error_inline
+static inline int is_error_inline(int c) { return c; }
+`,
+      'err.c': 'int is_error(int c) { return c; }\n',
+      'a/m.c': text`
+#include "array.h"
+#include "oid.h"
+#include "../inner.h"
+int f(oid *o) { return is_error(o->id); }
+`,
+    },
+    { 'a/m.c:4 oid': 'a/oid.h:1', 'a/m.c:4 is_error': 'inner.h:1' },
+  ));
+
+test('cpp: classes, namespaces, overloads and typed receivers', () =>
+  check(
+    {
+      'l.h': text`
+#pragma once
+#include <vector>
+namespace n1 { struct Point { void a(); }; }
+namespace n2 { struct Point { void b(); }; }
+class Foo { public: void run(); void go(int a, int b = 2); void go(); };
+class List { struct Node { void link(); };  Node *head; void close(); void stop() { close(); head->link(); } Foo make() const; int size; };
+class Tree { struct Node { void split(); }; Node *root; void f() { root->split(); } };
+`,
+      'l.cpp': text`
+#include "l.h"
+void Foo::run() { go(); go(1); this->go(1, 2); }
+void Foo::go(int a, int b) {}
+void Foo::go() {}
+void List::close() { int n = size; }
+Foo List::make() const { return Foo(); }
+`,
+      'net.cpp': text`
+int close(int fd) { return 0; }
+int size() { return 1; }
+int over(int a) { return a; }
+int over(double a) { return 1; }
+`,
+      'm.cpp': text`
+#include "l.h"
+int g(List &l, std::unique_ptr<Foo> p) { auto x = l.make(); x.run(); p->run(); n1::Point q; q.a(); n2::Point r; r.b(); auto f = [&](int over) { return over; }; std::vector<int> v; v.size(); return 0; }
+`,
+      'ring.c': text`
+struct ring { int n; };
+void ring(struct ring *r) {}
+int use(struct ring *r) { ring(r); return 0; }
+`,
+    },
+    {
+      'l.h:6 link': 'l.h:6',
+      'l.h:6 close': 'l.cpp:5',
+      'l.h:7 split': 'l.h:7',
+      'l.cpp:2 go': ['l.cpp:4', 'l.cpp:3', 'l.cpp:3'],
+      'l.cpp:4 go': null,
+      'l.cpp:5 size': null,
+      'm.cpp:2 make': 'l.cpp:6',
+      'm.cpp:2 run': ['l.cpp:2', 'l.cpp:2'],
+      'm.cpp:2 a': 'l.h:3',
+      'm.cpp:2 b': 'l.h:4',
+      'm.cpp:2 over': null,
+      'm.cpp:2 size': null,
+      'net.cpp:4 over': null,
+    },
+  ));
+
+test('java: packages, nested classes, overloads, return types', () =>
+  check(
+    {
+      'a/Bag.java': text`
+package a;
+class Bag { boolean isEmpty() { return true; } }
+`,
+      'a/M.java': text`
+package a;
+import java.util.*;
+import q.*;
+class M {
+  void run(List<String> xs) { xs.isEmpty(); }
+  void go(int a) {}
+  void go(String s, int b) {}
+  void run() { go("x", 1); new B().hi(); Beta.Builder b; for (Map.Entry<String,String> e : m()) {} make().hi(); }
+  B make() { return new B(); }
+  static final int LIMIT = 3;
+  int x() { return LIMIT; }
+}
+`,
+      'a/Alpha.java': text`
+package a;
+class Alpha { static class Builder {} static class Entry {} }
+`,
+      'a/Beta.java': text`
+package a;
+class Beta { static class Builder {} }
+`,
+      'q/B.java': text`
+package q;
+public class B { public void hi() {} }
+`,
+    },
+    {
+      'a/M.java:5 isEmpty': null,
+      'a/M.java:8 go': 'a/M.java:7',
+      'a/M.java:8 hi': ['q/B.java:2', 'q/B.java:2'],
+      'a/M.java:8 Builder': 'a/Beta.java:2',
+      'a/M.java:8 Entry': null,
+      'a/M.java:11 LIMIT': 'a/M.java:10',
+    },
+  ));
+
+test('rs: modules, std, impls and return types', () =>
+  check(
+    {
+      'Cargo.toml': text`
+[package]
+name = "demo"
+`,
+      'src/lib.rs': text`
+pub mod net;
+use crate::net::{Conn, Pool};
+pub struct Error;
+pub fn spawn() {}
+fn u() -> std::io::Error { std::thread::spawn(f) }
+pub fn parse(s: &str) -> u32 { 1 }
+fn a() { parse("x"); vec.is_empty(); }
+fn b(p: &Pool) -> Result<(), Error> { let c = p.get()?; c.send(); p.get().unwrap().send(); Pool::new().get()?.send(); self::parse(""); tokio::spawn(f); Ok(()) }
+#[cfg(test)]
+mod tests { use super::*; fn parse(s: &str) -> u32 { super::parse(s) }
+ fn t() { parse(""); a(); }
+}
+struct Bag<T> { pool: Pool, t: T }
+impl<T> Bag<T> { fn is_empty(&self) -> bool { self.pool.get().unwrap().send(); true } }
+`,
+      'src/net.rs': text`
+pub struct Conn;
+impl Conn { pub fn send(&self) {} }
+pub struct Pool { c: Conn }
+impl Pool {
+  pub fn new() -> Self { Pool { c: Conn } }
+  pub fn get(&self) -> Result<Conn, ()> { Ok(self.c.clone()) }
+}
+pub trait Tr { fn go(&self); }
+impl Tr for Conn { fn go(&self) { self.send() } }
+`,
+    },
+    {
+      'src/lib.rs:5 Error': null,
+      'src/lib.rs:5 spawn': null,
+      'src/lib.rs:7 parse': 'src/lib.rs:6',
+      'src/lib.rs:7 is_empty': null,
+      'src/lib.rs:8 spawn': null,
+      'src/lib.rs:8 send': ['src/net.rs:2', 'src/net.rs:2', 'src/net.rs:2'],
+      'src/lib.rs:10 parse': 'src/lib.rs:6',
+      'src/lib.rs:11 parse': 'src/lib.rs:10',
+      'src/lib.rs:14 send': 'src/net.rs:2',
+      'src/net.rs:9 send': 'src/net.rs:2',
+    },
+  ));
+
+test('sh: only what is sourced can be called', () =>
+  check(
+    {
+      'build.sh': text`
+install() {
+  echo
+}
+`,
+      'deploy.sh': 'install -m 755 app /usr/local/bin/app\n',
+      'lib.sh': '. ./build.sh\n',
+      'all.sh': text`
+source ./lib.sh
+install x
+`,
+    },
+    { 'deploy.sh:1 install': null, 'all.sh:2 install': 'build.sh:1' },
+  ));
+
+test('sh: a handler of trap is a call, and load belongs to bats', () =>
+  check(
+    {
+      'main.sh': text`
+cleanup() { :; }
+note() { :; }
+load() { :; }
+trap cleanup EXIT
+trap 'note bye; exit 1' INT
+load data
+`,
+      'data.sh': 'x() { :; }\n',
+    },
+    { 'main.sh:4 cleanup': 'main.sh:1', 'main.sh:5 note': 'main.sh:2', 'main.sh:6 load': 'main.sh:3', 'main.sh:6 data': null },
+  ));
+
+test('java: a field and a method of one name are two things', () =>
+  check(
+    {
+      'a/Buf.java': text`
+package a;
+class Buf {
+  static final int[] BASIC = {};
+  static int[] BASIC() { return BASIC; }
+  private int size;
+  int size() { return size; }
+  int twice() { return size() + Buf.BASIC().length; }
+}
+`,
+    },
+    {
+      'a/Buf.java:4 BASIC': 'a/Buf.java:3',
+      'a/Buf.java:6 size': null,
+      'a/Buf.java:7 size': 'a/Buf.java:6',
+      'a/Buf.java:7 BASIC': 'a/Buf.java:4',
+    },
+  ));
+
+test('java: nested classes of one name, annotations, what a base class has', () =>
+  check(
+    {
+      'a/Mark.java': 'package a;\npublic @interface Mark {}\n',
+      'a/Base.java': text`
+package a;
+class Base {
+  enum State { ON, OFF }
+  static class In {}
+  Base(int a) {}
+  void put(String s) {}
+}
+`,
+      'a/U.java': text`
+package a;
+@Mark class U extends Base {
+  @Mark int f;
+  U(int a) { super(a); }
+  U() { this(1); }
+  void put(int a, int b) { put("x"); }
+  @Mark void g(@Mark int p, State s) {
+    In i = null;
+    switch (s) { case OFF: break; }
+    Object o = Base.State.ON;
+  }
+}
+`,
+      'a/N.java': text`
+package a;
+class N {
+  static class S {
+    static class Helper { static final Helper I = new Helper(); }
+  }
+  static class W {
+    static class Helper { static final Helper I = new Helper(); }
+    Helper h() { return Helper.I; }
+  }
+}
+`,
+      'a/R.java': text`
+package a;
+class R {
+  static R of(int a) { return null; }
+  static R of(String a) { return null; }
+  Object f() { return java.util.stream.Stream.of("a").map(R::of); }
+}
+record Pt(int x, int y) { int sum() { return x() + y; } }
+class C {
+  Pt mk() { return new Pt(1, 2); }
+  int go(Object o) { return o instanceof Pt z ? z.sum() : mk().sum(); }
+}
+`,
+      'b/Use.java': text`
+package b;
+import static a.Base.State.ON;
+class Use { Object o = ON; }
+`,
+    },
+    {
+      'a/U.java:2 Mark': 'a/Mark.java:2',
+      'a/U.java:3 Mark': 'a/Mark.java:2',
+      'a/U.java:4 super': 'a/Base.java:5',
+      'a/U.java:5 this': 'a/U.java:4',
+      'a/U.java:6 put': 'a/Base.java:6',
+      'a/U.java:7 Mark': 'a/Mark.java:2',
+      'a/U.java:7 State': 'a/Base.java:3',
+      'a/U.java:8 In': 'a/Base.java:4',
+      'a/U.java:9 OFF': 'a/Base.java:3',
+      'a/U.java:10 State': 'a/Base.java:3',
+      'a/U.java:10 ON': 'a/Base.java:3',
+
+      'a/N.java:8 Helper': 'a/N.java:7',
+      'a/N.java:8 I': 'a/N.java:7',
+      'a/R.java:5 of': null,
+      'a/R.java:10 sum': 'a/R.java:7',
+      'b/Use.java:3 ON': 'a/Base.java:3',
+    },
+  ));
+
+test('rs: names of the library, paths and types of one name', () =>
+  check(
+    {
+      'Cargo.toml': '[package]\nname = "a"\n',
+      'src/lib.rs': text`
+mod b; mod c; mod dfa; mod regex; mod syntax;
+pub fn f() -> Result<u8, u8> { assert_eq!(1, 1); Ok(1) }
+use std::ops::Range;
+`,
+      'src/b.rs': text`
+pub type Result<T> = std::result::Result<T, ()>;
+macro_rules! assert_eq { ($a:expr, $b:expr) => {} }
+`,
+      'src/c.rs': text`
+pub struct Range { a: u8 }
+pub fn g(r: crate::lib::std::ops::Range<u8>, m: Mutex) {}
+`,
+      'src/dfa.rs': 'pub struct Cache;\nimpl Cache { pub fn new() -> Cache { Cache } }\n',
+      'src/regex.rs': text`
+use crate::dfa;
+pub struct Cache { a: dfa::Cache }
+impl Cache {
+  pub fn new() -> Cache {
+    Cache { a: dfa::Cache::new() }
+  }
+}
+#[derive(Default)] pub struct Config { a: u8 }
+pub fn mk() -> Config { Config::default() }
+`,
+      'src/syntax.rs': text`
+pub struct Config { b: u8 }
+impl Default for Config { fn default() -> Config { Config { b: 1 } } }
+`,
+    },
+    {
+      'src/lib.rs:2 Result': null,
+      'src/lib.rs:2 assert_eq': null,
+      'src/c.rs:2 Range': null,
+      'src/regex.rs:5 new': 'src/dfa.rs:2',
+      'src/regex.rs:9 default': null,
+    },
+  ));
+
+test('rs: variants, constants in functions, aliases, traits as bounds', () =>
+  check(
+    {
+      'src/lib.rs': text`
+pub mod ast;
+pub struct Group; pub struct Slice; pub struct Date; pub struct Span(u8);
+pub enum Local { Group(u8), Other }
+fn a() -> u8 { const LIMIT: u8 = 1; LIMIT }
+fn b() -> u8 { const LIMIT: u8 = 2; LIMIT }
+pub trait Stream {
+  type Slice;
+  fn next(&self) -> u8;
+}
+fn f<I: Clone + Stream>(i: I) -> <I as Stream>::Slice { i.next() }
+fn k(k: &ast::Kind) -> u8 {
+  use self::ast::Kind::*;
+  match *k { Group(ref g) => g.size(), Other => 2 }
+}
+impl From<u8> for Span { fn from(a: u8) -> Span { Span(a) } }
+impl From<Date> for Span { fn from(a: Date) -> Span { Span(0) } }
+pub fn s(d: Date) -> Span { Span::from(d) }
+type Owned = Slice;
+impl Slice { fn len(&self) -> u8 { 1 } }
+fn o(x: Owned) -> u8 { x.len() }
+pub struct W<T>(T);
+impl<T> W<T> where T: Stream { fn w(&self) {} }
+fn t(x: &ast::Kind) -> u8 { if let ast::Kind::Group(g) = x { g.size::<u8>() } else { 0 } }
+#[cfg(feature = "std")] fn twice() {}
+#[cfg(not(feature = "std"))] fn twice() {}
+fn u() { twice() }
+`,
+      'src/ast.rs': text`
+pub enum Kind { Group(Inner), Other }
+pub struct Inner;
+impl Inner { pub fn size(&self) -> u8 { 1 } }
+`,
+    },
+    {
+      'src/lib.rs:3 Group': null,
+      'src/lib.rs:4 LIMIT': 'src/lib.rs:4',
+      'src/lib.rs:5 LIMIT': 'src/lib.rs:5',
+      'src/lib.rs:7 Slice': null,
+      'src/lib.rs:10 Slice': null,
+      'src/lib.rs:10 next': 'src/lib.rs:8',
+      'src/lib.rs:13 Group': 'src/ast.rs:1',
+      'src/lib.rs:13 Other': 'src/ast.rs:1',
+      'src/lib.rs:17 from': null,
+      'src/lib.rs:20 len': 'src/lib.rs:19',
+      'src/lib.rs:22 Stream': 'src/lib.rs:6',
+      'src/lib.rs:23 size': 'src/ast.rs:3',
+      'src/lib.rs:26 twice': 'src/lib.rs:24',
+    },
+  ));
+
+test('cpp: names of std, of parameters and of nested classes', () =>
+  check(
+    {
+      'a.h': text`
+enum class kind { string, other };
+namespace std { template <> struct hash<int*> {}; }
+class Compaction {
+ public:
+  Compaction(int level) : level_(level) {}
+  int level() const { return level_; }
+  int level_;
+};
+`,
+      'b.cpp': text`
+#include "a.h"
+#include "iter.h"
+#include "skip.h"
+std::string name(const std::locale& l) { return std::string("x"); }
+int f(Iterator* it) { return it->key(); }
+void g() { class Compaction { }; Compaction c; }
+`,
+      'skip.h': text`
+#include "iter.h"
+template <typename Key> class SkipList {
+ public:
+  class Iterator { public: Key& key() const; };
+};
+`,
+      'iter.h': 'class Iterator { public: virtual int key() const = 0; };\n',
+      'include/lib.hpp': 'template <class K> struct Map { int go() { return helper(1); } Key k; };\n',
+      'tests/t.cpp': text`
+#include "../include/lib.hpp"
+struct Key { int a; };
+int helper(int a) { return a; }
+`,
+    },
+    {
+      'b.cpp:4 string': null,
+      'b.cpp:5 Iterator': 'iter.h:1',
+      'b.cpp:5 key': 'iter.h:1',
+      'b.cpp:6 Compaction': null,
+      'a.h:5 level': null,
+      'skip.h:4 Key': null,
+      'include/lib.hpp:1 Key': null,
+      'include/lib.hpp:1 helper': null,
+    },
+  ));
+
+test('cpp: enums, aliases, templates and their special cases', () =>
+  check(
+    {
+      'a.cpp': text`
+enum class level { info, warn };
+struct Holder { enum class Mode { Fast }; using mode = Mode; };
+level f() { return level::info; }
+int g() { return static_cast<int>(Holder::Mode::Fast); }
+template <typename T> struct hash;
+template <> struct hash<int> { int a; };
+template <> struct hash<char> { int b; };
+hash<int> h;
+class Base { public: void tick(); int n(int a = 1); };
+void Base::tick() {}
+int Base::n(int a) { return a; }
+using Alias = Base;
+void z(Alias* a) { a->tick(); a->n(); }
+void Repair(int a, int b) {}
+void go() { Repair(); }
+using std::swap;
+#if FOO
+void swap(int a);
+#endif
+struct S { hash<int> get(level l = level::warn); };
+`,
+    },
+    {
+      'a.cpp:3 info': 'a.cpp:1',
+      'a.cpp:3 level': 'a.cpp:1',
+      'a.cpp:4 Fast': 'a.cpp:2',
+      'a.cpp:8 hash': 'a.cpp:5',
+      'a.cpp:13 tick': 'a.cpp:10',
+      'a.cpp:13 n': 'a.cpp:11',
+      'a.cpp:15 Repair': null,
+      'a.cpp:20 hash': 'a.cpp:5',
+    },
+  ));
+
+test('cpp: tests of gtest have names of their own and see their fixture', async () => {
+  const table = await check(
+    {
+      't.cpp': text`
+class DBTest : public testing::Test { public: void Put(int k) {} };
+void Put(int a) {}
+TEST_F(DBTest, One) { Put(1); }
+TEST(Plain, Two) { Put(1); }
+`,
+    },
+    { 't.cpp:3 Put': 't.cpp:1', 't.cpp:3 DBTest': 't.cpp:1', 't.cpp:4 Put': 't.cpp:2' },
+  );
+  const names = table.syms.filter((s) => s.kind === 'func').map((s) => s.name);
+  assert.deepEqual(names, ['Put', 'DBTest.One', 'Plain.Two']);
+});
+
+test('cpp: what the grammar cannot read does not cost the rest of the class', async () => {
+  const table = await check(
+    {
+      'm.h': text`
+#define PRIVATE_UNLESS_TESTED private
+#define MY_TRY try
+#define MY_CATCH(e) catch (e)
+#define ENABLE_IF(...) typename enable<(__VA_ARGS__), int>::type = 0
+`,
+      'a.cpp': text`
+#include "m.h"
+class A {
+ PRIVATE_UNLESS_TESTED:
+  int one;
+  A(int a) :
+#ifdef _WIN32
+    one(1),
+#endif
+    two(2) {}
+  void run(B& j) {
+      MY_TRY { j.template get<int>(); } MY_CATCH (int& e) { }
+    x = typename T::iterator();
+  }
+  template <typename T, ENABLE_IF(sizeof(T) > 1)> void odd(T t) {}
+  template <typename T, typename enable<!is_ptr<T>::value && (sizeof(T) > 2), int>::type = 0> void odder(T t) {}
+  int two;
+  int last() { return two + one; }
+};
+int after() { return 1; }
+int use() { return after(); }
+`,
+    },
+    { 'a.cpp:17 two': null, 'a.cpp:17 one': null, 'a.cpp:20 after': 'a.cpp:19', 'a.cpp:11 MY_TRY': 'm.h:2' },
+  );
+  const methods = table.syms.filter((s) => s.recv === 'A').map((s) => s.name);
+  assert.deepEqual(methods, ['A', 'run', 'odd', 'odder', 'last'], 'no method was lost');
+  assert.deepEqual(
+    table.syms.filter((s) => s.kind === 'var'),
+    [],
+    'no field was taken for a variable of the file',
+  );
+});
+
+test('rs: a name inside mod tests is not known outside, and two impls may share a method name', () =>
+  check(
+    {
+      'Cargo.toml': '[package]\nname = "a"\n',
+      'src/lib.rs': text`
+mod core;
+use crate::core::*;
+fn f(w: &Word) { break_words(w); in_imp() }
+mod tests {
+  use super::*;
+  struct Word;
+  fn break_words() {}
+  fn g(w: Word) { break_words() }
+}
+use imp::in_imp;
+mod imp { pub fn in_imp() {} }
+struct Slim<const N: usize>;
+impl Slim<1> { fn find(&self) { self.one() }
+  fn one(&self) {} }
+impl Slim<2> { fn find(&self) { self.one() }
+  fn one(&self) {} }
+fn h(s: &Slim<2>) { s.find() }
+#[cfg(miri)]
+fn map() {}
+#[cfg(not(miri))]
+fn map() {}
+fn k() { map() }
+`,
+      'src/core.rs': text`
+pub struct Word;
+pub fn break_words(w: &Word) {}
+`,
+    },
+    {
+      'src/lib.rs:3 Word': 'src/core.rs:1',
+      'src/lib.rs:3 break_words': 'src/core.rs:2',
+      'src/lib.rs:3 in_imp': 'src/lib.rs:11',
+      'src/lib.rs:8 Word': 'src/lib.rs:6',
+      'src/lib.rs:8 break_words': 'src/lib.rs:7',
+      'src/lib.rs:13 one': 'src/lib.rs:14',
+      'src/lib.rs:15 one': 'src/lib.rs:16',
+      'src/lib.rs:17 find': null,
+      'src/lib.rs:22 map': 'src/lib.rs:21',
+    },
+  ));
+
+test('java: a case label is a number, a text or a constant of an enum; bounds and type arguments are uses', () =>
+  check(
+    {
+      'a/T.java': text`
+package a;
+class T {
+  static final T BOOLEAN = new T();
+  static final int ONE = 1;
+  static final String TWO = "2";
+  void f(Kind k, int i, String s) {
+    switch (k.of()) { case BOOLEAN: break; }
+    switch (i) { case ONE: break; }
+    switch (s) { case TWO: break; }
+  }
+  static <A, C extends T> C g(C c) { return java.util.Collections.<T>emptyList().get(0); }
+}
+`,
+    },
+    {
+      'a/T.java:7 BOOLEAN': null,
+      'a/T.java:8 ONE': 'a/T.java:4',
+      'a/T.java:9 TWO': 'a/T.java:5',
+      'a/T.java:11 T': 'a/T.java:2',
+    },
+  ));
+
+test('c: a directive over several lines is no unfinished statement, and a cut one still uses its macros', () =>
+  check(
+    {
+      'a.c': text`
+#define OLD 1
+#define API extern
+#if !defined(X) && \\
+    (OLD + 0 < 2)
+#ifndef OLD
+#define NEW
+#else
+API int f(int a);
+#endif
+#endif
+int g(int a) {
+  return f(a +
+#if OLD
+    1
+#endif
+  );
+}
+`,
+    },
+    { 'a.c:4 OLD': 'a.c:1', 'a.c:5 OLD': 'a.c:1', 'a.c:8 API': 'a.c:2', 'a.c:13 OLD': 'a.c:1', 'a.c:12 f': 'a.c:8' },
+  ));
+
+test('cpp: constants of a class are on the map', () =>
+  check(
+    {
+      'a.h': text`
+template <typename T> class Big {
+  static const int kSize = 4;
+  static constexpr unsigned kMask = kSize - 1;
+  static int* cache;
+  int bits() const { return kSize; }
+};
+struct S { static const int kIn = 4; int get(); };
+`,
+      'a.cpp': text`
+#include "a.h"
+int S::get() { return kIn; }
+int f() { return S::kIn; }
+`,
+    },
+    { 'a.h:3 kSize': 'a.h:2', 'a.h:5 kSize': 'a.h:2', 'a.cpp:2 kIn': 'a.h:7', 'a.cpp:3 kIn': 'a.h:7' },
+  ));
+
+test('cpp: a macro that is given an operator does not cost the class and all that follows', () =>
+  check(
+    {
+      't.h': text`
+class Tester {
+ public:
+  Tester(int line) {}
+#define BINARY_OP(name, op) \\
+  Tester& name(int x, int y) { return *this; }
+
+  BINARY_OP(IsEq, ==)
+  BINARY_OP(IsLt, <)
+#undef BINARY_OP
+  template <class V>
+  Tester& operator<<(const V& value) { return *this; }
+};
+#define ASSERT_EQ(a, b) \\
+  Tester(__LINE__).IsEq((a), (b))
+`,
+      't.cpp': text`
+#include "t.h"
+void f() { ASSERT_EQ(1, 2); Tester t(1); }
+`,
+    },
+    { 't.h:7 BINARY_OP': 't.h:4', 't.cpp:2 ASSERT_EQ': 't.h:13', 't.cpp:2 Tester': 't.h:1' },
+  ));
+
+test('cpp: a class announced in another, and a TEST that the repository made itself', () =>
+  check(
+    {
+      'log.h': 'class Writer { public: void Add() {} };\n',
+      'db.h': text`
+class Store {
+  struct Writer;
+  Writer* last;
+  void Go(Writer* w);
+};
+`,
+      'db.cpp': text`
+#include "db.h"
+#include "log.h"
+struct Store::Writer {
+  int done;
+};
+void Store::Go(Writer* w) { Writer own; }
+`,
+      't.cpp': text`
+#define TEST(base, name) class name : public base { void run(); }; void name::run()
+class StoreTest { public: void Put() {} };
+TEST(StoreTest, One) { Put(); }
+`,
+    },
+    {
+      'db.cpp:6 Writer': 'db.cpp:3',
+      'db.h:3 Writer': 'db.cpp:3',
+      't.cpp:3 Put': 't.cpp:2',
+      't.cpp:3 TEST': 't.cpp:1',
+      't.cpp:3 StoreTest': 't.cpp:2',
+    },
+  ));
+
+test('java: of two interfaces, the one that says it again counts', () =>
+  check(
+    {
+      'a/Get.java': 'package a;\ninterface Get { Object it(); }\n',
+      'a/Ordered.java': 'package a;\ninterface Ordered extends Get { String it(); }\n',
+      'a/Both.java': 'package a;\ninterface Both extends Get, Ordered {}\n',
+      'a/U.java': 'package a;\nclass U { Object f(Both b) { return b.it(); } }\n',
+    },
+    { 'a/U.java:2 it': 'a/Ordered.java:2' },
+  ));
+
+test('cpp: classes of one name in two namespaces', () =>
+  check(
+    {
+      'a_reader.h': 'namespace csv { class Reader { public: int next(); }; }\n',
+      'a_reader.cpp': '#include "a_reader.h"\nint csv::Reader::next() { return 1; }\n',
+      'b_reader.h': 'namespace json { class Reader { public: int next(); }; }\n',
+      'b_reader.cpp': '#include "b_reader.h"\nint json::Reader::next() { return 2; }\n',
+      'only.cpp': '#include "b_reader.h"\nint go(json::Reader& r) { return r.next(); }\n',
+      'both.cpp': text`
+#include "a_reader.h"
+#include "b_reader.h"
+namespace json { int all(Reader& r) { return 0; } }
+Reader* unknown;
+`,
+      'using.cpp': text`
+#include "a_reader.h"
+#include "b_reader.h"
+using csv::Reader;
+int all(Reader& r) { return r.next(); }
+`,
+      'levels.h': text`
+namespace app { inline void warn(const char* a) {} }
+namespace app { namespace level { enum E { info, warn }; } }
+`,
+      'levels.cpp': '#include "levels.h"\nint l() { return app::level::warn; }\nvoid m() { app::warn(""); }\n',
+    },
+    {
+      'only.cpp:2 Reader': 'b_reader.h:1',
+      'only.cpp:2 next': 'b_reader.cpp:2',
+      'both.cpp:3 Reader': 'b_reader.h:1',
+      'both.cpp:4 Reader': null,
+      'using.cpp:3 Reader': 'a_reader.h:1',
+      'using.cpp:4 Reader': 'a_reader.h:1',
+      'using.cpp:4 next': 'a_reader.cpp:2',
+      'levels.cpp:2 warn': 'levels.h:2',
+      'levels.cpp:3 warn': 'levels.h:1',
+    },
+  ));
+
+test('cpp: names that are known in one place only', () =>
+  check(
+    {
+      'it.h': 'class Iterator { public: void next(); };\nclass Big { public: void hi() {} };\nclass Bad {};\n',
+      'a.cpp': text`
+#include "it.h"
+int value() { return 1; }
+void error() {}
+int count() { return 1; }
+void pairs(M& m) { for (auto& [key, value] : m) use(key, value); }
+void caught() { try { } catch (const Bad& error) { report(error); } }
+void held() { auto f = [count = 0]() { return count; }; }
+template <class Iterator> void walk(Iterator it) { it.next(); }
+void alias() { using Small = Big; Small s; s.hi(); typedef Big Other; Other o; o.hi(); }
+void inner() { struct Big { void hi() {} }; Big b; b.hi(); }
+`,
+    },
+    {
+      'a.cpp:5 value': null,
+      'a.cpp:6 error': null,
+      'a.cpp:6 Bad': 'it.h:3',
+      'a.cpp:7 count': null,
+      'a.cpp:8 next': null,
+      'a.cpp:9 hi': 'it.h:2',
+      'a.cpp:10 Big': null,
+      'a.cpp:10 hi': null,
+    },
+  ));
+
+test('cpp: templates written below their class, aliases in classes, using std::x', () =>
+  check(
+    {
+      'v.h': text`
+template <class T> class V {
+ public:
+  using item = T;
+  void push(T t);
+  template <class Item> void add(Item i) { Item j; }
+};
+template <class T> void V<T>::push(T t) {}
+class Item {};
+struct W { using iterator = Item; iterator begin(); };
+void swap(int a);
+`,
+      'a.cpp': text`
+#include "v.h"
+using std::swap;
+void f(V<int>& v) { v.push(1); }
+W::iterator g() { swap(1); }
+namespace x { struct S { void m(); }; }
+namespace y { struct S { void m(); }; }
+void x::S::m() {}
+void y::S::m() {}
+`,
+    },
+    {
+      'v.h:5 Item': null,
+      'a.cpp:3 push': 'v.h:7',
+      'a.cpp:4 iterator': 'v.h:9',
+      'a.cpp:7 m': null,
+      'a.cpp:8 m': null,
+    },
+  ));
+
+test('c: tables with #ifdef, words in texts and comments, old functions', () =>
+  check(
+    {
+      'v.h': '#define VERBOSE\n#define API extern\n',
+      'a.c': text`
+#include "v.h"
+int one(void) { return 1; }
+int two(void) { return 2; }
+static struct cmd table[] = {
+  { "one", one },
+#ifdef CONFIG_TWO
+  { "two", two },
+#endif
+  { 0, 0 }
+};
+int (*list[])(void) = {
+  one,
+#ifdef CONFIG_TWO
+  two,
+#endif
+};
+void say(void) { puts("VERBOSE mode"); } // VERBOSE
+int f(a, level) int a; int level; { return a; }
+int level(void) { return 1; }
+int g(void) { return level() + f(1, 2); }
+`,
+    },
+    {
+      'a.c:7 two': 'a.c:3',
+      'a.c:14 two': 'a.c:3',
+      'a.c:17 VERBOSE': null,
+      'a.c:20 level': 'a.c:19',
+      'a.c:20 f': 'a.c:18',
+    },
+  ));
+
+test('java: classes inside a method keep their names to themselves', () =>
+  check(
+    {
+      'a/A.java': text`
+package a;
+class A {
+  void step() {}
+  void hook() {}
+  Runnable r() {
+    return new Runnable() {
+      public void run() { step(); this.step(); hook(); }
+      void step() {}
+    };
+  }
+  Base b() { return new Base() { void own() { hook(); } }; }
+  void t() {
+    class Node { void go() {} void u() { step(); go(); } void step() {} }
+    new Node().go();
+    Node n = null; n.go();
+  }
+  class In { void f() { A.this.step(); } }
+}
+class Base { void hook() {} }
+class Node { void go() {} }
+record Pair(Base left, Node right) { void f() { left().hook(); right.go(); } }
+`,
+    },
+    {
+      'a/A.java:7 step': null,
+      'a/A.java:7 hook': 'a/A.java:4',
+      'a/A.java:11 hook': 'a/A.java:19',
+      'a/A.java:13 step': null,
+      'a/A.java:13 go': null,
+      'a/A.java:14 go': null,
+      'a/A.java:14 Node': null,
+      'a/A.java:15 go': null,
+      'a/A.java:17 step': 'a/A.java:3',
+      'a/A.java:21 hook': 'a/A.java:19',
+      'a/A.java:21 go': 'a/A.java:20',
+    },
+  ));
+
+test('rs: a variable that starts as a constant of its block is no use of it', () =>
+  check(
+    {
+      'src/lib.rs': text`
+struct Foo; impl Foo { fn go(&self) {} }
+fn f(k: u64) -> u64 { const INIT: u64 = 1;
+  let mut h = INIT;
+  h = h ^ k; h }
+fn g() { static S: Foo = Foo;
+  let s = &S;
+  s.go() }
+`,
+    },
+    {
+      'src/lib.rs:3 INIT': 'src/lib.rs:2',
+      'src/lib.rs:4 h': null,
+      'src/lib.rs:6 S': 'src/lib.rs:5',
+      'src/lib.rs:7 go': 'src/lib.rs:1',
+    },
+  ));
+
+test('C++: macros that take arguments decide which branch counts, also with a comment inside', () =>
+  check(
+    {
+      'v.h': [
+        '#pragma once',
+        '#define VERSION(a, b) ((a) * 100 + (b))',
+        '#define AT_LEAST(a, b) /* since when */ \\',
+        '  (__GNUC__ * 100 >= VERSION(a, b)) // or later',
+        '#if AT_LEAST(4, 0)',
+        'int open_it();',
+        '#else',
+        'int open_it(int);',
+        '#endif',
+        '#if AT_LEAST(90, 0)',
+        'int shut_it();',
+        '#else',
+        'int shut_it(int);',
+        '#endif',
+      ].join('\n'),
+      'a.cpp': '#include "v.h"\nint f() { return open_it(); }\nint g() { return shut_it(1); }\n',
+    },
+    { 'a.cpp:2 open_it': 'v.h:6', 'a.cpp:3 shut_it': 'v.h:13' },
+  ));
+
+test('C++: names along a path of namespaces and classes, templates among them', () =>
+  check(
+    {
+      'n.h': [
+        '#pragma once',
+        'namespace n { namespace level { enum kind { info }; } }',
+        'namespace n { struct Sink { void level(int); void set_level(level::kind k = level::info); }; }',
+        'namespace n {',
+        'template <class B> struct Base { enum class token { a }; explicit Base(int); };',
+        'template <class T> struct Basic {',
+        '  using lexer = Base<Basic>;',
+        '  struct In { static int go(); };',
+        '  template <class U> U get() const;',
+        '};',
+        'using json = Basic<int>;',
+        'struct Own : Base<int> { Own() : Base<int>(1) {} };',
+        '}',
+      ].join('\n'),
+      'a.cpp': [
+        '#include "n.h"',
+        'auto t = n::json::lexer::token::a;',
+        'int g() { return n::json::In::go(); }',
+        'auto k = n::level::info;',
+        'int h() { return n::Basic<n::Own>::In::go(); }',
+      ].join('\n'),
+    },
+    {
+      'n.h:3 info': 'n.h:2',
+      'n.h:12 Base': 'n.h:5',
+      'a.cpp:2 lexer': 'n.h:7',
+      'a.cpp:2 token': 'n.h:5',
+      'a.cpp:2 a': 'n.h:5',
+      'a.cpp:3 json': 'n.h:11',
+      'a.cpp:3 In': 'n.h:8',
+      'a.cpp:3 go': 'n.h:8',
+      'a.cpp:4 level': null,
+      'a.cpp:4 info': 'n.h:2',
+      'a.cpp:5 Own': 'n.h:12',
+      'a.cpp:5 go': 'n.h:8',
+    },
+  ));
+
+test('C++: a prototype with default arguments fits fewer, and the live definition of a macro in a namespace counts', () =>
+  check(
+    {
+      'p.h': [
+        '#pragma once',
+        'namespace n {',
+        'int put(int a, int b = 2, int c = 3);',
+        'int put(const char* s, int, int, int);',
+        '#ifdef _WIN32',
+        '#define SLASH 1',
+        '#else',
+        '#define SLASH 2',
+        '#endif',
+        '}',
+      ].join('\n'),
+      'a.cpp': '#include "p.h"\nint f() { return n::put(1); }\nint g() { return n::put("", 1, 2, 3) + SLASH; }\n',
+    },
+    { 'a.cpp:2 put': 'p.h:3', 'a.cpp:3 put': 'p.h:4', 'a.cpp:3 SLASH': 'p.h:8' },
+  ));
+
+test('C++: conditions among the parameters of a template, which are hidden from the parser, and friends', () =>
+  check(
+    {
+      'a.h': [
+        '#pragma once',
+        '#define ENABLE_IF(...) int = 0',
+        'namespace d { template <typename T> struct is_a { static const bool value = true; }; }',
+        'template <typename T> struct is_c { static const bool value = true; };',
+        'template <typename T, ENABLE_IF(d::is_a<T>::value && !is_c<T>::value)>',
+        'void f(T a);',
+        'template <typename = is_c<int>, typename U = is_c<int>>',
+        'void g(U a);',
+        'class big {',
+        '  friend int cmp(const big& l, const big& r) { return 1; }',
+        '  int go(const big& o) { return cmp(*this, o); }',
+        '};',
+      ].join('\n'),
+    },
+    { 'a.h:5 ENABLE_IF': 'a.h:2', 'a.h:5 is_a': 'a.h:3', 'a.h:5 is_c': 'a.h:4', 'a.h:7 is_c': 'a.h:4', 'a.h:11 cmp': 'a.h:10' },
+  ));
+
+test('C++: a friend that a class defines is found by what it is given, and by nothing else', () =>
+  check(
+    {
+      'a.h': [
+        '#pragma once',
+        'class Buffer { friend void swap(Buffer& a, Buffer& b) { } };',
+        'struct P { friend int cmp(const P& a, const P& b) { return 1; } };',
+        'struct Q { friend int cmp(const Q& a, const Q& b) { return 2; } };',
+      ].join('\n'),
+      'b.h': '#pragma once\nint cmp(int a, int b) { return 0; }\n',
+      'c.cpp': [
+        '#include "a.h"',
+        '#include "b.h"',
+        '#include <utility>',
+        'template <class T> void sort2(T& a, T& b) { using std::swap; if (b < a) swap(a, b); }',
+        'int f() { return cmp(1, 2); }',
+        'int g(P a, P b) { return cmp(a, b); }',
+        'int h(Q a, Q b) { return cmp(a, b); }',
+      ].join('\n'),
+    },
+    { 'c.cpp:4 swap': null, 'c.cpp:5 cmp': 'b.h:2', 'c.cpp:6 cmp': 'a.h:3', 'c.cpp:7 cmp': 'a.h:4' },
+  ));
+
+test('C++: of namespaces and classes with the same last name, the one whose whole path was written', () =>
+  check(
+    {
+      'src/a.h':
+        '#pragma once\nnamespace a { namespace detail { int f(); struct S { static int g(); }; } struct A { struct B {}; }; }\n',
+      'lib/b.h':
+        '#pragma once\nnamespace b { namespace detail { int f(); struct S { static int g(); }; } struct A { struct B {}; }; }\n',
+      'lib/c.h':
+        '#pragma once\nnamespace io { struct file { struct mode { static int rw(); }; }; }\nnamespace file { struct mode { static int rw(); }; }\n',
+      'src/a.cpp': [
+        '#include "a.h"',
+        '#include "../lib/b.h"',
+        '#include "../lib/c.h"',
+        'namespace bd = b::detail;',
+        'int p() { return a::detail::f() + a::detail::S::g(); }',
+        'int q() { return b::detail::f() + b::detail::S::g(); }',
+        'int r() { return io::file::mode::rw(); }',
+        'int s() { return bd::f(); }',
+        'b::A::B x;',
+      ].join('\n'),
+      'k.cpp': [
+        'struct Reader { enum class Status { ok }; };',
+        'struct Writer { enum class Status { ok }; };',
+        'auto r = Reader::Status::ok;',
+        'auto w = Writer::Status::ok;',
+        'namespace n { struct Base { Base(int); }; }',
+        'struct Base { Base(int); };',
+        'struct D : n::Base { D() : Base(1) {} };',
+        'namespace app { struct Widget { Widget(int); }; }',
+        'struct E : Ui::Widget { E() : Widget(1) {} };',
+        'namespace n { void go() { ::Base b(1); } }',
+      ].join('\n'),
+    },
+    {
+      'src/a.cpp:5 f': 'src/a.h:2',
+      'src/a.cpp:5 S': 'src/a.h:2',
+      'src/a.cpp:6 f': 'lib/b.h:2',
+      'src/a.cpp:6 S': 'lib/b.h:2',
+      'src/a.cpp:7 mode': 'lib/c.h:2',
+      'src/a.cpp:8 f': 'lib/b.h:2',
+      'src/a.cpp:9 B': 'lib/b.h:2',
+      'k.cpp:3 Status': 'k.cpp:1',
+      'k.cpp:3 ok': 'k.cpp:1',
+      'k.cpp:4 Status': 'k.cpp:2',
+      'k.cpp:4 ok': 'k.cpp:2',
+      'k.cpp:7 Base': 'k.cpp:5',
+      'k.cpp:9 Widget': null,
+    },
+  ));
+
+test('C++: names in hidden conditions are those of the place, and only templates', () =>
+  check(
+    {
+      'a.h': [
+        '#pragma once',
+        '#define ENABLE_IF(...) int = 0',
+        'namespace a { template <class T> struct is_x { static const bool value = true; }; }',
+        'namespace b { template <class T> struct is_x { static const bool value = true; }; }',
+        'namespace a { template <typename T, ENABLE_IF(is_x<T>::value)> void f(T t); }',
+        'struct Width {}; template <class T> struct old {};',
+        'template <class T> struct Tr {};',
+        'template <int Width, ENABLE_IF(Width<8)> void g();',
+        'template <typename T, ENABLE_IF(/* old<T> */ sizeof(T) > 1)> void h();',
+        'template <template <class> class Tr, ENABLE_IF(Tr<int>::value)> void k();',
+      ].join('\n'),
+    },
+    { 'a.h:5 is_x': 'a.h:3', 'a.h:8 Width': null, 'a.h:9 old': null, 'a.h:10 Tr': null },
+  ));
+
+test('C: what __has_attribute and the like are asked for may be called like anything', () =>
+  check(
+    {
+      'a.h': [
+        '#if __has_attribute(constructor) >= 1',
+        'int yes(void);',
+        '#else',
+        'int yes(int);',
+        '#endif',
+        '#if __has_feature(address_sanitizer) || 010 != 8',
+        'int no(void);',
+        '#else',
+        'int no(int);',
+        '#endif',
+      ].join('\n'),
+      'a.c': '#include "a.h"\nint f(void) { return yes() + no(1); }\n',
+    },
+    { 'a.c:2 yes': 'a.h:2', 'a.c:2 no': 'a.h:9' },
+  ));
+
+test('C: of two headers of the same name, equally far away, the same one every time', () =>
+  check(
+    {
+      'include/lib/x.h': '#pragma once\nint go();\n#define LIB 1\n',
+      'single/lib/x.h': '#pragma once\nint go();\n#define LIB 1\n',
+      'test/a.cpp': '#include <lib/x.h>\n#if LIB\nint f() { return go(); }\n#endif\n',
+    },
+    { 'test/a.cpp:1 <lib/x.h>': 'include/lib/x.h', 'test/a.cpp:3 go': 'include/lib/x.h:2' },
+  ));
+
+// Keep this one last: it takes the files of all tests above.
+test('no file stops the map, wherever it breaks off', async () => {
+  const next = random(9);
+  const src = 'fn f() {\n match c {\n 1 => {}\n 2 => {\n'; // this one did
+  await arrowsOf([{ path: 'a.rs', dir: '', lang: 'rust', src }], new Map());
+  assert.ok(new Set(checked.map((f) => f.lang)).size > 8);
+  for (const f of checked) {
+    if (!f.lang) continue;
+    const cuts = Array.from({ length: 8 }, () => Math.floor(next() * f.src.length));
+    for (const at of [...cuts, f.src.lastIndexOf('}')]) {
+      const part = f.src.slice(0, Math.max(at, 1));
+      await arrowsOf([{ ...f, src: part }], f.packages).catch((e) => assert.fail(`${e.stack}\n${f.path}: ${part}`));
+    }
+  }
+});

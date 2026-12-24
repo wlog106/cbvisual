@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{POLICY}}">
+<title>{{TITLE}}</title>
+<meta name="claude:search" content="An interactive map of a source code repository. Zoom from packages down to files, functions and the source text itself on one continuous canvas, see which parts use which, search symbols and jump to definitions. Looks like a political atlas with coloured areas and arrows, in light and dark. Also called a codebase visualizer or dependency graph.">
+<meta name="generator" content="cbvisual">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<canvas id="map" tabindex="0" role="application"></canvas>
+<header id="bar">
+  <button id="back" class="ico" type="button" disabled><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></button>
+  <button id="forward" class="ico" type="button" disabled><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></button>
+  <nav id="crumbs"></nav>
+</header>
+<div id="find" role="search">
+  <input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits">
+  <kbd id="slash">/</kbd>
+  <button id="cancel" class="ico" type="button" hidden>✕</button>
+  <div id="hits" role="listbox" hidden></div>
+</div>
+<aside id="info">
+  <button id="fold" class="ico" type="button"><svg viewBox="0 0 16 16"><path d="M2.5 3h11v10h-11zM10 3v10"/></svg></button>
+  <div id="card"></div>
+  <div id="prefs"></div>
+</aside>
+<footer>
+<div id="notes">
+  <div id="offline" role="status" hidden></div>
+  <div id="only" hidden></div>
+</div>
+<button id="peek" type="button"></button>
+<div id="legend" role="group" aria-labelledby="legend-title" hidden></div>
+<div id="layers"></div>
+<div id="zoom">
+  <button id="zin" class="ico" type="button"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+  <button id="zout" class="ico" type="button"><svg viewBox="0 0 16 16"><path d="M3 8h10"/></svg></button>
+  <button id="home" class="ico" type="button"><svg viewBox="0 0 16 16"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button>
+</div>
+</footer>
+<canvas id="mini" aria-hidden="true" hidden></canvas>
+<div id="tip" role="tooltip" hidden></div>
+<div id="say" class="unseen" role="status"></div>
+<dialog id="keys"></dialog>
+<div id="boot"><b></b><span></span></div>
+{{DATA}}
+<script>
+{
+/*JS*/
+}
+</script>
+</body>
+</html>
