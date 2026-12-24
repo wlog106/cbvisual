@@ -621,6 +621,11 @@ export class World {
     const t = this.locate(f, fam, `${b.spec}.${name}`);
     return t ? ~t.id : null;
   }
+  /** Does the class of member `a` build on the class of member `b`, as far as the first that has it? */
+  overrides(a, b, name) {
+    const { file, recv } = this.table.syms[a];
+    return Boolean(recv) && above(file, recv).some((c) => this.memberOf(file, c, name) === b);
+  }
   memberOf(f, type, name, depth = 0, seen = new Set()) {
     if (depth > 6 || !type) return null;
     if (typeof type !== 'string') {
@@ -651,10 +656,16 @@ export class World {
     }
     if (file.ownFields?.has(`${type}.${name}`)) return null; // a field here, whatever a base type has
     if (id === null && !file.members?.has(type)) return null;
+    const hits = new Set();
     for (const b of above(file, type)) {
       const r = this.memberOf(file, b, name, depth + 1, seen);
-      if (r !== null) return r;
+      if (r === null) continue;
+      hits.add(r);
+      if (file.lang !== 'java') break; // elsewhere the first base that has it counts
     }
+    // Java: of two interfaces that declare it, the one that builds on the other.
+    const [first, ...others] = hits;
+    if (first !== undefined) return others.find((r) => this.overrides(r, first, name)) ?? first;
     // C++ and Rust define members away from the type.
     if (FAMILY[f.lang] === 'c' || FAMILY[f.lang] === 'rs') {
       const c = (this.memberNames.get(`${FAMILY[f.lang]} ${name}`) || []).filter(

@@ -1377,3 +1377,14 @@ TEST(StoreTest, One) { Put(); }
       't.cpp:3 StoreTest': 't.cpp:2',
     },
   ));
+
+test('java: of two interfaces, the one that says it again counts', () =>
+  check(
+    {
+      'a/Get.java': 'package a;\ninterface Get { Object it(); }\n',
+      'a/Ordered.java': 'package a;\ninterface Ordered extends Get { String it(); }\n',
+      'a/Both.java': 'package a;\ninterface Both extends Get, Ordered {}\n',
+      'a/U.java': 'package a;\nclass U { Object f(Both b) { return b.it(); } }\n',
+    },
+    { 'a/U.java:2 it': 'a/Ordered.java:2' },
+  ));
