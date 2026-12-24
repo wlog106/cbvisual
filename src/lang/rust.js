@@ -13,6 +13,7 @@ const SAME = /^(clone|as_ref|as_mut|borrow|borrow_mut|to_owned|by_ref|lock|read|
 
 export function walkRust(root, x) {
   let owner = null; // the type of the impl or trait being read
+  let block = null; // the impl being read
   let via = null; // in `impl Trait for Type`: the trait
   const [OPEN, CLOSE] = '<>'; // type parameters live in the same scopes as variables, under <T>
   const isParam = (name) => x.typeOf(OPEN + name + CLOSE) !== undefined;
@@ -177,6 +178,10 @@ export function walkRust(root, x) {
     const s = isUnnamed(n)
       ? x.table.def(x.f, name, 'method', n, id)
       : x.def(name, isMethod ? 'method' : 'func', n, id, isMethod ? owner : null);
+    if (isMethod && block) {
+      const key = `${owner}.${name}`;
+      x.f.impls.set(key, [...(x.f.impls.get(key) || []), { id: s, type: x.text(field(block, 'type')), s: block.s, e: block.e }]);
+    }
     x.within(s, () =>
       x.scoped(() => {
         typeParams(n);
@@ -288,10 +293,11 @@ export function walkRust(root, x) {
       case 'impl_item':
         return x.scoped(() => {
           typeParams(n);
-          const old = [owner, via];
+          const old = [owner, via, block];
           const type = field(n, 'type');
           const trait = field(n, 'trait');
           owner = last(type);
+          block = n;
           via = trait ? last(trait) : null;
           each(field(n, 'type_parameters') || NOTHING, body);
           body(trait);
@@ -299,7 +305,7 @@ export function walkRust(root, x) {
           body(child(n, 'where_clause'));
           if (trait && owner && last(trait)) x.f.bases.set(owner, [...(x.f.bases.get(owner) || []), last(trait)]);
           each(field(n, 'body') || NOTHING, top);
-          [owner, via] = old;
+          [owner, via, block] = old;
         });
       case 'const_item':
       case 'static_item': {

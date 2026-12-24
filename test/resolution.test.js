@@ -1197,3 +1197,101 @@ int use() { return after(); }
     },
     { 'a.cpp:17 two': null, 'a.cpp:17 one': null, 'a.cpp:20 after': 'a.cpp:19', 'a.cpp:11 MY_TRY': 'm.h:2' },
   ));
+
+test('rs: a name inside mod tests is not known outside, and two impls may share a method name', () =>
+  check(
+    {
+      'Cargo.toml': '[package]\nname = "a"\n',
+      'src/lib.rs': text`
+mod core;
+use crate::core::*;
+fn f(w: &Word) { break_words(w); in_imp() }
+mod tests {
+  use super::*;
+  struct Word;
+  fn break_words() {}
+  fn g(w: Word) { break_words() }
+}
+use imp::in_imp;
+mod imp { pub fn in_imp() {} }
+struct Slim<const N: usize>;
+impl Slim<1> { fn find(&self) { self.one() }
+  fn one(&self) {} }
+impl Slim<2> { fn find(&self) { self.one() }
+  fn one(&self) {} }
+fn h(s: &Slim<2>) { s.find() }
+#[cfg(miri)]
+fn map() {}
+#[cfg(not(miri))]
+fn map() {}
+fn k() { map() }
+`,
+      'src/core.rs': text`
+pub struct Word;
+pub fn break_words(w: &Word) {}
+`,
+    },
+    {
+      'src/lib.rs:3 Word': 'src/core.rs:1',
+      'src/lib.rs:3 break_words': 'src/core.rs:2',
+      'src/lib.rs:3 in_imp': 'src/lib.rs:11',
+      'src/lib.rs:8 Word': 'src/lib.rs:6',
+      'src/lib.rs:8 break_words': 'src/lib.rs:7',
+      'src/lib.rs:13 one': 'src/lib.rs:14',
+      'src/lib.rs:15 one': 'src/lib.rs:16',
+      'src/lib.rs:17 find': null,
+      'src/lib.rs:22 map': 'src/lib.rs:21',
+    },
+  ));
+
+test('java: a case label is a number, a text or a constant of an enum; bounds and type arguments are uses', () =>
+  check(
+    {
+      'a/T.java': text`
+package a;
+class T {
+  static final T BOOLEAN = new T();
+  static final int ONE = 1;
+  static final String TWO = "2";
+  void f(Kind k, int i, String s) {
+    switch (k.of()) { case BOOLEAN: break; }
+    switch (i) { case ONE: break; }
+    switch (s) { case TWO: break; }
+  }
+  static <A, C extends T> C g(C c) { return java.util.Collections.<T>emptyList().get(0); }
+}
+`,
+    },
+    {
+      'a/T.java:7 BOOLEAN': null,
+      'a/T.java:8 ONE': 'a/T.java:4',
+      'a/T.java:9 TWO': 'a/T.java:5',
+      'a/T.java:11 T': 'a/T.java:2',
+    },
+  ));
+
+test('c: a directive over several lines is no unfinished statement, and a cut one still uses its macros', () =>
+  check(
+    {
+      'a.c': text`
+#define OLD 1
+#define API extern
+#if !defined(X) && \\
+    (OLD + 0 < 2)
+#ifndef OLD
+#define NEW
+#else
+API int f(int a);
+#endif
+#endif
+int g(int a) {
+  return f(a +
+#if OLD
+    1
+#endif
+  );
+}
+`,
+    },
+    { 'a.c:4 OLD': 'a.c:1', 'a.c:5 OLD': 'a.c:1', 'a.c:8 API': 'a.c:2', 'a.c:13 OLD': 'a.c:1', 'a.c:12 f': 'a.c:8' },
+  ));

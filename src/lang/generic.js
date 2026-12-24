@@ -32,7 +32,7 @@ class Scope {
 function parseC(f, world, ctx) {
   const isCpp = f.lang === 'cpp';
   const note = (name, s) => ctx.want({ s, e: s + name.length }, undefined, name);
-  const src = hideMacroWords(joinStatements(f, world.branches), world.defined, note, isCpp);
+  const src = hideMacroWords(joinStatements(f, world.branches, world.defined, note), world.defined, note, isCpp);
   const tree = parse(f.lang, src);
   const lost = isCpp ? countErrors(tree) : 0;
   if (!lost) return tree;
@@ -54,6 +54,16 @@ export function analyseGeneric(table) {
   world.link();
 }
 
+/** Does #[cfg(miri)] or the like stand before a definition? */
+function isForTools(node, x) {
+  const all = node.p?.k || [];
+  for (const n of all.slice(0, Math.max(0, all.indexOf(node))).reverse()) {
+    if (!/attribute|comment/.test(n.t)) return false;
+    if (/^#\[cfg\((miri|loom|kani|test|doc|docsrs|fuzzing)\)\]/.test(x.text(n))) return true;
+  }
+  return false;
+}
+
 class Ctx {
   constructor(table, world, f) {
     Object.assign(this, { table, world, f, from: -1, cls: null, scope: new Scope(null), space: null });
@@ -64,6 +74,9 @@ class Ctx {
     f.sameAs = new Map(); // type -> the type that it is another name for
     f.library = new Set(); // names taken from the standard library: using std::swap
     f.unclear = new Set(); // 'Type.method' written several times, for several traits
+    f.rare = new Set(); // Rust: definitions that only a tool sees, #[cfg(miri)]
+    f.impls = new Map(); // Rust: 'Type.method' -> [{ id, type, s, e }] the impl blocks that have one
+    f.objects = new Set(); // Java: constants that no `case` can name, for they are neither numbers nor text
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
     f.members = new Map(); // type name -> Map(member -> symbol id)
@@ -82,15 +95,18 @@ class Ctx {
   def(name, kind, node, nameNode, owner = null) {
     const { top } = this.f;
     const id = this.table.def(this.f, name, kind, node, nameNode, owner ? (top.get(owner) ?? -1) : -1);
-    // Of several definitions the last one counts, but in Rust they are for different #[cfg].
+    // Of several definitions the last one counts, but in Rust they are for different #[cfg]:
+    // there the first, unless it is for a tool such as miri.
+    if (this.f.lang === 'rust' && isForTools(node, this)) this.f.rare.add(id);
+    const isRare = (other) => this.f.rare.has(other) && !this.f.rare.has(id);
     const replaces = kind !== 'proto' && this.f.lang !== 'rust';
     if (owner) {
       this.member(owner, this.f.lang === 'java' && kind === 'method' ? `${name}()` : name, id);
       this.table.syms[id].recv = owner;
     } else if (this.space) {
-      if (replaces || !this.space.top.has(name)) this.space.top.set(name, id);
+      if (replaces || !this.space.top.has(name) || isRare(this.space.top.get(name))) this.space.top.set(name, id);
       if (!top.has(name)) top.set(name, id); // never in place of what the file itself defines
-    } else if (replaces || !top.has(name) || this.isInner(top.get(name))) top.set(name, id);
+    } else if (replaces || !top.has(name) || this.isInner(top.get(name)) || isRare(top.get(name))) top.set(name, id);
     return id;
   }
   /** Is this symbol known from inside a module of the file only? */
@@ -108,7 +124,7 @@ class Ctx {
   member(owner, name, id) {
     if (!this.f.members.has(owner)) this.f.members.set(owner, new Map());
     const m = this.f.members.get(owner);
-    if (!m.has(name)) m.set(name, id);
+    if (!m.has(name) || (this.f.rare.has(m.get(name)) && !this.f.rare.has(id))) m.set(name, id);
   }
   /** q: undefined for a bare name, {type}, {ns}, {any: true} for a member access,
    * {types} for a name that one of several classes may own, {tag: true} for a type. */

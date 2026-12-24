@@ -23,6 +23,13 @@ const above = (file, type) => {
 /** What a class goes by in the tables of its file. */
 const keyOf = (sym) => sym.key || sym.name;
 
+/** What `mod tests { }` defines is not known to the rest of a file in Rust, unless that says `use tests::...`. */
+const isInSight = (f, name, id) => {
+  const inner = f.spaces.filter((s) => s.top.get(name) === id).map((s) => s.name);
+  if (!inner.length) return true;
+  const said = [f.bind.get(name), ...f.star].map((b) => b?.spec?.split('::').pop());
+  return inner.some((s) => said.includes(s));
+};
 const isHeader = (f) => /\.(h|hh|hpp|hxx|inl)$/i.test(f.path);
 const isType = (sym) => sym.kind === 'type' || sym.kind === 'class';
 
@@ -367,12 +374,22 @@ export class World {
   settle(f, want) {
     const id = this.resolve(f, want);
     if (!found(id)) return id;
+    if (want.q?.isLabel && this.table.syms[id].file.objects.has(id)) return null;
+    if (f.lang === 'rust') return this.inImpl(f, want, id);
     if (want.args === undefined) {
       // Java's R::of may mean any of several.
       const { file, recv, name } = this.table.syms[id];
       return want.name.endsWith('()') && file.overloads.get(`${recv}.${name}`)?.length > 1 ? null : id;
     }
     return this.fitting(want, id, new Set());
+  }
+  /** impl Slim<1> and impl Slim<2> may have a method of the same name each. Which one is meant? */
+  inImpl(f, want, id) {
+    const { file, recv, name } = this.table.syms[id];
+    const all = recv ? file.impls.get(`${recv}.${name}`) : null;
+    if (!all || all.every((i) => i.type === all[0].type)) return id;
+    const here = file === f && all.find((i) => i.s <= want.node.s && want.node.s < i.e);
+    return here ? here.id : null;
   }
   /** Of several overloads, the one that takes this many arguments; if that is not clear, none. */
   fitting(want, id, seen) {
@@ -656,7 +673,7 @@ export class World {
     const called = fam === 'java' && name.endsWith('()');
     if (called) name = name.slice(0, -2);
     const own = f.top.get(name);
-    if (own !== undefined && table.syms[own].kind !== 'proto') return own;
+    if (own !== undefined && table.syms[own].kind !== 'proto' && (fam !== 'rs' || isInSight(f, name, own))) return own;
     const b = f.bind.get(name);
     if (b?.file && b.name && fam === 'java') {
       // import a.B, or import static a.B.name

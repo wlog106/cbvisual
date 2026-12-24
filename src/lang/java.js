@@ -86,8 +86,11 @@ export function walkJava(root, x) {
         return null;
     }
   };
-  const typeParams = (n) =>
-    each(field(n, 'type_parameters') || NOTHING, (p) => x.scope.set(param(x.text(p.k.find((c) => c.t === 'type_identifier')))));
+  const typeParams = (n) => {
+    const all = field(n, 'type_parameters') || NOTHING;
+    each(all, (p) => x.scope.set(param(x.text(p.k.find((c) => c.t === 'type_identifier')))));
+    each(all, (p) => each(p, (c) => c.t === 'type_bound' && body(c))); // <T extends Closure<?>>
+  };
 
   let inInterface = false;
   const klass = (n) => {
@@ -134,7 +137,11 @@ export function walkJava(root, x) {
     );
     [within, nested, inInterface] = old;
   };
-  const constant = (m, id, owner, s) => x.member(owner, x.text(id), x.table.def(x.f, x.text(id), 'const', m, id, s));
+  const constant = (m, id, owner, s) => {
+    const made = x.table.def(x.f, x.text(id), 'const', m, id, s);
+    x.member(owner, x.text(id), made);
+    return made;
+  };
   const member = (m, owner, s) => {
     if (isClass(m)) klass(m);
     else if (/^(method|constructor|compact_constructor)_declaration$/.test(m.t)) method(m, owner);
@@ -148,7 +155,11 @@ export function walkJava(root, x) {
       const fixed =
         inInterface || (/\bstatic\b/.test(x.text(child(m, 'modifiers'))) && /\bfinal\b/.test(x.text(child(m, 'modifiers'))));
       for (const d of fields(m, 'declarator')) {
-        if (fixed) constant(m, field(d, 'name'), owner, s);
+        if (fixed) {
+          const made = constant(m, field(d, 'name'), owner, s);
+          const type = field(m, 'type');
+          if (!/^(integral|boolean|floating_point)_type$/.test(type.t) && x.text(type) !== 'String') x.f.objects.add(made);
+        }
         body(field(d, 'value'));
       }
     } else body(m);
@@ -208,6 +219,7 @@ export function walkJava(root, x) {
         const m = field(n, 'name');
         const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).length;
         const call = `${x.text(m)}()`;
+        body(field(n, 'type_arguments')); // Collections.<Foo>emptyList()
         if (!o) x.want(m, { types: within }, call, args);
         else {
           body(o);
@@ -296,7 +308,9 @@ export function walkJava(root, x) {
         let s = n.p;
         while (s && s.t !== 'switch_expression') s = s.p;
         const of = valueType(field(s || NOTHING, 'condition'));
-        return each(n, (c) => (c.t === 'identifier' && of ? x.want(c, { types: [of, ...within] }) : body(c)));
+        return each(n, (c) =>
+          c.t === 'identifier' ? x.want(c, { types: [...(of ? [of] : []), ...within], isLabel: true }) : body(c),
+        );
       }
       case 'labeled_statement':
         return each({ k: n.k.slice(1) }, body);

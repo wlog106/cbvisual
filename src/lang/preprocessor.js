@@ -363,16 +363,30 @@ const isDirective = (src, at) => /^[ \t]*#/.test(src.slice(src.lastIndexOf('\n',
  * constructor, makes the parser lose the rest of the class. There only the branch that counts is
  * kept, and the directives go. Everywhere else both branches stay. Offsets stay the same.
  */
-export function joinStatements(f, branches) {
+export function joinStatements(f, branches, defined, note) {
   if (!/^[ \t]*#[ \t]*if/m.test(f.src)) return f.src;
   const lines = f.src.split('\n');
   const code = withoutComments(f.src).split('\n');
   const open = []; // the #if around: { inside: a statement, kept: a branch of it already, on: this branch is kept }
   let before = ''; // the code so far
+  let wasTaken = false; // the directive that goes on
+  let goesOn = false; // a directive that ends in \\, whose next line looks like code
+  let end = 0;
   lines.forEach((line, i) => {
-    const word = /^[ \t]*#[ \t]*(if|elif|else|endif)/.exec(code[i])?.[1];
+    const from = end;
+    end += line.length + 1;
     const group = open.at(-1);
     const blank = () => (lines[i] = ' '.repeat(line.length));
+    /** The directive goes, but the macros that it asks for are used all the same. */
+    const take = () => {
+      for (const m of code[i].matchAll(/[A-Za-z_]\w*/g)) if (defined.names.has(m[0])) note(m[0], from + m.index);
+      blank();
+    };
+    const isPart = goesOn;
+    goesOn = (isPart || /^[ \t]*#/.test(code[i])) && /\\\s*$/.test(code[i]);
+    if (isPart) return void (wasTaken ? take() : group?.inside && !group.on && blank());
+    wasTaken = false;
+    const word = /^[ \t]*#[ \t]*(if|elif|else|endif)/.exec(code[i])?.[1];
     const start = (g) => {
       const isEmpty = /^[ \t]*#[ \t]*(elif|else|endif)/.test(code[i + 1] || '');
       g.on = !g.kept && !isEmpty && branches.level(f, i + 1) !== NO;
@@ -384,12 +398,14 @@ export function joinStatements(f, branches) {
       open.push(next);
       if (inside) {
         start(next);
-        blank();
+        take();
+        wasTaken = true;
       }
     } else if (word) {
       if (word === 'endif') open.pop();
       else if (group?.inside) start(group);
-      if (group?.inside) blank();
+      if (group?.inside) take();
+      wasTaken = Boolean(group?.inside);
     } else if (group?.inside && !group.on) blank();
     else if (code[i].trim()) before = `${before.slice(-3000)}\n${code[i].trimEnd()}`;
   });
