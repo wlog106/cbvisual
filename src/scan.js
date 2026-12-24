@@ -63,7 +63,7 @@ const TEST_NAME = new RegExp(
     '[.-](test|cy)\\.[a-z]+$', // a.test.ts, a-test.js, a.cy.ts
     '[._-]spec\\.([cm]?[jt]sx?|rb|lua)$', // a.spec.ts, a_spec.rb; resource_spec.go is a specification
     '[a-z](Test|Tests|IT)\\.java$', // FooTest.java
-    '[a-z]Tests?\\.cs$|\\.\\w*Tests?(\\.[\\w.]+)?/.*\\.cs$', // FooTests.cs, Shop.UnitTests/Foo.cs
+    '[a-z]Tests?\\.cs$|([a-z]|\\.)(Tests?|Specs)(\\.[\\w.]+)?/.*\\.cs$|\\.tests?/.*\\.cs$', // FooTests.cs, Shop.UnitTests/Foo.cs, Shop.Specs/Foo.cs
     '\\.bats$',
   ].join('|'),
 );

@@ -28,35 +28,65 @@ const rank = (target) => {
 const PROJECT = /(\.csproj|Directory\.Build\.(props|targets))$/i;
 const isIn = (dir, of) => !of || dir === of || dir.startsWith(`${of}/`);
 
+/** The project files of a repository, without what is commented out. */
+export const projectFiles = (manifests) =>
+  manifests
+    .filter((f) => PROJECT.test(f.path))
+    .map((f) => ({ path: f.path, dir: f.dir, isProject: /proj$/i.test(f.path), src: f.src.replace(/<!--[\s\S]*?(-->|$)/g, '') }))
+    .sort((a, b) => a.dir.length - b.dir.length || (a.path < b.path ? -1 : 1));
+/** [{ Include: 'a' }] of every <Tag Include="a" ...>. */
+export const items = (src, tag) =>
+  [...src.matchAll(new RegExp(`<${tag}\\b([^<>]*)>`, 'g'))].map((m) =>
+    Object.fromEntries([...m[1].matchAll(/([\w.]+)\s*=\s*"([^"]*)"/g)].map((a) => [a[1], a[2]])),
+  );
+/** Those that a project is made of: its own, and what stands in the folders above it for all. */
+const madeOf = (files, dir) => files.filter((f) => (f.isProject ? f.dir === dir : isIn(dir, f.dir)));
+
+/** Namespaces that every file looks in when a project asks for it, as those made from a template do. */
+export const SDK = ['', '.Collections.Generic', '.IO', '.Linq', '.Net.Http', '.Threading', '.Threading.Tasks'].map(
+  (s) => `System${s}`,
+);
 /** <Using Include="Shop.Models" />: namespaces that a project looks in without being told in each file. */
-export function usingsIn(manifests, project) {
-  const mine = manifests.filter((f) => PROJECT.test(f.path) && isIn(project, f.dir));
-  const all = mine.flatMap((f) => [...f.src.matchAll(/<Using\s+Include\s*=\s*"([\w.]+)"([^>]*)>/g)]);
-  const isStatic = (m) => /\bStatic\s*=\s*"true"/i.test(m[2]);
-  return { usings: all.filter((m) => !isStatic(m)).map((m) => m[1]), statics: all.filter(isStatic).map((m) => m[1]) };
+export function usingsIn(files, project) {
+  const mine = madeOf(files, project);
+  const usings = new Set(mine.some((f) => /<ImplicitUsings>\s*(enable|true)/i.test(f.src)) ? SDK : []);
+  const statics = new Set();
+  for (const { Include, Remove, Static, Alias } of mine.flatMap((f) => items(f.src, 'Using')))
+    if (Remove) usings.delete(Remove);
+    else if (Include && !Alias) (/^true$/i.test(Static || '') ? statics : usings).add(Include);
+  return { usings: [...usings], statics: [...statics] };
 }
 
-const folder = (dir, target) => path.posix.join('.', dir, target.replaceAll('\\', '/'), '..').replace(/^\.$/, '');
-
 /** (folder of a project) -> the folders of all projects that it refers to, and those that they refer to. */
-export function reachOf(manifests) {
-  const mine = manifests.filter((f) => PROJECT.test(f.path));
-  const projects = mine.filter((f) => /proj$/i.test(f.path));
+export function reachOf(files) {
+  const homes = new Map(); // name of a project -> the folders that have one of that name
+  for (const f of files)
+    if (f.isProject) {
+      const name = path.posix.basename(f.path).replace(/\.\w+$/, '');
+      homes.set(name, [...(homes.get(name) || []), f.dir]);
+    }
+  const dirs = new Set([...homes.values()].flat());
+  const folder = (dir, target) => path.posix.join('.', dir, target, '..').replace(/^\.$/, '');
   const refs = (dir) =>
-    mine
-      .filter((f) => isIn(dir, f.dir) && (f.dir === dir || !/proj$/i.test(f.path)))
-      .flatMap((f) => [
-        ...[...f.src.matchAll(/<ProjectReference\s+Include\s*=\s*"([^"]+)"/g)].map((m) => folder(dir, m[1])),
-        // Some refer to a neighbour as it was released.
-        ...[...f.src.matchAll(/<PackageReference\s+Include\s*=\s*"([^"]+)"/g)].flatMap((m) =>
-          projects.filter((p) => p.dir !== dir && p.path.endsWith(`/${m[1]}.csproj`)).map((p) => p.dir),
-        ),
-      ]);
+    madeOf(files, dir).flatMap((f) => [
+      ...items(f.src, 'ProjectReference').map(({ Include = '' }) => {
+        const [, isHere, target] = /^(\$\(MSBuildThisFileDirectory\))?(.*)$/.exec(Include.replaceAll('\\', '/')) || [];
+        return folder(isHere ? f.dir : dir, target || '');
+      }),
+      // Some refer to a neighbour as it was released.
+      ...items(f.src, 'PackageReference').flatMap(({ Include }) => homes.get(Include) || []),
+    ]);
+  const next = new Map(); // without it, the files are read again for every project that refers to one
+  const nextTo = (dir) => {
+    // What is above a project tells it where to look, also when nothing is there.
+    if (!next.has(dir)) next.set(dir, new Set(refs(dir).filter((to) => dirs.has(to))));
+    return next.get(dir);
+  };
   const memo = new Map();
   return (dir) => {
     if (!memo.has(dir)) {
       const all = new Set([dir]);
-      for (const at of all) for (const to of refs(at)) all.add(to); // a set goes on with what is added on the way
+      for (const at of all) for (const to of nextTo(at)) all.add(to); // a set goes on with what is added on the way
       memo.set(dir, all);
     }
     return memo.get(dir);
@@ -64,27 +94,28 @@ export function reachOf(manifests) {
 }
 
 /** From the project files of a repository: file -> the symbols that are defined for it. */
-export function symbolsFor(manifests) {
-  const read = manifests
-    .filter((f) => PROJECT.test(f.path))
-    .sort((a, b) => a.dir.length - b.dir.length || (a.path < b.path ? -1 : 1));
+export function symbolsFor(files) {
   const memo = new Map();
+  const byDir = new Map();
   return (f) => {
-    const mine = read.filter((m) => isIn(f.dir, m.dir));
-    const key = mine.map((m) => m.path).join('\n');
-    if (!memo.has(key)) memo.set(key, definedIn(mine.map((m) => m.src.replace(/<!--[\s\S]*?-->/g, ''))));
-    return memo.get(key);
+    if (!byDir.has(f.dir)) {
+      const mine = files.filter((m) => isIn(f.dir, m.dir));
+      const key = mine.map((m) => m.path).join('\n');
+      if (!memo.has(key)) memo.set(key, definedIn(mine.map((m) => m.src)));
+      byDir.set(f.dir, memo.get(key));
+    }
+    return byDir.get(f.dir);
   };
 }
 function definedIn(sources) {
   const targets = sources.flatMap((s) =>
-    [...s.matchAll(/<TargetFrameworks?\b[^>]*>([^<]*)</g)].flatMap((m) => m[1].split(';').map((t) => t.trim())),
+    [...s.matchAll(/<TargetFrameworks?\b[^<>]*>([^<]*)</g)].flatMap((m) => m[1].split(';').map((t) => t.trim())),
   );
   const target = targets.filter((t) => /^net/.test(t)).sort((a, b) => rank(b) - rank(a))[0] || 'net8.0';
   const out = new Set(builtIn(target));
   for (const s of sources)
-    for (const group of s.matchAll(/<PropertyGroup\b([^>]*)>([\s\S]*?)<\/PropertyGroup>/g))
-      for (const m of group[2].matchAll(/<DefineConstants\b([^>]*)>([^<]*)</g))
+    for (const group of s.matchAll(/<PropertyGroup\b([^<>]*)>([\s\S]*?)(?:<\/PropertyGroup>|$)/g))
+      for (const m of group[2].matchAll(/<DefineConstants\b([^<>]*)>([^<]*)</g))
         if ([group[1], m[1]].every((c) => holds(c, target)))
           for (const name of m[2].split(/[;,\s]+/)) if (/^\w+$/.test(name)) out.add(name);
   return out;

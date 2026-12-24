@@ -124,7 +124,7 @@ export class Declarer extends Walker {
     if (kind === 'delegate') t.call = this.signature(n, part.ctx);
     else if (list && isRecord)
       for (const p of this.params(list, part.ctx)) this.add({ name: p.name, kind: 'field', type: p.type, at: n.s });
-    if (list && kind !== 'delegate') this.add({ name: '.ctor', kind: 'method', params: this.params(list, part.ctx), generic: [], type: () => selfOf(t), at: n.s }); // prettier-ignore
+    if (list && kind !== 'delegate') this.add({ name: '.ctor', kind: 'method', params: this.params(list, part.ctx), generic: [], type: () => selfOf(t), at: n.s, isMain: true }); // prettier-ignore
     for (const m of (field(n, 'body') || NOTHING).k) this.member(m, t);
     this.ctx = old;
   }
@@ -139,11 +139,11 @@ export class Declarer extends Walker {
   }
   /** Remember a member of the type that is being read. */
   add({ name, sym = -1, params = null, generic = [], at, ...rest }) {
-    const { type: t, part } = this.ctx;
+    const { type: t } = this.ctx;
     const m = { name, sym, params, generic, at, of: t, file: this.f, ...rest };
     if (!t.members.has(name)) t.members.set(name, []);
     t.members.get(name).push(m);
-    if (found(sym)) this.show(m, part);
+    if (found(sym)) this.show(m);
     return m;
   }
   show(m) {
@@ -200,6 +200,7 @@ export class Declarer extends Walker {
       const sign = this.signature(m, ctx);
       const isExplicit = child(m, 'explicit_interface_specifier'); // known only by the interface
       const made = { name: isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id), kind: 'method', sym: def('method'), ...sign };
+      if (isStat && made.name === 'Main' && isEntry(this.text(field(m, 'returns') || field(m, 'type')), this.text(field(m, 'parameters')))) f.entry = true;
       this.add({ ...made, at: id.s, isStatic: isStat, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis) }); // prettier-ignore
     } else if (m.t === 'constructor_declaration') {
       if (mods.has('static')) this.show({ sym: def('constructor'), of: t, at: id.s, kind: 'method', params: [], generic: [] });
@@ -229,3 +230,8 @@ export class Declarer extends Walker {
     } else if (m.t === 'event_declaration' && id) this.add({ name: this.text(id), kind: 'field', type: this.lazy(field(m, 'type'), ctx), at: id.s }); // prettier-ignore
   }
 }
+
+/** Is a static Main with this result and these parameters where a program starts? */
+const isEntry = (result, params) =>
+  /^(void|int|([\w.]+\.)?Task(\s*<\s*int\s*>)?)$/.test(result) &&
+  /^\(\s*((params\s+)?(System\.)?[sS]tring\s*\[\s*\]\??\s*@?\w+\s*)?\)$/.test(params);

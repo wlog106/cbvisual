@@ -12,7 +12,15 @@ import { walkRust } from './rust.js';
 import { walkJava } from './java.js';
 import { walkBash } from './bash.js';
 
-const WALK = { c: walkC, py: walkPython, js: walkJavascript, rs: walkRust, java: walkJava, sh: walkBash };
+const WALK = {
+  __proto__: null,
+  c: walkC,
+  py: walkPython,
+  js: walkJavascript,
+  rs: walkRust,
+  java: walkJava,
+  sh: walkBash,
+};
 
 class Scope {
   constructor(up) {

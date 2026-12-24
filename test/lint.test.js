@@ -76,6 +76,28 @@ run(
   ['if (id >= 0) f()', 'const x = id >= 0 ? 1 : 2', 'if (0 <= id) f()', 'if (sym.parent >= 0) f()', 'if (this.find(x) >= 0) f()'],
 );
 
+run(
+  'no-extra-arguments',
+  [
+    'class A { f(a) {} g() { this.f(1); } }',
+    'class A { f(...a) {} g() { this.f(1, 2); } }',
+    'class A { f() { return arguments; } g() { this.f(1, 2); } }',
+    'class A { constructor(go) { this.go = go; } g() { this.go(1, 2); } }',
+  ],
+  ['class A { late(args) {} g() { this.late(args, hit); } }'],
+);
+
+run(
+  'names-are-not-keys',
+  [
+    'const A = new Map(); A.get(name)',
+    'const A = [1, 2]; A[i]',
+    "const A = { b: 1 }; A['b']",
+    'const A = { __proto__: null, b: 1 }; A[name]',
+  ],
+  ['const A = { b: 1 }; A[name]', 'const A = Object.fromEntries(all); A[t.x]'],
+);
+
 test('CI runs Actions by commit, for a tag can be moved to other code', () => {
   const dir = new URL('../.github/workflows/', import.meta.url);
   for (const file of fs.readdirSync(dir))

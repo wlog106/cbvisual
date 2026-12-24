@@ -407,17 +407,23 @@ test('c#: classes of files, summaries, entry points', async () => {
   assert.equal(about(nested), '');
   assert.equal(about(`/// <summary>Reads the <c>zones</c>.<list><item>a</item></list></summary>\n${nested}`), 'Reads the zones.');
 
+  const long = '/// <summary>Reads zones.</summary>\n[Map(\n  typeof(B),\n  new[] { 1 }\n)]\npublic class A { }\nclass B { }\n';
+  assert.equal(about(long), 'Reads zones.');
+
   const files = {
     'A.cs': 'class A {\n  static async Task<int> Main(string[] args) => 0;\n}\n',
     'B.cs': 'using System;\nConsole.WriteLine("a program without a class");\n',
     'C.cs': 'class C {\n  void Main() { }\n}\n',
+    'D.cs': 'class D { [STAThread] static void Main() { } }\n',
+    'E.cs': 'class E {\n  static async System.Threading.Tasks.Task Main(params string[] args) { }\n}\n',
+    'F.cs': 'class F {\n  static void Main(int depth, object x) { }\n  /*\n  static void Main() { }\n  */\n}\n',
   };
   await withProject(files, async (dir) => {
     const { table } = await analyse(dir);
     markEntries(table.files);
     assert.deepEqual(
       table.files.filter((f) => f.entry).map((f) => f.path),
-      ['A.cs', 'B.cs'],
+      ['A.cs', 'B.cs', 'D.cs', 'E.cs'],
     );
   });
 });
@@ -456,6 +462,89 @@ test('c#: strings of all kinds are coloured as strings', () => {
   assert.notEqual(colourOf(2, 'yes'), colourOf(0, 'C:'));
   assert.equal(colourOf(2, 'var'), colourOf(0, 'var'));
   assert.equal(colourOf(4, 'int'), colourOf(0, 'var'));
+});
+
+test('c#: project files are read as what they are', () =>
+  check(
+    {
+      // Refers to a neighbour from the file for all: once it was looked for again below every folder it led to.
+      'Directory.Build.props':
+        '<Project><ItemGroup><ProjectReference Include="$(MSBuildThisFileDirectory)tools\\Tools.csproj" />' +
+        '<ProjectReference Include="lost\\Lost.csproj" /></ItemGroup></Project>\n',
+      'tools/Tools.csproj': project('<!-- <ProjectReference Include="../b/B.csproj" /> -->'),
+      'tools/Tool.cs': 'namespace Tools; public class Tool { public static void Run() { } }\n',
+      'a/A.csproj': project(
+        '<ProjectReference Condition="true" Include="../b/B.csproj" /><Using Static="true" Include="Tools.Tool" />',
+      ),
+      'a/A.cs': 'class A { void Go(BB.B b) { Run(); b.Do(); } }\n',
+      'b/B.csproj': project('<!-- <Using Include="Tools" /> -->'),
+      'b/B.cs': 'namespace BB; public class B { public void Do() => Tool.Run(); }\n',
+    },
+    { 'a/A.cs:1 Run': 'tools/Tool.cs:1', 'a/A.cs:1 Do': 'b/B.cs:1', 'b/B.cs:1 Run': null },
+  ));
+
+test('c#: a project can ask for Linq without saying so in any file', () => {
+  const files = (implicit) => ({
+    'A.csproj': `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><ImplicitUsings>${implicit}</ImplicitUsings></PropertyGroup></Project>\n`,
+    'X.cs': 'namespace Lib; static class X { public static bool Any(this System.Collections.IEnumerable all) => true; }\n',
+    'B.cs': 'using Lib;\nclass B { bool Go(List<int> l) => l.Any(); }\n',
+  });
+  return Promise.all([check(files('enable'), { 'B.cs:2 Any': null }), check(files('disable'), { 'B.cs:2 Any': 'X.cs:1' })]);
+});
+
+test('c#: a constructor above is given functions as any other', () =>
+  check(
+    {
+      'A.cs': text`
+class T { public void Hit() { } public void Miss() { } }
+class B { protected B(System.Action<T> a) { } }
+class C : B { C() : base(t => t.Hit()) { } }
+class D() : B(t => t.Miss()) { }
+`,
+    },
+    { 'A.cs:3 Hit': 'A.cs:1', 'A.cs:4 Miss': 'A.cs:1' },
+  ));
+
+test('c#: a record is taken apart as it is declared, whatever other constructors it has', () =>
+  check(
+    {
+      'A.cs': 'partial record R { public R(Foo a, Foo b) : this(new Bar(), new Bar()) { } }\n',
+      'B.cs': 'partial record R(Bar a, Bar b);\nclass Foo { public void F() { } }\nclass Bar {\n  public void F() { } }\n',
+      'C.cs': 'class C { void Go(R r) { var (x, y) = r; x.F(); } }\n',
+    },
+    { 'C.cs:1 F': 'B.cs:4' },
+  ));
+
+test('c#: variables may have the names that every object has', () =>
+  check(
+    { 'A.cs': 'class A {\n  void K() { }\n  void Z(valueOf a, toString b, constructor c) { var d = a + b + c; K(); }\n}\n' },
+    { 'A.cs:3 K': 'A.cs:2' },
+  ));
+
+test('c#: nothing that is written makes it run for ever, or stops it', async () => {
+  const many = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join('\n');
+  const deep = (x) => `${'IEnumerable<'.repeat(60)}${x}${'>'.repeat(60)}`;
+  const files = {
+    'chain.cs': `class K0 { }\n${many(8000, (i) => `class K${i + 1} : K${i} { }`)}\n`,
+    'deep.cs': `class A { }\nclass B { }\nclass Q { void F(${deep('B')} b) { } void F(string s) { } void G(${deep('A')} a) { F(a); } }\n`,
+    'wide.cs': `interface IO {\n${many(3000, (i) => `void F(T${i} a);`)}\n}\nclass O : IO {\n${many(3000, (i) => `public void F(T${i} a, int b) { }`)}\n}\n`,
+  };
+  for (let i = 0; i < 400; i++) {
+    const refs = many(
+      20,
+      (j) => `<ProjectReference Include="..\\p${(i + j) % 400}\\p.csproj" /><PackageReference Include="P${j}" />`,
+    );
+    files[`p${i}/p.csproj`] = project(refs);
+    files[`p${i}/a.cs`] = `class P${i} { void Go(P${(i + 7) % 400} other) => other.Go(null); }\n`;
+  }
+  await withProject(files, async (dir) => {
+    const started = process.cpuUsage(); // and not the clock, for other tests run at the same moment
+    const { table } = await analyse(dir);
+    const { user } = process.cpuUsage(started);
+    assert.ok(user < 15e6, `${user / 1e6} s`);
+    const refs = table.files.filter((f) => f.path.startsWith('p') && f.refs.length).length;
+    assert.equal(refs, 400);
+  });
 });
 
 test('c#: half a file is no reason to stop', async () => {

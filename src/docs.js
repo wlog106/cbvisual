@@ -78,8 +78,14 @@ export function summarise(f) {
 function ofType(src, stem) {
   let about = [];
   let first = null;
+  let open = 0; // brackets of an attribute that goes over several lines
+  const count = (text) => (text.match(/\[/g)?.length || 0) - (text.match(/\]/g)?.length || 0);
   for (const line of src.split('\n')) {
     const text = line.trim();
+    if (open > 0 || /^\[/.test(text)) {
+      open = Math.max(0, open + count(text));
+      if (open > 0 || /\]$/.test(text)) continue;
+    }
     if (text.startsWith('///')) about.push(text.replace(/^\/\/\/ ?/, ''));
     else if (text && !/^(\/\/|#|\[)/.test(text)) {
       const [, indent, name] =

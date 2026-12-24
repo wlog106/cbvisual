@@ -54,12 +54,12 @@ export default [
   {
     files: ['src/**', 'bin/**', 'viewer/**'],
     plugins: { cbvisual },
-    rules: { 'cbvisual/match-may-fail': 'error', 'cbvisual/url-may-throw': 'error' },
+    rules: { 'cbvisual/match-may-fail': 'error', 'cbvisual/url-may-throw': 'error', 'cbvisual/no-extra-arguments': 'error' },
   },
   {
     files: ['src/lang/**'],
     plugins: { cbvisual },
-    rules: { 'cbvisual/null-is-not-an-id': 'error' },
+    rules: { 'cbvisual/null-is-not-an-id': 'error', 'cbvisual/names-are-not-keys': 'error' },
   },
   {
     files: ['viewer/**/*.js'],

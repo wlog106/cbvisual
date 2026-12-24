@@ -69,9 +69,9 @@ export function untagged(text) {
             .split('.')
             .at(-1),
     )
-    .replace(/<\/?(para|list)\b[^>]*>/g, '\n\n')
-    .replace(/<\/?(item|code|br)\b[^>]*>/g, '\n')
-    .replace(/<\/?[a-z]+\b[^>]*>/g, '')
+    .replace(/<\/?(para|list)\b[^<>]*>/g, '\n\n')
+    .replace(/<\/?(item|code|br)\b[^<>]*>/g, '\n')
+    .replace(/<\/?[a-z]+\b[^<>]*>/g, '')
     .replace(/&(lt|gt|amp|quot|apos);/g, (_, name) => ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" })[name]);
 }
 

@@ -121,10 +121,13 @@ export class Reader extends Caller {
         const main = t.members.get('.ctor')?.find((m) => m.at === n.s);
         if (n.t === 'delegate_declaration') this.type_(field(n, 'type'));
         if (list) this.declareParams(list, n.t === 'delegate_declaration' ? t.call : main);
+        let above = null;
         for (const b of (child(n, 'base_list') || NOTHING).k) {
-          if (b.t === 'primary_constructor_base_type') each(b, (k) => (k.t === 'argument_list' ? this.args(k) : this.type_(k)));
-          else if (b.t === 'argument_list') this.args(b);
-          else this.type_(b);
+          const inner = b.t === 'primary_constructor_base_type' ? b.k : [b];
+          for (const k of inner) {
+            if (k.t === 'argument_list') this.given(k, above);
+            else above = this.type_(k);
+          }
         }
         for (const m of (field(n, 'body') || NOTHING).k) this.member(m, t);
       }, part.ctx),
@@ -196,12 +199,9 @@ export class Reader extends Caller {
   chained(n, t) {
     const list = child(n, 'argument_list');
     const m = /\b(this|base)\s*$/.exec(this.f.src.slice(n.s, list?.s ?? n.e));
-    const args = this.args(list, true);
     const type = m && (m[1] === 'this' ? selfOf(t) : this.baseOf(t));
-    const at = m && { s: n.s + m.index, e: n.s + m.index + 4 };
-    const hit = type?.d && this.pick(this.program.members({ d: type.d, args: type.args, own: true }, '.ctor').filter((x) => x.on.d === type.d), args); // prettier-ignore
-    if (hit) this.note(at, hit.m.sym);
-    this.late(args, hit);
+    const hit = this.given(list, type);
+    if (hit) this.note({ s: n.s + m.index, e: n.s + m.index + 4 }, hit.m.sym);
   }
   baseOf(t) {
     return this.program.basesOf(t).find((b) => !b.d || /^(class|record)$/.test(b.d.kind)) || null;
@@ -450,13 +450,18 @@ export class Reader extends Caller {
   }
   made(n, type) {
     const list = field(n, 'arguments') || child(n, 'argument_list');
+    this.given(list, type);
+    this.initialised(field(n, 'initializer') || child(n, 'initializer_expression'), type);
+  }
+  /** What a constructor is given; the constructor, if it is known which. */
+  given(list, type) {
     const args = this.args(list, true);
     if (type?.d?.call) return void this.lateFor(args, [{ type: () => type }], new Map());
     const hits = type?.d ? (type.d.members.get('.ctor') || []).map((m) => ({ m, on: type })) : [];
-    const hit = hits.length && this.pick(hits, args);
+    const hit = hits.length ? this.pick(hits, args) : null;
     if (hit) this.lateFor(args, hit.m.params, bindings(type));
     this.late(args);
-    this.initialised(field(n, 'initializer') || child(n, 'initializer_expression'), type);
+    return hit;
   }
   /** { Name = value, [key] = value } or { item, item } */
   initialised(n, type) {
@@ -567,7 +572,7 @@ export class Reader extends Caller {
     if (type.x === '(,)' || type.x === 'KeyValuePair') return type.args[i] || null;
     const take = this.membersOf(type, 'Deconstruct').filter((x) => x.m.params.length === count);
     if (take.length === 1) return put(take[0].m.params[i].type(), bindings(take[0].on));
-    const main = type.d?.isRecord && type.d.members.get('.ctor')?.find((m) => m.params.length === count);
+    const main = type.d?.isRecord && type.d.members.get('.ctor')?.find((m) => m.isMain && m.params.length === count);
     return main ? put(main.params[i].type(), bindings(type)) : null;
   }
   /** var (a, (b, c)) */

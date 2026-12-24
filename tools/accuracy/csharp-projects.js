@@ -2,9 +2,8 @@
 // they are only read here: which files, which other projects, and what is defined.
 import fs from 'node:fs';
 import path from 'node:path';
-import { symbolsFor } from '../../src/lang/csharp-if.js';
+import { SDK, items, projectFiles, symbolsFor } from '../../src/lang/csharp-if.js';
 
-const SDK = 'System System.Collections.Generic System.IO System.Linq System.Net.Http System.Threading System.Threading.Tasks';
 const join = (...parts) => path.posix.normalize(path.posix.join(...parts)).replace(/^\.\/?/, '');
 const unix = (p) => p.replaceAll('\\', '/').replace(/\$\(MSBuildThisFileDirectory\)/g, './');
 
@@ -16,12 +15,6 @@ const glob = (pattern) =>
       .replace(/\*\*\/|\*\*|\*|\?/g, (x) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*' })[x] || '[^/]')}$`,
     'i',
   );
-/** [{ Include: 'a' }] of every <Tag Include="a" ...>. */
-const items = (src, tag) =>
-  [...src.matchAll(new RegExp(`<${tag}\\b([^>]*)>`, 'g'))].map((m) =>
-    Object.fromEntries([...m[1].matchAll(/([\w.]+)\s*=\s*"([^"]*)"/g)].map((a) => [a[1], a[2]])),
-  );
-
 /** @returns {{ name: string, files: string[], own: string[], defines: string[], usings: string[], refs: string[] }[]} */
 export function projectsOf(root) {
   const all = fs
@@ -30,12 +23,15 @@ export function projectsOf(root) {
     .map((e) => path.relative(root, path.join(e.parentPath, e.name)).split(path.sep).join('/'))
     .sort();
   const files = all.filter((p) => p.endsWith('.cs'));
-  const manifests = all
-    .filter((p) => /(\.csproj|Directory\.Build\.(props|targets))$/i.test(p))
-    .map((p) => {
-      const dir = path.posix.dirname(p).replace(/^\.$/, '');
-      return { path: p, dir, src: fs.readFileSync(path.join(root, p), 'utf8').replace(/<!--[\s\S]*?-->/g, '') };
-    });
+  const manifests = projectFiles(
+    all
+      .filter((p) => /\.(csproj|props|targets)$/i.test(p))
+      .map((p) => ({
+        path: p,
+        dir: path.posix.dirname(p).replace(/^\.$/, ''),
+        src: fs.readFileSync(path.join(root, p), 'utf8'),
+      })),
+  );
   const symbols = symbolsFor(manifests);
   const inside = (p, dir) => !dir || p.startsWith(`${dir}/`);
   const projects = manifests.filter((m) => m.path.endsWith('.csproj'));
@@ -52,7 +48,7 @@ export function projectsOf(root) {
           const test = glob(join(pattern.includes('MSBuildThisFile') ? m.dir : p.dir, unix(pattern)));
           for (const f of files) if (test.test(f)) list[Include ? 'add' : 'delete'](f);
         }
-    const usings = new Set(mine.some((m) => /<ImplicitUsings>\s*(enable|true)/i.test(m.src)) ? SDK.split(' ') : []);
+    const usings = new Set(mine.some((m) => /<ImplicitUsings>\s*(enable|true)/i.test(m.src)) ? SDK : []);
     for (const m of mine)
       for (const { Include, Remove, Static } of items(m.src, 'Using'))
         if (Remove) usings.delete(Remove);

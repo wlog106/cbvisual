@@ -25,7 +25,7 @@ export const ELEMENTS = {
   ),
 };
 /** The type of `a + b` for two numbers. */
-export const together = (a, b) => (WIDER[a.x]?.has(b.x) ? b : WIDER[b.x]?.has(a.x) ? a : null);
+export const together = (a, b) => (WIDER.get(a.x)?.has(b.x) ? b : WIDER.get(b.x)?.has(a.x) ? a : null);
 const PLAIN = set('sbyte byte short ushort int uint long ulong float double decimal bool char string');
 /** Enums of the library. */
 export const ENUMS = set(
@@ -52,7 +52,7 @@ export function withoutTask(type) {
 }
 
 /** Can `from` be given where one of these numbers is wanted? As the language has it, not by size. */
-const WIDER = Object.fromEntries(
+const WIDER = new Map(
   Object.entries({
     sbyte: 'short int long float double decimal',
     byte: 'short ushort int uint long ulong float double decimal',
@@ -150,17 +150,17 @@ export function conversion(from, to, place, isPlain = false) {
   }
   if (PLAIN.has(from.x) && PLAIN.has(to.x)) {
     if (from.x === 'int' && /^(s?byte|u?short|uint|ulong)$/.test(to.x)) return from.isWritten ? 2 : null; // f(1) may take a byte
-    return WIDER[from.x]?.has(to.x) ? 2 : 0;
+    return WIDER.get(from.x)?.has(to.x) ? 2 : 0;
   }
-  if (to.x === 'BigInteger' && WIDER[from.x]) return WIDER[from.x].has('decimal') ? 2 : 0;
+  if (to.x === 'BigInteger' && WIDER.has(from.x)) return WIDER.get(from.x).has('decimal') ? 2 : 0;
   if (/^(Span|\[\])$/.test(from.x) && /Span$/.test(to.x)) return withArguments({ ...from, x: 'Span' }, to, place) && 2;
   if (from.x === 'string' && to.x === 'ReadOnlySpan') return 2;
   if (ENUMS.has(from.x)) return /^(Enum|ValueType)$/.test(to.x) ? 2 : /^I[A-Z]/.test(to.x) ? null : 0;
   if (PLAIN.has(to.x) || from.x === '{}' || isClosed(to) || (to.x === '[]' && from.x !== '[]')) return 0;
   if (/^I[A-Z][a-z]/.test(from.x) && !/^I[A-Z][a-z]/.test(to.x)) return 0; // an interface is no class
-  if (ABOVE[from.x] && ELEMENTS.pairs.has(to.x)) return 0;
+  if (ABOVE.has(from.x) && ELEMENTS.pairs.has(to.x)) return 0;
   if (ELEMENTS.pairs.has(from.x)) return pairsTo(from, to, place);
-  if (ABOVE[from.x] && ELEMENTS.lists.has(to.x)) return ABOVE[from.x].has(to.x) ? withArguments(from, to, place) && 2 : 0;
+  if (ABOVE.has(from.x) && ELEMENTS.lists.has(to.x)) return ABOVE.get(from.x).has(to.x) ? withArguments(from, to, place) && 2 : 0;
   if (from.x === 'string')
     return OF_STRING.has(to.x) ? 2 : !isInterface(to) || ELEMENTS.lists.has(to.x) || ELEMENTS.pairs.has(to.x) ? 0 : null;
   if (PLAIN.has(from.x) || STRUCTS.has(from.x))
@@ -173,7 +173,7 @@ export function conversion(from, to, place, isPlain = false) {
 const LIST = 'IList ICollection IReadOnlyList IReadOnlyCollection IEnumerable';
 const SET = 'ISet ICollection IReadOnlyCollection IReadOnlySet IEnumerable';
 /** What collections are as well. */
-const ABOVE = Object.fromEntries(
+const ABOVE = new Map(
   Object.entries({
     List: LIST,
     Collection: LIST,
@@ -196,8 +196,18 @@ function pairsTo(from, to, place) {
   if (!/^(IEnumerable|ICollection|IReadOnlyCollection)$/.test(to.x)) return ELEMENTS.lists.has(to.x) ? 0 : null;
   return withArguments({ x: 'IEnumerable', args: [simple('KeyValuePair', from.args)] }, to, place) && 2;
 }
+let depth = 0;
 /** List<A> for List<B>. */
 function withArguments(from, to, place) {
+  if (depth > 6) return null; // each level is looked at both ways, so the work doubles with it
+  depth++;
+  try {
+    return eachArgument(from, to, place);
+  } finally {
+    depth--;
+  }
+}
+function eachArgument(from, to, place) {
   const [n, m] = [from.args?.length || 0, to.args?.length || 0];
   if (n !== m) {
     if (/^(Func|Action|ValueTask)$/.test(from.x) || (n && m)) return 0;

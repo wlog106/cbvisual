@@ -1,5 +1,7 @@
 // Project lint rules. Each one exists because the mistake it catches was made here once, or would
 // be a security hole. When a bug is fixed, ask whether a rule here (or a test) can keep it fixed.
+import fs from 'node:fs';
+import path from 'node:path';
 
 const WORDY = /\p{L}{2}/u;
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
@@ -152,6 +154,74 @@ const nullIsNotAnId = {
   },
 };
 
+/** `this.late(args, hit)` was written, and late took only args: what it was given for nothing was missing arrows. */
+const noExtraArguments = {
+  meta: { type: 'problem', schema: [], messages: { extra: '{{name}} takes {{most}} at most; the rest is ignored' } },
+  create(context) {
+    const parse = (text) => context.languageOptions.parser.parse(text, { ecmaVersion: 'latest', sourceType: 'module' });
+    const known = methodsIn(path.dirname(context.filename), parse, context.sourceCode.ast);
+    return {
+      'CallExpression[callee.object.type="ThisExpression"][callee.computed=false]'(node) {
+        const { name } = node.callee.property;
+        const most = known.get(name) ?? Infinity;
+        if (node.arguments.length > most) context.report({ node, messageId: 'extra', data: { name, most: String(most) } });
+      },
+    };
+  },
+};
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const folders = new Map();
+/** name -> how many arguments a method of that name takes at most, in the files of a folder: classes there build on each other. */
+function methodsIn(dir, parse, ast) {
+  const read = (trees) => {
+    const out = new Map();
+    const visit = (n) => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) return void n.forEach(visit);
+      if (n.type === 'MethodDefinition' || (n.type === 'PropertyDefinition' && n.value?.params)) {
+        const { params, body } = n.value;
+        const isOpen =
+          params.at(-1)?.type === 'RestElement' ||
+          /"name":"arguments"/.test(JSON.stringify(body, (key, v) => (key === 'parent' ? null : v)));
+        out.set(n.key.name, Math.max(out.get(n.key.name) ?? 0, isOpen ? Infinity : params.length));
+      } else if (n.type === 'PropertyDefinition') out.set(n.key.name, Infinity);
+      // A function that is kept in a property: this.onpick = (id) => ...
+      if (n.type === 'AssignmentExpression' && n.left.object?.type === 'ThisExpression') out.set(n.left.property.name, Infinity);
+      for (const [key, value] of Object.entries(n)) if (key !== 'parent') visit(value);
+    };
+    trees.forEach(visit);
+    return out;
+  };
+  if (!dir.startsWith(`${ROOT}${path.sep}`)) return read([ast]);
+  if (!folders.has(dir)) {
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js'));
+    folders.set(dir, read(files.map((f) => parse(fs.readFileSync(path.join(dir, f), 'utf8')))));
+  }
+  return folders.get(dir);
+}
+
+/** A variable may be called toString or constructor, and every plain object has something of that name. */
+const namesAreNotKeys = {
+  meta: { type: 'problem', schema: [], messages: { map: '{{name}} is asked for names from outside. Make it a Map' } },
+  create(context) {
+    const tables = new Set();
+    const isObject = (n) =>
+      n?.type === 'ObjectExpression' ||
+      (n?.type === 'CallExpression' && n.callee.object?.name === 'Object' && n.callee.property?.name === 'fromEntries');
+    return {
+      'Program > VariableDeclaration > VariableDeclarator, Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator'(
+        n,
+      ) {
+        const isBare = n.init?.properties?.some((p) => p.key?.name === '__proto__');
+        if (isObject(n.init) && !isBare) tables.add(n.id.name);
+      },
+      'MemberExpression[computed=true][property.type!="Literal"]'(node) {
+        if (tables.has(node.object.name)) context.report({ node, messageId: 'map', data: { name: node.object.name } });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'cbvisual' },
   rules: {
@@ -162,5 +232,7 @@ export default {
     'match-may-fail': matchMayFail,
     'url-may-throw': urlMayThrow,
     'null-is-not-an-id': nullIsNotAnId,
+    'no-extra-arguments': noExtraArguments,
+    'names-are-not-keys': namesAreNotKeys,
   },
 };

@@ -1,11 +1,12 @@
 // What the C# files of a repository declare, and what a name means at one place in them: types by namespace,
 // by nesting and by `using`, and the members that a type has from those above it.
 import { field, parse } from '../parse.js';
-import { choose, reachOf, symbolsFor, usingsIn } from './csharp-if.js';
+import { choose, projectFiles, reachOf, symbolsFor, usingsIn } from './csharp-if.js';
 import { SKIP, common, each, found } from './walk.js';
 import { conversion, isInterface, maybe, same, simple } from './csharp-types.js';
 
 const GENERATED = 2; // as in scan.js
+const MOST_ABOVE = 200; // types that one type builds on
 
 /** Everything that the files declare, and how names lead to it. */
 export class Program {
@@ -19,7 +20,8 @@ export class Program {
       .filter((f) => /\.(cs|vb|fs)proj$/.test(f.path))
       .map((f) => f.dir)
       .sort((a, b) => b.length - a.length);
-    this.symbols = symbolsFor(table.manifests);
+    this.files = projectFiles(table.manifests);
+    this.symbols = symbolsFor(this.files);
     // Parts of .NET that are written out for older versions of it, and belong to no project by their place.
     this.isSpare = (f) => this.projects.length > 0 && !this.projects.some((d) => !d || f.path.startsWith(`${d}/`));
     for (const f of files) f.project = this.projects.find((d) => !d || f.path.startsWith(`${d}/`)) ?? '';
@@ -36,7 +38,7 @@ export class Program {
   }
   globalOf(f) {
     if (!this.global.has(f.project)) {
-      const { usings, statics } = usingsIn(this.table.manifests, f.project);
+      const { usings, statics } = usingsIn(this.files, f.project);
       this.global.set(f.project, { usings, aliases: new Map(), statics: statics.map((full) => ({ full })) });
     }
     return this.global.get(f.project);
@@ -45,7 +47,7 @@ export class Program {
   /** May code in one file use what is in another, going by the projects that they are in? */
   reaches(f, other) {
     if (f.project === other.project || this.isSpare(other)) return true;
-    this.reach ||= reachOf(this.table.manifests);
+    this.reach ||= reachOf(this.files);
     return this.reach(f.project).has(other.project);
   }
 
@@ -77,7 +79,11 @@ export class Program {
       t.isSpare = this.isSpare(t.file) && /^System\b/.test(spaceOf(t));
       for (const part of t.parts) for (const s of part.inner) table.syms[s].parent = part.sym;
       for (const list of t.members.values())
-        for (const m of list) if (m.isExtension) this.extensions.set(m.name, [...(this.extensions.get(m.name) || []), m]);
+        for (const m of list) {
+          if (!m.isExtension) continue;
+          if (!this.extensions.has(m.name)) this.extensions.set(m.name, []);
+          this.extensions.get(m.name).push(m);
+        }
     }
     for (const list of this.extensions.values()) list.sort(byPlace);
   }
@@ -110,13 +116,16 @@ export class Program {
   above(type) {
     const out = [];
     const seen = new Set();
-    const visit = (x) => {
-      if (!x || (x.d && seen.has(x.d))) return;
-      if (x.d) seen.add(x.d);
+    const next = [type]; // a list, for a function that calls itself runs out of stack before a silly file runs out of classes
+    while (next.length && out.length < MOST_ABOVE) {
+      const x = next.pop();
+      if (!x || seen.has(x.d)) continue;
       out.push(x);
-      if (x.d) for (const b of this.basesOf(x.d)) visit(put(b, bindings(x)));
-    };
-    visit(type);
+      if (!x.d) continue;
+      seen.add(x.d);
+      const known = bindings(x);
+      for (const b of this.basesOf(x.d).toReversed()) next.push(put(b, known));
+    }
     return out;
   }
   /** Is a type of another project or library above it, so that it may have members that are not known here? */
@@ -149,22 +158,28 @@ export class Program {
     return null;
   }
 
+  /** What builds on what: the types, and the methods that stand in for others. */
   family() {
+    for (const t of this.types) this.table.guard(t.file, () => this.familyOf(t));
+  }
+  familyOf(t) {
     const { kin } = this.table;
-    for (const t of this.types) {
-      for (const b of this.basesOf(t)) if (b.d && b.d !== t) kin.push([t.sym, b.d.sym]);
-      const self = selfOf(t);
-      const up = this.above(self).slice(1).filter((x) => x.d); // prettier-ignore
-      for (const list of t.members.values())
-        for (const m of list) {
-          if (m.sym < 0 || m.kind === 'const') continue;
-          for (const x of up) {
-            const theirs = (x.d.members.get(m.name) || []).find(
-              (o) => found(o.sym) && overrides({ m, on: self }, { m: o, on: x }),
-            );
-            if (theirs && theirs.kind === m.kind) kin.push([m.sym, theirs.sym]);
-          }
+    for (const b of this.basesOf(t)) if (b.d && b.d !== t) kin.push([t.sym, b.d.sym]);
+    const self = selfOf(t);
+    const up = this.above(self).filter((x) => x.d && x.d !== t);
+    for (const [name, list] of t.members) {
+      const mine = list.filter((m) => found(m.sym) && m.kind !== 'const');
+      if (!mine.length) continue;
+      for (const x of up) {
+        const theirs = Map.groupBy(
+          (x.d.members.get(name) || []).filter((o) => found(o.sym)),
+          (o) => o.params?.length,
+        );
+        for (const m of mine) {
+          const hit = theirs.get(m.params?.length)?.find((o) => overrides({ m, on: self }, { m: o, on: x }));
+          if (hit?.kind === m.kind) kin.push([m.sym, hit.sym]);
         }
+      }
     }
   }
 }

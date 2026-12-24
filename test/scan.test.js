@@ -42,6 +42,9 @@ test('files are put in the right class', () => {
     'docs/source/conf.py': CLASS.docs,
     'src/UnitTests/Bug.cs': CLASS.test,
     'src/IntegrationTests/Fixtures.cs': CLASS.test,
+    'ShopTests/Helper.cs': CLASS.test,
+    'Shop.Specs/Helper.cs': CLASS.test,
+    'src/shop.tests/Helper.cs': CLASS.test,
     'integration-tests/run.py': CLASS.test,
     'src/contests/Contest.cs': CLASS.code,
     // Tests are hidden at first: whole libraries once vanished because of the name of their folder.
@@ -525,15 +528,22 @@ test('no file is read for minutes, whatever is repeated in it', async () => {
     "'",
     '`',
     '<!--',
+    '<a',
+    '[a]\n\n',
+    '/// <summary>a</summary>\n[a]\n\n',
+    '<Using ',
+    '<PropertyGroup>',
   ];
   const slow = [];
   await Promise.all(
     pieces.map((piece) => {
       const src = `x\n${piece.repeat(Math.ceil(120_000 / piece.length))}\nx`;
-      const files = Object.fromEntries(['a.h', 'b.cpp', 'c.py', 'd.js', 'e.md', 'f.go', 'g.sh'].map((name) => [name, src]));
+      const files = Object.fromEntries(
+        ['a.h', 'b.cpp', 'c.py', 'd.js', 'e.md', 'f.go', 'g.sh', 'h.cs', 'i.java', 'j.csproj'].map((name) => [name, src]),
+      );
       return withProject(files, (dir) => {
         const start = performance.now();
-        scan(dir, {});
+        for (const f of scan(dir, {}).files) summarise(f);
         const ms = performance.now() - start;
         if (ms > 1500) slow.push([piece, Math.round(ms)]);
       });

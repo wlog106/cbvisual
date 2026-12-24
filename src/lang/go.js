@@ -15,6 +15,7 @@ const NAMED = 'n',
   PKG = 'p';
 // What well-known interfaces from outside ask for, since others are often built from them.
 const KNOWN = {
+  __proto__: null,
   error: ['Error'],
   any: [],
   'fmt.Stringer': ['String'],

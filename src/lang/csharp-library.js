@@ -139,7 +139,7 @@ export function memberOutside(on, name, args, reader, given = null) {
     if (name === 'ToListAsync' || name === 'ToArrayAsync') return simple('Task', [simple('List', [of])]);
     if (name === 'Select' || name === 'ConvertAll') return list(read(of, simple('int'))[0] || given?.at(-1));
     if (name === 'SelectMany') {
-      const results = args.map((a, i) => (a.isWaiting ? firstOf(a, i, results_(args), of, reader) : null));
+      const results = args.map((a, i) => (a.isWaiting ? firstOf(a, i, args, of, reader) : null));
       return list(args.length > 1 ? results.at(-1) : elementOf(results[0], program));
     }
     if (name === 'GroupBy') return list(simple('IGrouping', [read(of)[0], of]));
@@ -161,7 +161,6 @@ export function memberOutside(on, name, args, reader, given = null) {
   if (NUMBER.has(name)) return simple('int');
   return null;
 }
-const results_ = (args) => args;
 /** SelectMany(x => x.Items, (x, item) => ...) */
 function firstOf(a, i, args, of, reader) {
   a.isWaiting = false;
