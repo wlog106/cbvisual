@@ -10,7 +10,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-record Project(string Name, string[] Files, string[] Own, string[] Defines, string[] Usings, string[] Refs);
+record Project(string Name, string[] Files, string[] Own, string[] Defines, string[] Usings, string[] Refs, string Assembly, string[] Friends);
 
 static class Oracle
 {
@@ -29,18 +29,21 @@ static class Oracle
             if (made.TryGetValue(name, out var known)) return known;
             var p = projects[name];
             var parse = new CSharpParseOptions(LanguageVersion.Preview, DocumentationMode.None, SourceCodeKind.Regular, p.Defines);
-            var trees = p.Files.Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, f)), parse, f)).ToList();
+            var trees = p.Files.Select(f => CSharpSyntaxTree.ParseText(File.ReadAllText(Path.Combine(root, f)).ReplaceLineEndings("\n"), parse, f)).ToList();
+            // The friends that a project has, but without their keys: nothing is signed here.
+            var friends = string.Concat(p.Friends.Select(f => $"[assembly: System.Runtime.CompilerServices.InternalsVisibleTo(\"{f}\")]\n"));
+            trees.Add(CSharpSyntaxTree.ParseText(friends, parse, "#friends"));
             trees.Add(CSharpSyntaxTree.ParseText(string.Concat(p.Usings.Select(u => $"global using {u};\n")), parse, "#usings"));
-            var all = Reach(p, projects).Select(r => (MetadataReference)Compile(r).ToMetadataReference());
+            var all = Reach(p, projects).DistinctBy(r => projects[r].Assembly).Select(r => (MetadataReference)Compile(r).ToMetadataReference());
             var kind = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true);
-            return made[name] = CSharpCompilation.Create(name, trees, outside.Concat(all), kind);
+            return made[name] = CSharpCompilation.Create(p.Assembly, trees, outside.Concat(all), kind);
         }
         var seen = new HashSet<string>();
         foreach (var p in projects.Values)
         {
             var c = Compile(p.Name);
             foreach (var tree in c.SyntaxTrees)
-                if (p.Own.Contains(tree.FilePath) && seen.Add(tree.FilePath)) Read(c.GetSemanticModel(tree, true), tree);
+                if (p.Own.Contains(tree.FilePath) && seen.Add(tree.FilePath)) Read(c.GetSemanticModel(tree), tree);
         }
         File.WriteAllText(args[2], JsonSerializer.Serialize(new { lang = "cs", seen, uses }));
     }
@@ -62,7 +65,7 @@ static class Oracle
         foreach (var n in tree.GetRoot().DescendantNodes())
         {
             if (n is SimpleNameSyntax name && !name.IsVar && name.Identifier.ValueText is not ("" or "nameof" or "_"))
-                Use(tree, name.Identifier, SymbolOf(model, name));
+                Use(tree, name.Identifier, SymbolOf(model, name), Rivals(model, name));
             else if (n is ConstructorInitializerSyntax call) Use(tree, call.ThisOrBaseKeyword, SymbolOf(model, call));
         }
     }
@@ -74,7 +77,18 @@ static class Oracle
         return info.Symbol ?? (info.CandidateReason == CandidateReason.Inaccessible && info.CandidateSymbols.Length == 1 ? info.CandidateSymbols[0] : null);
     }
 
-    static void Use(SyntaxTree tree, SyntaxToken token, ISymbol? s)
+    /// <summary>Overloads that ask for a type that is not found here. With it they might well be the ones that are meant.</summary>
+    static IEnumerable<ISymbol> Rivals(SemanticModel model, SimpleNameSyntax name) =>
+        model.GetMemberGroup(name).OfType<IMethodSymbol>().Where(m => m.Parameters.Any(p => IsLost(p.Type))).Select(m => (m.ReducedFrom ?? m).OriginalDefinition);
+
+    static bool IsLost(ITypeSymbol t) => t switch {
+        IErrorTypeSymbol => true,
+        IArrayTypeSymbol a => IsLost(a.ElementType),
+        INamedTypeSymbol n => n.TypeArguments.Any(IsLost),
+        _ => false,
+    };
+
+    static void Use(SyntaxTree tree, SyntaxToken token, ISymbol? s, IEnumerable<ISymbol>? rivals = null)
     {
         if (s is IMethodSymbol m)
         {
@@ -85,6 +99,8 @@ static class Oracle
         s = s?.OriginalDefinition;
         var isKnown = s is not null and not IErrorTypeSymbol && s.Kind != SymbolKind.ErrorType;
         var d = isKnown ? Places(s!) : new();
+        if (d.Count > 0 && s is IMethodSymbol { MethodKind: MethodKind.Ordinary } && rivals != null)
+            d.AddRange(rivals.Where(r => !SymbolEqualityComparer.Default.Equals(r, s)).SelectMany(Places));
         var isShown = d.Count > 0 && IsShown(s!);
         uses.Add(new {
             f = tree.FilePath, o = token.SpanStart, n = token.Text, c = !isKnown ? "unknown" : isShown ? "in" : "out",

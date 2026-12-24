@@ -52,7 +52,7 @@ export function compare(table, truth) {
   let uses = 0;
   let found = 0;
   for (const [use, u] of said) {
-    if (u.c !== 'in') continue;
+    if (u.c !== 'in' || (!answered.has(use) && isOwnLine(u, table))) continue;
     uses++;
     if (answered.get(use)) found++;
     else if (!answered.has(use)) missing.push(`${line(u.f, u.o)} ${u.n} -> ${line(...u.d[0])}`);
@@ -65,6 +65,13 @@ export function compare(table, truth) {
     wrong,
     missing,
   };
+}
+/** class Money : IComparable<Money>, all on one line: the map draws no arrow from a definition to its own line. */
+export function isOwnLine(u, table) {
+  const f = table.byPath.get(u.f);
+  const [[file, at], ...others] = u.d;
+  if (!f || others.length || file !== u.f || at > u.o || f.ix.line(at) !== f.ix.line(u.o)) return false;
+  return f.syms.some((s) => f.ix.at[s.line] + s.col === at);
 }
 function splitPlace(place) {
   const i = place.lastIndexOf(':');

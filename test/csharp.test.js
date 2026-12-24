@@ -10,6 +10,7 @@ import { CLASS, classify } from '../src/scan.js';
 import { docOf } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
 import { check, checked, random, text, withProject } from './helpers.js';
+import { compared, programs } from '../tools/accuracy/csharp-cases.js';
 
 const project = (inside = '') =>
   `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup>${inside}</ItemGroup></Project>\n`;
@@ -160,15 +161,16 @@ using System;
 using System.Threading.Tasks;
 static class Tasks {
   public static void Forget(this Task task) { }
-  public static T Wait<T>(this Task<T> task) => default;
-  public static void Wait(this Task task) { }
+  public static T Hold<T>(this Task<T> task) => default;
+  public static void Hold(this Task task) { }
   static Task<int> Count() => Task.FromResult(1);
   static Task Run(Func<Task> work) => work();
   static Task<T> Run<T>(Func<Task<T>> work) => work();
   static async Task Go() {
     Count().Forget();
+    Count().Hold();
     Count().Wait();
-    Task.Delay(1).Wait();
+    Task.Delay(1).Hold();
     await Run(() => Count());
   }
 }
@@ -176,8 +178,9 @@ static class Tasks {
     },
     {
       'Tasks.cs:11 Forget': 'Tasks.cs:4',
-      'Tasks.cs:12 Wait': 'Tasks.cs:5',
-      'Tasks.cs:14 Run': null, // it is the second, but that is not known for sure
+      'Tasks.cs:12 Hold': 'Tasks.cs:5',
+      'Tasks.cs:14 Hold': 'Tasks.cs:6',
+      'Tasks.cs:15 Run': 'Tasks.cs:9', // Func<Task<int>> says more of the lambda than Func<Task>
     },
   ));
 
@@ -535,7 +538,7 @@ test('c#: nothing that is written makes it run for ever, or stops it', async () 
       (j) => `<ProjectReference Include="..\\p${(i + j) % 400}\\p.csproj" /><PackageReference Include="P${j}" />`,
     );
     files[`p${i}/p.csproj`] = project(refs);
-    files[`p${i}/a.cs`] = `class P${i} { void Go(P${(i + 7) % 400} other) => other.Go(null); }\n`;
+    files[`p${i}/a.cs`] = `public class P${i} { public void Go(P${(i + 7) % 400} other) => other.Go(null); }\n`;
   }
   await withProject(files, async (dir) => {
     const started = process.cpuUsage(); // and not the clock, for other tests run at the same moment
@@ -551,14 +554,23 @@ test('c#: half a file is no reason to stop', async () => {
   const rnd = random(5);
   const sources = checked.filter((f) => f.lang === 'csharp');
   assert.ok(sources.length > 10);
-  for (let i = 0; i < 60; i++) {
-    const files = sources.map((f) => {
-      const cut = Math.floor(rnd() * f.src.length);
-      return {
-        ...f,
-        src: rnd() < 0.5 ? f.src.slice(0, cut) : f.src.slice(0, cut) + f.src.slice(cut + 1 + Math.floor(rnd() * 20)),
-      };
-    });
-    await arrowsOf(files, []);
-  }
+  for (const [file, src] of programs())
+    if (file.endsWith('.cs')) sources.push({ path: file, dir: file.slice(0, file.lastIndexOf('/')), lang: 'csharp', cls: CLASS.code, src }); // prettier-ignore
+  const at = (src) => Math.floor(rnd() * src.length);
+  const damaged = (src) => {
+    const cut = at(src);
+    const how = rnd();
+    if (how < 0.2) return src.slice(0, cut);
+    if (how < 0.6) return src.slice(0, cut) + src.slice(cut + 1 + Math.floor(rnd() * 20));
+    return `${src.slice(0, cut)}${'(){};<>[],.?:=>"$'[Math.floor(rnd() * 17)]}${src.slice(cut)}`;
+  };
+  for (let i = 0; i < 40; i++) await arrowsOf(sources.map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
+});
+
+test('c#: arrows go where the compiler says', async () => {
+  const { is, wouldBe } = await compared();
+  const lines = (a, b) => a.split('\n').filter((l) => !b.includes(`${l}\n`)); // prettier-ignore
+  const [now, before] = [lines(wouldBe, is), lines(is, wouldBe)];
+  const hint = 'If this is better than before: node tools/accuracy/csharp-cases.js --marks';
+  assert.equal(now.join('\n'), before.join('\n'), `The arrows of test/csharp/cases.txt have changed. ${hint}`);
 });

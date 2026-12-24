@@ -2,6 +2,7 @@
 // the line of its definition, or null where no arrow may be drawn.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { initParser, parse } from '../src/parse.js';
 import { check } from './helpers.js';
 
 test('go: methods through fields, returns, embedding, interfaces and ranges', () =>
@@ -398,4 +399,28 @@ test('classes know what they extend, in every language that has them', async () 
     ['B > A', 'B > T'],
     ['S > T'],
   ]);
+});
+
+test('no tree has comments in it, for they would be counted as arguments', async () => {
+  const block = '/* how */';
+  const sources = {
+    go: `package a // why\nfunc f() { g(a, ${block} b) }\n`,
+    c: `int f() { return g(a, ${block} b); } // why\n`,
+    cpp: `int f() { return g<A, ${block} B>(a, ${block} b); } // why\n`,
+    python: 'def f(): # why\n  return g(\n    a, # how\n    b)\n',
+    javascript: `f(a, ${block} b); // why\n<!-- old\n`,
+    typescript: `f<A, ${block} B>(a, ${block} b); // why\n`,
+    tsx: `const a = <A b={/* how */ 1}>{/* why */}</A>;\n`,
+    rust: `/// what\nfn f() { g(a, ${block} b); } // why\n//! more\n`,
+    java: `/** what */ class A { void f() { g(a, ${block} b); } } // why\n`,
+    csharp: `/// what\nclass A { void F() { G(a, ${block} b); } } // why\n`,
+    bash: 'f a b # why\n',
+  };
+  await initParser(Object.keys(sources));
+  for (const [lang, src] of Object.entries(sources)) {
+    const kinds = new Set();
+    const visit = (n) => void (kinds.add(n.t), n.k.forEach(visit));
+    visit(parse(lang, src));
+    assert.deepEqual([...kinds].filter((t) => /comment/.test(t)), [], lang); // prettier-ignore
+  }
 });

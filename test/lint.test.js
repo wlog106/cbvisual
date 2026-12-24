@@ -113,3 +113,22 @@ test('a lock file says what its package.json says, or CI cannot install anything
     for (const key of ['engines', 'dependencies', 'devDependencies']) assert.deepEqual(locked[key], own[key], `${dir}${key}`);
   }
 });
+
+run(
+  'iterators-are-read-once',
+  [
+    'shared(root, [...files.keys()])',
+    'new Set(files.keys())',
+    'Array.from(files.values())',
+    'most(...sizes.values())',
+    'shared(Object.keys(files))',
+    'const all = text.matchAll(/a/g); for (const m of all) use(m);',
+    'cache.keys(key)',
+  ],
+  [
+    'shared(root, files.keys())',
+    'new Finder(files.values())',
+    'use(text.matchAll(/a/g))',
+    'const names = files.keys(); for (const n of names) use(n); for (const n of names) use(n);',
+  ],
+);

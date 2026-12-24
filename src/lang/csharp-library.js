@@ -1,171 +1,218 @@
-// What a few members of the C# library give, so that types are not lost in a chain such as
-// `jobs.Where(j => j.IsDue).First().Run()`.
-import { ELEMENTS, ENUMS, elementOf, simple } from './csharp-types.js';
-import { found } from './walk.js';
+// What the types of .NET have themselves: their members, what they build on and what can be given for them. It stands in
+// csharp-library.txt, which tools/csharp-library writes; a line there is taken apart when its type is asked for.
+import fs from 'node:fs';
+import path from 'node:path';
+import { maybe, simple } from './csharp-types.js';
 
-const set = (words) => new Set(words.split(' '));
-const SAME = set(
-  'Where OrderBy OrderByDescending ThenBy ThenByDescending Skip Take SkipLast TakeLast SkipWhile TakeWhile Distinct DistinctBy Reverse Concat ' +
-    'Union Except Intersect UnionBy ExceptBy Append Prepend AsEnumerable AsQueryable DefaultIfEmpty Order FindAll AsParallel AsReadOnly ' +
-    'AsSpan ToImmutableArray ToImmutableList ToHashSet GetRange',
-);
-const ONE = set(
-  'First FirstOrDefault Single SingleOrDefault Last LastOrDefault ElementAt ElementAtOrDefault Find FindLast Peek Pop Dequeue MinBy MaxBy Min Max ' +
-    'FirstAsync FirstOrDefaultAsync SingleAsync SingleOrDefaultAsync',
-);
-const YES = set(
-  'Any All Contains Exists TrueForAll ContainsKey TryGetValue TryAdd Remove Equals StartsWith EndsWith IsNullOrEmpty IsNullOrWhiteSpace',
-);
-const TEXT = set(
-  'Trim TrimStart TrimEnd Substring Replace ToLower ToUpper ToLowerInvariant ToUpperInvariant PadLeft PadRight Insert Join Format Concat',
-);
-const NUMBER = set('Count Length IndexOf LastIndexOf FindIndex CompareTo GetHashCode');
+const FULL = {
+  __proto__: null,
+  string: 'String', int: 'Int32', long: 'Int64', short: 'Int16', byte: 'Byte', sbyte: 'SByte', uint: 'UInt32', ulong: 'UInt64',
+  ushort: 'UInt16', bool: 'Boolean', double: 'Double', float: 'Single', decimal: 'Decimal', char: 'Char', object: 'Object', void: 'Void',
+  nint: 'IntPtr', nuint: 'UIntPtr', '(,)': 'ValueTuple',
+}; // prettier-ignore
 
-const list = (of) => simple('IEnumerable', [of]);
-
-/** Methods that types of the library have themselves: an extension of that name is then not what is called. */
-const OWN = {
-  string: set(
-    'StartsWith EndsWith Contains IndexOf LastIndexOf Replace Split Trim TrimStart TrimEnd Substring Insert Remove ToLower ToUpper CompareTo Equals',
-  ),
-  lists: set('Add AddRange Remove RemoveAt RemoveAll Insert Clear Contains IndexOf ForEach Sort Find FindAll Exists CopyTo'),
-  sets: set('Add Remove RemoveAt Insert Clear Contains IndexOf CopyTo'),
-  pairs: set('Add Remove Clear ContainsKey TryGetValue'),
-};
-export const isOfLinq = (name) =>
-  SAME.has(name) ||
-  ONE.has(name) ||
-  /^(Select|SelectMany|GroupBy|Join|Zip|Aggregate|Any|All|Count|Sum|Average|Contains|To(List|Array|Dictionary|Lookup)|OfType|Cast|SequenceEqual)$/.test(
-    name,
-  );
-export const hasItself = (on, name) =>
-  (on.x === 'string'
-    ? OWN.string
-    : ELEMENTS.pairs.has(on.x)
-      ? OWN.pairs
-      : /^I(List|Collection)$/.test(on.x)
-        ? OWN.sets
-        : ELEMENTS.lists.has(on.x) && !/^I[A-Z]|^\[/.test(on.x)
-          ? OWN.lists
-          : null
-  )?.has(name) ?? false;
-// int.MaxValue, TimeSpan.FromSeconds(1), DateTime.UtcNow
-const OF_ITS_TYPE =
-  /^(MaxValue|MinValue|NaN|Epsilon|PositiveInfinity|NegativeInfinity|Zero|One|Now|UtcNow|Today|None|Parse|ParseExact|NewGuid|InvariantCulture|CurrentCulture|From(Days|Hours|Minutes|Seconds|Milliseconds|Ticks)|Add(Days|Hours|Minutes|Seconds|Milliseconds|Ticks|Months|Years)?|Subtract|ToUniversalTime|ToLocalTime)$/;
-const VALUES = set(
-  'sbyte byte short ushort int uint long ulong float double decimal char bool TimeSpan DateTime DateTimeOffset DateOnly TimeOnly Guid CancellationToken BigInteger CultureInfo',
-);
-
-/**
- * The type of `on.name`, or of `on.name(args)` when args are given. Functions among the arguments are read here,
- * for this is where it is known what they are given.
- */
-export function memberOutside(on, name, args, reader, given = null) {
-  const { program } = reader;
-  if (on.names instanceof Map) return on.names.get(name) || null; // new { a, b }
-  if (on.x === '(,)') {
-    const at = on.names?.indexOf(name) ?? -1;
-    return on.args[found(at) ? at : Number(/^Item(\d)$/.exec(name)?.[1]) - 1] || null;
+let types; // Name`arity -> what several namespaces have by that name: { space, line } or the type
+let spaces; // namespace -> Map(name of an extension -> how it is written)
+let names; // of everything that any type has
+let lines;
+let added; // the names of all extensions
+function load() {
+  types = new Map();
+  spaces = new Map();
+  let space = '';
+  lines = fs.readFileSync(path.join(import.meta.dirname, 'csharp-library.txt'), 'utf8').split('\n');
+  for (const line of lines) {
+    if (line.startsWith('namespace ')) space = line.slice(10);
+    else if (line.startsWith('extensions|')) spaces.set(space, line);
+    else if (line) {
+      const [, name, params] = /^\w+ (\w+)(?:<([^>]*)>)?:/.exec(line) || [];
+      const key = `${name}\`${params ? params.split(',').length : 0}`;
+      if (!types.has(key)) types.set(key, []);
+      types.get(key).push({ space, line });
+    }
   }
-  if (!args && ENUMS.has(on.x)) return on;
-  const of = elementOf(on, program);
-  if (VALUES.has(on.x) && (OF_ITS_TYPE.test(name) || (name === 'Empty' && on.x === 'Guid'))) return on;
-  /** Read the functions among the arguments, each given these types, and tell what the first of them returns. */
-  const read = (...takes) => {
-    const results = [];
-    for (const a of args) {
-      if (!a.isWaiting) continue;
-      a.isWaiting = false;
-      const type = simple('Func', [...takes, null]);
-      results.push(a.group ? reader.grouped(a.group, type) : reader.ex(a.node, a.isFunction ? type : null));
-    }
-    return results;
-  };
-  if (!args) {
-    if (name === 'Length' || name === 'Count') return simple('int');
-    if (ELEMENTS.pairs.has(on.x)) return name === 'Values' ? list(on.args[1]) : name === 'Keys' ? list(on.args[0]) : null;
-    if (on.x === 'KeyValuePair') return on.args[name === 'Key' ? 0 : 1] || null;
-    if (/^(Value)?Tuple$/.test(on.x) && /^Item\d$/.test(name)) return on.args[name.slice(4) - 1] || null;
-    if (on.x === 'Task' && name === 'CompletedTask') return on;
-    if (on.x === 'IGrouping' && name === 'Key') return on.args[0];
-    if (on.x === 'LinkedListNode' && name !== 'Value' && name !== 'List') return on;
-    if (name === 'Result' || name === 'Value' || name === 'Current' || name === 'Target' || name === 'Span')
-      return on.args?.[0] || null;
-    if (on.x === 'string' && name === 'Empty') return on;
-    return name === 'Message' || name === 'FullName' || name === 'Name' ? simple('string') : null;
-  }
-  if (name === 'GetType') return simple('Type');
-  if (on.x === 'Convert' && /^To[A-Z]/.test(name)) return simple(name.slice(2));
-  if (on.x === 'StringBuilder' && /^(Append\w*|Insert|Replace|Clear|Remove)$/.test(name)) return (read(), on);
-  if (name === 'ToString') return (read(), simple('string'));
-  if (name === 'ConfigureAwait' || name === 'GetAwaiter') return on;
-  if (name === 'GetResult') return on.args?.[0] || null;
-  if (on.x === 'Task' || on.x === 'ValueTask') {
-    if (name === 'FromResult') return simple('Task', [given?.[0] || args[0]?.type]);
-    if (name === 'Run') {
-      const [r] = read();
-      return r?.x === 'Task' ? r : simple('Task', r ? [r] : []);
-    }
-    if (
-      name === 'Delay' ||
-      (name === 'WhenAll' &&
-        !elementOf(args[0]?.type, program)?.args?.length &&
-        args.every((a) => a.type?.x === 'Task' && !a.type.args?.length))
-    )
-      return on;
-    if (name === 'ContinueWith') return simple('Task', read(on));
-    if (name === 'AsTask') return on;
-  }
-  if (ELEMENTS.pairs.has(on.x)) {
-    const [key, value] = on.args;
-    if (name === 'TryGetValue' || name === 'TryRemove') {
-      for (const a of args) if (a.isWaiting && !a.isFunction && !a.group) (a.isWaiting = false), (a.type = reader.ex(a.node, value)); // prettier-ignore
-      return simple('bool');
-    }
-    if (name === 'GetOrAdd' || name === 'AddOrUpdate') return (read(key, name === 'GetOrAdd' ? null : value), value || null);
-    if (name === 'GetValueOrDefault') return value || null;
-  }
-  if (name === 'Invoke' && /^(Func|Action)$/.test(on.x)) return on.x === 'Func' ? on.args.at(-1) : null;
-  if (on.x === 'string' && TEXT.has(name)) return (read(), simple('string'));
-  if (on.x === 'string' && name === 'Split') return simple('[]', [simple('string')]);
-  if (name === 'OfType' || name === 'Cast') return list(given?.[0]);
-  if (of) {
-    if (SAME.has(name)) return (read(of), list(of));
-    if (ONE.has(name)) {
-      const [r] = read(of);
-      return (name === 'Min' || name === 'Max') && r !== undefined ? r : name.endsWith('Async') ? simple('Task', [of]) : of;
-    }
-    if (name === 'ToList' || name === 'ToArray') return (read(of), simple(name === 'ToList' ? 'List' : '[]', [of]));
-    if (name === 'ToListAsync' || name === 'ToArrayAsync') return simple('Task', [simple('List', [of])]);
-    if (name === 'Select' || name === 'ConvertAll') return list(read(of, simple('int'))[0] || given?.at(-1));
-    if (name === 'SelectMany') {
-      const results = args.map((a, i) => (a.isWaiting ? firstOf(a, i, args, of, reader) : null));
-      return list(args.length > 1 ? results.at(-1) : elementOf(results[0], program));
-    }
-    if (name === 'GroupBy') return list(simple('IGrouping', [read(of)[0], of]));
-    if (name === 'ToLookup') return list(simple('IGrouping', [read(of)[0], of]));
-    if (name === 'ToDictionary') {
-      const [k, v] = read(of);
-      return simple('Dictionary', [k || null, args.length > 1 && args[1].isFunction ? v : of]);
-    }
-    if (name === 'Zip') return (read(of, elementOf(args[0]?.type, program)), null);
-    if (name === 'Aggregate') {
-      const seed = args.length > 1 ? args[0].type : of;
-      return (read(seed, of), seed);
-    }
-    if (name === 'GetEnumerator') return simple('IEnumerator', [of]);
-    if (/^(ForEach|RemoveAll|Sum|Average|Any|All|Count|Exists|TrueForAll|FindIndex|LongCount)$/.test(name)) read(of);
-    if (name === 'Sort') read(of, of);
-  }
-  if (YES.has(name)) return simple('bool');
-  if (NUMBER.has(name)) return simple('int');
-  return null;
+  // An array is written by the language and has no line of its own.
+  const line = 'class []<T>:IList<T> IReadOnlyList<T> Array|[](int)T';
+  types.set('[]`1', [{ space: 'System', line }]);
+  types.set('[,]`0', [{ space: 'System', line: 'class [,]:Array' }]);
 }
-/** SelectMany(x => x.Items, (x, item) => ...) */
-function firstOf(a, i, args, of, reader) {
-  a.isWaiting = false;
-  if (a.group) return reader.grouped(a.group, simple('Func', [of, null]));
-  const inner = i > 0 ? elementOf(args[0].got, reader.program) : null;
-  a.got = reader.ex(a.node, simple('Func', i > 0 ? [of, inner, null] : [of, null]));
-  return a.got;
+
+/** What .NET has under a name: { name, kind, params, members, bases, ... } as for a type of the repository, or null. */
+export function libraryOf(type) {
+  if (!type?.x || type.isStrange) return null;
+  if (type.def !== undefined) return type.def; // looked up once for each mention of a type
+  if (!types) load();
+  const arity = type.x === '(,)' ? 0 : type.args?.length || 0;
+  const all = types.get(`${FULL[type.x] || type.x}\`${arity}`);
+  const hit = all && (all.find((t) => t.space === type.space) || all[0]);
+  type.def = hit ? (hit.type ||= read(hit)) : null;
+  return type.def;
+}
+/** The namespaces that have a type of that name. */
+export function spacesWith(name, arity) {
+  if (!types) load();
+  return (types.get(`${name}\`${arity}`) || []).map((t) => t.space);
+}
+/** Is there any extension of that name, in whichever namespace? */
+export function isKnownExtension(name) {
+  if (!types) load();
+  added ||= new Set(
+    lines.filter((l) => l.startsWith('extensions|')).flatMap((l) => [...l.matchAll(/\|(\w+)/g)].map((m) => m[1])),
+  );
+  return added.has(name);
+}
+/** Is there anything of that name, whatever has it? */
+export function isKnownMember(name) {
+  if (!types) load();
+  names ||= new Set(lines.flatMap((l) => [...l.matchAll(/\|[*-]*(\w+)/g)].map((m) => m[1])));
+  return names.has(name);
+}
+/** The extension methods that a namespace has under a name. */
+export function extensionsOf(space, name) {
+  if (!types) load();
+  let all = spaces.get(space);
+  if (!all) return [];
+  if (typeof all === 'string') {
+    const text = all;
+    all = new Map(
+      text
+        .split('|')
+        .slice(1)
+        .map((m) => [/^\w+/.exec(m)?.[0], m]),
+    );
+    spaces.set(space, all);
+  }
+  const hit = all.get(name);
+  if (!hit) return [];
+  if (typeof hit === 'string') {
+    const on = { name: `${space} extensions`, kind: 'class', params: [], members: new Map(), nested: new Map(), bases: [] };
+    all.set(name, methods(on, hit, name, { isStatic: true, isExtension: true }));
+  }
+  return all.get(name);
+}
+
+const FILE = { path: '', project: '' }; // where all of it stands
+const place = { sym: -1, file: FILE, at: 0, access: 'public' };
+
+function read({ line, space }) {
+  const [head, ...parts] = line.split('|');
+  const [, kind, name, written = '', above] = /^(\w+) ([\w[\],]+?)(?:<([^>]*)>)?:(.*)$/.exec(head) || [];
+  const params = written ? written.split(',').map((p) => p.replace(/^[+-]|!$/g, '')) : [];
+  const t = { name, kind, params, arity: params.length, space, isOutside: true, sym: -1, file: FILE, project: '', nested: new Map(), limits: new Map() }; // prettier-ignore
+  t.variance = written ? written.split(',').map((p) => (p[0] === '+' ? 'out' : p[0] === '-' ? 'in' : '')) : [];
+  t.bases = above
+    ? split(above, ' ')
+        .map((b) => typeIn(b, params))
+        .filter(Boolean)
+    : [];
+  // In .NET all of these are classes above; it matters where such a class is what a method takes.
+  if (kind === 'enum') t.bases = [simple('Enum')];
+  if (kind === 'delegate') t.bases = [simple('Delegate')];
+  let members;
+  Object.defineProperty(t, 'members', { get: () => (members ||= membersIn(t, parts)) });
+  if (kind === 'delegate') [t.call] = methods(t, parts[0], 'Invoke', {});
+  for (const part of parts) {
+    if (!part.startsWith('=>')) continue;
+    const { params: takes, type } = methods(t, part, '=>', {})[0];
+    (t.implicit ||= []).push({ takes: takes[0].type, gives: type });
+  }
+  return t;
+}
+function membersIn(t, parts) {
+  const out = new Map();
+  const add = (name, all) => out.set(name, [...(out.get(name) || []), ...all]);
+  for (const part of parts) {
+    const [, marks, name] = /^([*-]*)(op[^\w(]|\w+|\[\]|=>)/.exec(part) || [];
+    const how = { isStatic: marks.includes('*'), access: marks.includes('-') ? 'protected' : 'public' };
+    const rest = part.slice(marks.length + name.length);
+    if (name === '=>') continue;
+    if (/^[<(]/.test(rest)) {
+      const all = methods(t, part.slice(marks.length), name, how);
+      add(name === 'new' ? '.ctor' : name.replace(/^op(?=\W)/, 'op '), all);
+    } else {
+      let type;
+      add(name, [{ ...place, ...how, name, kind: 'property', of: t, params: [], generic: [], type: () => (type === undefined ? (type = typeIn(rest.trim(), t.params)) : type) }]); // prettier-ignore
+    }
+  }
+  return out;
+}
+/** Find(Predicate<T>)T;<U>(Func<T,U>)U */
+function methods(of, written, name, how) {
+  return split(written.slice(name.length), ';').map((one) => {
+    if (one === '?') return { ...place, ...how, name, kind: 'method', of, generic: [], limits: new Map(), params: [{ name: '', type: () => null, isOpen: true }], type: () => null }; // prettier-ignore
+    const [, list = '', rest] = /^(?:<([^>]*)>)?(.*)$/.exec(one) || [];
+    const generic = list ? list.split(',').map((g) => g.replace('!', '')) : [];
+    const known = [...of.params, ...generic];
+    const end = closing(rest);
+    const limits = new Map();
+    if (list.includes('!'))
+      limits.structs = new Set(
+        list
+          .split(',')
+          .filter((g) => g.endsWith('!'))
+          .map((g) => g.slice(0, -1)),
+      );
+    let type;
+    const result = rest.slice(end + 1);
+    return {
+      ...place,
+      ...how,
+      name,
+      kind: 'method',
+      of,
+      generic,
+      limits,
+      params: split(rest.slice(1, end), ',').map((p) => {
+        const mark = /^[&~=]/.exec(p)?.[0];
+        let takes;
+        const text = mark ? p.slice(1) : p;
+        return {
+          name: '',
+          isRef: mark === '&',
+          isOpen: mark === '~',
+          isOptional: mark === '=',
+          type: () => (takes === undefined ? (takes = typeIn(text, known)) : takes),
+        };
+      }),
+      type: () => (type === undefined ? (type = result ? typeIn(result, known) : simple('void')) : type),
+    };
+  });
+}
+/** The place of the bracket that closes the first one. */
+function closing(s) {
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === '(') depth++;
+    else if (s[i] === ')' && --depth === 0) return i;
+  }
+  return s.length;
+}
+/** Split where no bracket is open. */
+function split(s, by) {
+  const out = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < s.length; i++) {
+    if ('<([{'.includes(s[i])) depth++;
+    else if ('>)]}'.includes(s[i])) depth--;
+    else if (s[i] === by && !depth) {
+      out.push(s.slice(from, i));
+      from = i + 1;
+    }
+  }
+  if (from < s.length) out.push(s.slice(from));
+  return out;
+}
+/** IDictionary<string,T[]> as a type; ? is one that cannot be said. */
+function typeIn(s, params) {
+  if (!s || s === '?') return null;
+  if (s.endsWith('[]')) return simple('[]', [typeIn(s.slice(0, -2), params)]);
+  if (s.endsWith('?')) return maybe(typeIn(s.slice(0, -1), params), true);
+  if (s[0] === '(') {
+    const parts = split(s.slice(1, -1), ',').map((a) => split(a, ' ')); // (int,string Name)
+    return { ...simple('(,)', parts.map(([type]) => typeIn(type, params))), names: parts.map(([, name]) => name || null) }; // prettier-ignore
+  }
+  const at = s.indexOf('<');
+  if (at < 0) return params.includes(s) ? { p: s } : simple(s);
+  return simple(s.slice(0, at), split(s.slice(at + 1, -1), ',').map((a) => typeIn(a, params))); // prettier-ignore
 }

@@ -2,6 +2,7 @@
 import { child, field } from '../parse.js';
 import { SKIP, found } from './walk.js';
 import { selfOf, typeOf } from './csharp-names.js';
+import { simple } from './csharp-types.js';
 
 const NOTHING = { k: [] };
 const TYPE = /^(class|struct|record|interface|enum|delegate)_declaration$/;
@@ -69,6 +70,13 @@ export class Walker {
 }
 
 const isStatic = (mods) => mods.has('static') || mods.has('const');
+/** Who may use it. `other` is what holds when nothing is said. */
+function accessOf(mods, other) {
+  if (mods.has('public')) return 'public';
+  if (mods.has('file')) return 'file';
+  if (mods.has('protected')) return mods.has('internal') ? 'protected internal' : mods.has('private') ? 'private protected' : 'protected'; // prettier-ignore
+  return mods.has('internal') ? 'internal' : mods.has('private') ? 'private' : other;
+}
 export class Declarer extends Walker {
   other() {}
   using(n) {
@@ -92,9 +100,8 @@ export class Declarer extends Walker {
     const id = field(n, 'name');
     if (!id) return;
     const name = this.text(id);
-    const params = (child(n, 'type_parameter_list') || field(n, 'type_parameters') || NOTHING).k.map((p) =>
-      this.text(field(p, 'name')),
-    );
+    const written = (child(n, 'type_parameter_list') || field(n, 'type_parameters') || NOTHING).k;
+    const params = written.map((p) => this.text(field(p, 'name')));
     const isStruct = n.t === 'record_declaration' && /\brecord\s+struct\b/.test(f.src.slice(n.s, id.s));
     const kind = isStruct ? 'struct' : n.t.replace('_declaration', '');
     const isRecord = n.t === 'record_declaration';
@@ -109,24 +116,39 @@ export class Declarer extends Walker {
     if (!t) {
       t = { name, kind, params, arity: params.length, outer, parts: [], members: new Map(), nested: new Map(), bases: null };
       Object.assign(t, { file: f, project: f.project, isPartial: mods.has('partial'), limits: new Map(), sym, isRecord });
+      t.variance = written.map((p) => /^(in|out)\s/.exec(this.text(p))?.[1] || '');
+      t.access = '';
       home.set(name, [...(home.get(name) || []), t]);
       program.types.push(t);
     }
+    // Of a class in parts, one may be enough to say who may use it.
+    t.isPattern ||= n.k.some((k) => k.t === 'attribute_list' && this.text(k).includes('InterpolatedStringHandler'));
+    t.access = accessOf(mods, t.access || (outer ? (outer.kind === 'interface' ? 'public' : 'private') : 'internal'));
     const part = { sym, file: f, at: id.s, inner: [], bases: [], ctx: null };
     part.ctx = { f, type: t, part, generic: params, up: ctx };
-    if (kind !== 'enum') part.bases = (child(n, 'base_list') || NOTHING).k.map((b) => (b.t === 'primary_constructor_base_type' ? b.k[0] : b)).filter((b) => !/argument_list|comment/.test(b.t)); // prettier-ignore
+    part.head = { f, generic: params, limits: t.limits, up: ctx }; // what it builds on is said outside of it
+    if (kind !== 'enum') part.bases = (child(n, 'base_list') || NOTHING).k.map((b) => (b.t === 'primary_constructor_base_type' ? b.k[0] : b)).filter((b) => b.t !== 'argument_list'); // prettier-ignore
     t.parts.push(part);
-    this.limits(n, part.ctx, t.limits);
+    this.limits(n, part.head, t.limits);
     f.cs.at.set(n.s, { t, part });
     const old = this.ctx;
     this.ctx = part.ctx;
     const list = child(n, 'parameter_list');
     if (kind === 'delegate') t.call = this.signature(n, part.ctx);
     else if (list && isRecord)
-      for (const p of this.params(list, part.ctx)) this.add({ name: p.name, kind: 'field', type: p.type, at: n.s });
-    if (list && kind !== 'delegate') this.add({ name: '.ctor', kind: 'method', params: this.params(list, part.ctx), generic: [], type: () => selfOf(t), at: n.s, isMain: true }); // prettier-ignore
-    for (const m of (field(n, 'body') || NOTHING).k) this.member(m, t);
+      for (const p of this.params(list, part.ctx))
+        this.add({ name: p.name, kind: 'field', type: p.type, at: n.s, access: 'public' });
+    if (list && kind !== 'delegate') this.add({ name: '.ctor', kind: 'method', params: this.params(list, part.ctx), generic: [], type: () => selfOf(t), at: n.s, isMain: true, access: 'public' }); // prettier-ignore
+    const { k: members } = field(n, 'body') || NOTHING;
+    for (const m of members) this.member(m, t);
+    // Every record can be compared with one of its kind, and unless it says how, it is the record itself that is meant.
+    if (isRecord && !members.some((m) => this.isEquals(m, name))) this.add({ name: 'Equals', kind: 'method', params: [{ name: 'other', type: () => selfOf(t) }], type: () => simple('bool'), at: n.s, access: 'public' }).sym = sym; // prettier-ignore
     this.ctx = old;
+  }
+  isEquals(m, name) {
+    if (m.t !== 'method_declaration' || this.text(field(m, 'name')) !== 'Equals') return false;
+    const all = (field(m, 'parameters') || NOTHING).k.map((p) => this.text(field(p, 'type')).replace(/<.*|\?$/, ''));
+    return all.length === 1 && all[0] === name;
   }
   /** where T : IShape */
   limits(n, ctx, into) {
@@ -134,13 +156,14 @@ export class Declarer extends Walker {
       const all = c.k.slice(1).map((k) => field(k, 'type')).filter(Boolean); // prettier-ignore
       if (c.k.some((k) => /^(struct|unmanaged)$/.test(this.text(k))))
         into.structs = (into.structs || new Set()).add(this.text(c.k[0]));
+      if (c.k.some((k) => /^class\b/.test(this.text(k)))) into.classes = (into.classes || new Set()).add(this.text(c.k[0]));
       into.set(this.text(c.k[0]), () => all.map((k) => typeOf(this.program, k, ctx)).filter(Boolean));
     }
   }
   /** Remember a member of the type that is being read. */
   add({ name, sym = -1, params = null, generic = [], at, ...rest }) {
     const { type: t } = this.ctx;
-    const m = { name, sym, params, generic, at, of: t, file: this.f, ...rest };
+    const m = { name, sym, params, generic, at, of: t, file: this.f, access: this.access, ...rest };
     if (!t.members.has(name)) t.members.set(name, []);
     t.members.get(name).push(m);
     if (found(sym)) this.show(m);
@@ -165,9 +188,9 @@ export class Declarer extends Walker {
           name: this.text(field(p, 'name')),
           type: this.lazy(type, ctx),
           isThis: mods.has('this'),
-          isOut: mods.has('out'),
+          isRef: mods.has('ref') || mods.has('out'),
         };
-        last.isOptional = this.text(p).includes('=') && p.k.at(-1).f !== 'name';
+        last.isOptional = (this.text(p).includes('=') && p.k.at(-1).f !== 'name') || p.k.some((k) => k.t === 'attribute_list' && /\bOptional\b/.test(this.text(k))); // prettier-ignore
         last.isOpen = mods.has('params');
         out.push(last);
       } else if (p.f === 'type')
@@ -195,13 +218,15 @@ export class Declarer extends Walker {
     if (!id && /^(enum_member|method|constructor|property)_declaration$/.test(m.t)) return; // it is still being written
     const def = (k, node = m, at = id) => table.def(f, this.text(at), k, node, at, ctx.part.sym);
     const isStat = isStatic(mods);
+    this.access = accessOf(mods, /^(interface|enum)$/.test(t.kind) ? 'public' : 'private');
     if (m.t === 'enum_member_declaration') this.add({ name: this.text(id), kind: 'const', sym: def('const'), type: () => selfOf(t), at: id.s, isStatic: true }); // prettier-ignore
     else if (m.t === 'method_declaration') {
       const sign = this.signature(m, ctx);
       const isExplicit = child(m, 'explicit_interface_specifier'); // known only by the interface
       const made = { name: isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id), kind: 'method', sym: def('method'), ...sign };
       if (isStat && made.name === 'Main' && isEntry(this.text(field(m, 'returns') || field(m, 'type')), this.text(field(m, 'parameters')))) f.entry = true;
-      this.add({ ...made, at: id.s, isStatic: isStat, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis) }); // prettier-ignore
+      const isPromise = mods.has('partial') && !field(m, 'body'); // and another part of the class keeps it
+      this.add({ ...made, at: id.s, isStatic: isStat, isPromise, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis) }); // prettier-ignore
     } else if (m.t === 'constructor_declaration') {
       if (mods.has('static')) this.show({ sym: def('constructor'), of: t, at: id.s, kind: 'method', params: [], generic: [] });
       else this.add({ name: '.ctor', kind: 'method', sym: def('constructor'), ...this.signature(m, ctx), type: () => selfOf(t), at: id.s }); // prettier-ignore
@@ -210,7 +235,8 @@ export class Declarer extends Walker {
       const type = this.lazy(field(m, 'type'), ctx);
       const name = isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id);
       this.add({ name, kind: 'property', sym: def('property'), type, at: id.s, isStatic: isStat });
-    } else if (m.t === 'indexer_declaration') this.add({ name: '[]', kind: 'method', ...this.signature(m, ctx), at: m.s });
+    } else if (m.t === 'indexer_declaration') this.add({ name: child(m, 'explicit_interface_specifier') ? 'explicit []' : '[]', kind: 'method', ...this.signature(m, ctx), at: m.s }); // prettier-ignore
+    
     else if (m.t === 'operator_declaration') this.add({ name: `op ${this.text(field(m, 'operator')) || /\boperator\s*(\S+?)\s*\(/.exec(this.text(m))?.[1]}`, kind: 'method', ...this.signature(m, ctx), at: m.s, isStatic: true }); // prettier-ignore
     else if (m.t === 'conversion_operator_declaration') {
       // An explicit one needs a cast, and then the type is written there.

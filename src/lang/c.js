@@ -196,9 +196,7 @@ export function walkC(root, x) {
   const argsOf = (n) => {
     let top = n;
     while (/^(qualified_identifier|template_function|field_expression)$/.test(top.p?.t) && top.p.k.at(-1) === top) top = top.p;
-    return cpp && top.p?.t === 'call_expression' && top.p.k[0] === top
-      ? field(top.p, 'arguments')?.k.filter((c) => c.t !== 'comment').length
-      : undefined;
+    return cpp && top.p?.t === 'call_expression' && top.p.k[0] === top ? field(top.p, 'arguments')?.k.length : undefined;
   };
   const noteArity = (id, owner, name, fd) => {
     const list = (field(fd, 'parameters')?.k || []).filter((p) => /parameter/.test(p.t) && x.text(p) !== 'void');
@@ -596,10 +594,7 @@ export function walkC(root, x) {
         const cls = cpp && clsOf(x.scope);
         const args = argsOf(n);
         x.want(n, cls ? { types: [cls] } : undefined, undefined, args); // in a method first of all a member of the class
-        if (args)
-          x.f.wants.at(-1).given = field(n.p, 'arguments')
-            .k.filter((c) => c.t !== 'comment')
-            .map(valueType);
+        if (args) x.f.wants.at(-1).given = field(n.p, 'arguments').k.map(valueType);
         return undefined;
       }
       case 'type_identifier':

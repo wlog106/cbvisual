@@ -43,7 +43,10 @@ export async function initParser(names) {
   }
 }
 
-/** @returns {{t:string,s:number,e:number,f:string|null,k:any[],p:any}} */
+/** f(a, /* how *\/ b) has two arguments: what the reader of a tree counts must not have comments in it. */
+const isComment = (type) => type.endsWith('comment');
+
+/** @returns {{t:string,s:number,e:number,f:string|null,k:any[],p:any}} a tree without comments */
 export function parse(lang, src) {
   parser.setLanguage(langs[lang]);
   const end = Date.now() + limits.patience;
@@ -58,7 +61,7 @@ export function parse(lang, src) {
     const o = { t: c.nodeType, s: c.startIndex, e: c.endIndex, f: c.currentFieldName || null, k: [], p };
     if (c.gotoFirstChild()) {
       do {
-        if (c.nodeIsNamed || values?.has(c.nodeType)) o.k.push(conv(o));
+        if (c.nodeIsNamed ? !isComment(c.nodeType) : values?.has(c.nodeType)) o.k.push(conv(o));
       } while (c.gotoNextSibling());
       c.gotoParent();
     }

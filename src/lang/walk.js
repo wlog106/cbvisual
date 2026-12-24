@@ -15,9 +15,6 @@ export const FAMILY = {
 };
 
 export const SKIP = new Set([
-  'comment',
-  'line_comment',
-  'block_comment',
   'string_literal',
   'char_literal',
   'raw_string_literal',

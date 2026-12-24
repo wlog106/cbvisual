@@ -222,6 +222,33 @@ const namesAreNotKeys = {
   },
 };
 
+/** `sharedIn(root, files.keys())` went through the names twice, and the second time there were none left. */
+const iteratorsAreReadOnce = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: { once: 'What {{name}}() gives can be read only once. Make it a list: [...x.{{name}}()]' },
+  },
+  create(context) {
+    const READERS = new Set(['Set', 'Map', 'WeakSet', 'WeakMap', 'from', 'fromEntries']); // they read it themselves, once
+    const once = (node) => {
+      const name = node?.type === 'CallExpression' && node.callee.object?.name !== 'Object' && nameOf(node.callee);
+      return name === 'matchAll' || (/^(keys|values|entries)$/.test(name) && !node.arguments.length) ? name : null;
+    };
+    const report = (node) => context.report({ node, messageId: 'once', data: { name: once(node) } });
+    return {
+      'CallExpression, NewExpression'(node) {
+        if (!READERS.has(nameOf(node.callee))) node.arguments.filter(once).forEach(report);
+      },
+      VariableDeclarator(node) {
+        if (!once(node.init)) return;
+        const [variable] = context.sourceCode.getDeclaredVariables(node);
+        if (variable?.references.filter((r) => r.isRead()).length > 1) report(node.init);
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'cbvisual' },
   rules: {
@@ -234,5 +261,6 @@ export default {
     'null-is-not-an-id': nullIsNotAnId,
     'no-extra-arguments': noExtraArguments,
     'names-are-not-keys': namesAreNotKeys,
+    'iterators-are-read-once': iteratorsAreReadOnce,
   },
 };

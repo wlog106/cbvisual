@@ -1,0 +1,1672 @@
+=== nested-type-vs-outer-member
+class Outer { static int Kind => 1; int K() => Kind;
+  class Inner { enum Kind { A, B } 
+    int M() { var x = Kind.A; 
+      return (int)x; } } }
+=== private-overload
+class Log { public void Write(object o) { }
+  public void Write(long n) { }
+  void Write(int n) { } }
+class App { void M(Log l) { l.Write(1); } }
+=== private-overload-base
+class Base { private void Run(int n) { }
+  protected void Run(long n) { } }
+class D : Base { void M() { Run(1); } }
+=== private-vs-ext
+class Job { private void Run() { }
+  public void X() => Run(); }
+static class Ext { public static void Run(this Job j) { } }
+class App { void M(Job j) { j.Run(); } }
+=== private-base-outer
+class Outer { static void Log(string s) { }
+  class Inner : Base { void M() { Log("x"); } } }
+class Base { private void Log(string s) { } 
+  void Z() => Log(""); }
+=== private-nested-in-base
+namespace N;
+class Node { }
+class Base { private class Node { } 
+  object o = new Node(); }
+class D : Base { Node? n; }
+=== private-prop-base
+class Base { private int Size => 1; 
+  int Z => Size; }
+class Outer { static int Size => 2;
+  class D : Base { int M() => Size; } }
+=== iface-nested-type
+namespace N;
+class Kind { }
+interface IFoo { class Kind { } }
+class C : IFoo { Kind? k; }
+=== iface-diamond-new
+interface IRoot { void Run(); }
+interface IB : IRoot { }
+interface IC : IRoot { new void Run(); }
+interface ID : IB, IC { }
+class App { void M(ID d) { d.Run(); } }
+=== base-list-inherited-nested
+namespace N;
+class Node { }
+class Base<T> { public class Node { } }
+class D : Base<Node> { }
+=== leak-while
+class Cat { public void Speak() { } }
+class Dog { public void Speak() { } }
+class App { Dog pet = new();
+  bool Next(out Cat c) { c = new(); return false; }
+  void M() { while (Next(out var pet)) pet.Speak();
+    this.pet.Speak();
+    pet.Speak(); } }
+=== leak-embedded
+class Cat { public void Speak() { } }
+class Dog { public void Speak() { } }
+class App { Dog pet = new();
+  bool Next(out Cat c) { c = new(); return false; }
+  void M(bool b) { if (b) Next(out var pet);
+    pet.Speak(); } }
+=== switch-section-locals
+class Cat { public void Speak() { } }
+class Dog { public void Speak() { } }
+class App { Dog pet = new();
+  void M(int b) { switch (b) { case 1: Cat pet = new(); pet.Speak(); break;
+     case 2: pet = new Cat(); 
+       pet.Speak(); break; } } }
+=== ext-nearer-namespace
+namespace A.B { static class E1 { public static void Run(this object o) { } } }
+namespace C { static class E2 { public static void Run(this string o) { } } }
+--- B.cs
+using C;
+namespace A.B { class App { void M(string s) { s.Run(); } } }
+=== ext-nearer-parent
+namespace A { static class E1 { public static void Go(this string o) { } } }
+namespace A.B { static class E1 { public static void Go(this object o) { } } }
+--- B.cs
+namespace A.B { class App { void M(string s) { s.Go(); } } }
+=== ext-using-static
+namespace A { static class E1 { public static void Go(this object o) { } } }
+namespace B { static class E1 { public static void Go(this string o) { } } }
+--- B.cs
+using A;
+using static B.E1;
+namespace X { class App { void M(string s) { s.Go(); } } }
+=== ext-on-own-list
+static class Ext { public static void AddRange<T>(this ICollection<T> c, IEnumerable<T> items) { } }
+class Bag : List<int> { }
+class App { void M(Bag b, List<int> l) { b.AddRange(l); l.AddRange(l); } }
+=== ext-tryadd
+static class Ext { public static bool TryAdd<K, V>(this IDictionary<K, V> d, K k, V v) => true; }
+class App { void M(Dictionary<int, string> d) { d.TryAdd(1, "x"); } }
+=== ext-enum-hasflag
+[Flags] enum Opt { A = 1, B = 2 }
+static class Ext { public static bool HasFlag(this Opt o, Opt f) => true; }
+class App { bool M(Opt o) => o.HasFlag(Opt.A); }
+=== ext-tostring
+enum Opt { A = 1, B = 2 }
+class Foo { }
+static class Ext { public static string ToString(this Opt o) => "";
+  public static bool Equals(this Foo a, Foo b) => true; }
+class App { string M(Opt o) => o.ToString();
+  bool N(Foo a, Foo b) => a.Equals(b); }
+=== ext-unknown-list
+static class Ext { public static void AddRange<T>(this ICollection<T> c, IEnumerable<T> items) { } }
+class App { void M() { var l = Enumerable.Range(0, 3).ToList(); 
+  l.AddRange(new[] { 1 }); } }
+=== ext-stream
+static class Ext { public static void Write(this Stream s, string text) { } }
+class App { void M(Stream s) { s.Write(System.Text.Encoding.UTF8.GetBytes("x")); 
+  s.Write("x"); } }
+=== ext-sb
+class Foo { }
+static class Ext { public static System.Text.StringBuilder Append(this System.Text.StringBuilder s, Foo text) => s; }
+class App { void M(System.Text.StringBuilder s) { s.Append(Environment.NewLine); 
+  s.Append(new Foo()); } }
+=== ext-base-call
+static class Ext { public static void Write(this Stream s, byte[] b, int c, int d) { } }
+abstract class S : MemoryStream { public override void Write(byte[] b, int c, int d) { 
+   base.Write(b, c, d); } }
+=== outside-base-member-outer
+class Outer { static void Add(int x) { }
+  class Bag : List<int> { void M() { Add(1); } } }
+=== outside-base-member-type
+namespace N;
+class Message { public static int Length => 0; }
+class Data { }
+class MyException : Exception { 
+  int M() => Message.Length; 
+  object D() => Data; }
+=== object-method-outer
+class Outer { public override string ToString() => "";
+  static new bool Equals(object a, object b) => true;
+  struct Inner { string X() => ToString();
+    bool Y(object o) => Equals(o, o); } }
+=== namespace-vs-using-type
+namespace Shop.Orders { class Order { public static void Go() { } } }
+namespace Other { class Orders { public class Order { } } }
+--- B.cs
+using Other;
+namespace Shop { class App { Orders.Order? o; 
+   void M() => Orders.Order.Go(); } }
+=== using-inside-namespace
+namespace Shop { class Timer { } }
+--- B.cs
+namespace Shop.Core { using System.Threading;
+  class App { Timer? t; } }
+=== broken-on-purpose
+class A { void M() { Nope(); } }
+=== ref-overload
+class App { static void F(object o) { }
+  static void F(ref int o) { }
+  void M() { int y = 1; F(y); 
+   F(ref y); } }
+=== implicit-generic
+struct Maybe<T> { public static implicit operator Maybe<T>(T v) => default; }
+class App { static void F(object o) { }
+  static void F(Maybe<int> o) { }
+  void M() { F(5); } }
+=== implicit-dto
+class App { static void F(object o) { }
+  static void F(DateTimeOffset o) { }
+  void M() { F(DateTime.Now); } }
+=== implicit-rom
+class App { static void F(object o) { }
+  static void F(ReadOnlyMemory<byte> o) { }
+  void M(byte[] b, Memory<byte> m) { F(b); 
+    F(m); } }
+=== enum-zero
+enum E { A }
+class App { static void F(object o) { }
+  static void F(E o) { }
+  void M() { F(0); } }
+=== negative-literal
+class App { static void F(uint o) { }
+  static void F(long o) { }
+  void M() { F(-1); } }
+=== large-literal
+class App { static void F(short o) { }
+  static void F(long o) { }
+  void M() { F(100000); } }
+=== hex-literal
+class App { static void F(int o) { }
+  static void F(uint o) { }
+  static void F(long o) { }
+  void M() { F(0xFFFFFFFF);
+    F(3000000000);
+    F(9000000000); } }
+=== one-plus-var
+class App { static void F(byte o) { }
+  static void F(long o) { }
+  void M(int x) { F(1 + x); } }
+=== byte-plus-byte
+class App { static void F(byte o) { }
+  static void F(char o) { }
+  static void F(int o) { }
+  void M(byte a, byte b, char c) { F(a + b);
+   F(c + c);
+   F(a & b);
+   F(~a);
+   F(c - 'a'); } }
+=== enum-minus-enum
+enum E { A, B }
+class App { static void F(E o) { }
+  static void F(int o) { }
+  void M(E a) { F(a - E.A); 
+     F(a + 1); 
+     F(a | E.B); } }
+=== ternary-types
+class Animal { }
+class Dog : Animal { }
+class App { static void F(Animal o) { }
+  static void F(Dog o) { }
+  static void F(int o) { }
+  static void F(double o) { }
+  void M(bool b, Dog d, Animal a, double x) { F(b ? d : a);
+    F(b ? 1 : x);
+    F(b switch { true => a, _ => d });
+    F(b switch { true => x, _ => 1 }); } }
+=== utf8-literal
+class App { static void F(string o) { }
+  static void F(ReadOnlySpan<byte> o) { }
+  void M() { F("abc"u8); } }
+=== stream-length
+class App { static void F(int o) { }
+  static void F(long o) { }
+  void M(Stream s, FileInfo f) { F(s.Length); 
+    F(f.Length); } }
+=== string-remove
+class App { static void F(bool o) { }
+  static void F(string o) { }
+  void M(string s) { F(s.Remove(1)); 
+     F(s.Normalize()); } }
+=== convert-base64
+class App { static void F(object o) { }
+  static void F(string o) { }
+  void M(byte[] s) { F(Convert.ToBase64String(s)); 
+    F(Convert.ToHexString(s)); } }
+=== memory-span
+class App { static void F(byte o) { }
+  static void F(ReadOnlySpan<byte> o) { }
+  void M(ReadOnlyMemory<byte> s) { F(s.Span); } }
+=== datetime-minus
+class App { static void F(DateTime o) { }
+  static void F(TimeSpan o) { }
+  void M(DateTime a, DateTime b) { F(b - a); 
+    F(b.Subtract(a)); } }
+=== timespan-div
+class App { static void F(TimeSpan o) { }
+  static void F(double o) { }
+  void M(TimeSpan a, TimeSpan b) { F(b / a); } }
+=== findall-list
+class App { static void F(IEnumerable<int> o) { }
+  static void F(List<int> o) { }
+  static void F(HashSet<int> o) { }
+  void M(List<int> l) { F(l.FindAll(x => x > 1)); 
+     F(l.ToHashSet());
+     F(l.GetRange(0, 1));
+     F(l.Where(x => x > 1).ToList()); } }
+=== queryable-chain
+static class Ext { public static int Page<T>(this IEnumerable<T> q) => 1;
+  public static int Page<T>(this IQueryable<T> q) => 1; }
+class App { void M(IQueryable<string> q) { q.Where(x => x != "").Page(); 
+   q.Page();
+   q.OrderBy(x => x).Page(); } }
+=== equals-own
+class Foo { public bool Equals(Foo? f) => true; }
+class App { bool M(Foo f, System.Collections.Hashtable t) => f.Equals(t["a"]); }
+=== own-writer
+class Foo { }
+class W : StringWriter { public void Write(Foo f) { } }
+class App { void M(W w) { w.Write(Environment.NewLine); w.Write("a"); } }
+=== attribute-name
+namespace N;
+class Obsolete { }
+class Flags { }
+[Obsolete] class A { }
+[Flags] enum E { A }
+=== primary-param-vs-member
+class Pet { public void Speak() { } }
+class Cat : Pet { public new void Speak() { } }
+class A(Pet pet) { Cat pet = (Cat)pet;
+  void M() => pet.Speak(); }
+class Outer(Pet pet) { Pet P => pet;
+  class Inner { Cat pet = new(); void M() => pet.Speak(); } }
+=== top-level-leak
+--- Top.cs
+var store = new Store();
+store.Save();
+class Store { public void Save() { } }
+class Shelf { public void Save() { } }
+class X { Shelf store = new(); void M() => store.Save(); }
+=== getter-value
+interface IThing { void Init(); }
+class Impl : IThing { public void Init() { } }
+class A { Impl value = new(); IThing Value { get { value.Init(); return value; } } }
+=== call-type-vs-static-method
+namespace N { class Error { public Error(string s) { } }
+  static class Prelude { public static N.Error Error(string s) => new(s); } }
+--- B.cs
+using static N.Prelude;
+using N;
+namespace M { class App { object M() => Error("x"); } }
+=== nested-generic-leak
+class Cat { public void Speak() { } }
+class Dog { public void Speak() { } }
+class Box<T> { public class Slot { public T Get() => default!; } }
+class User<T> where T : Cat { void M(Box<Dog>.Slot s) { s.Get().Speak(); } }
+=== two-limits
+interface IA { void Run(string s); }
+interface IB { void Run(object s); }
+class App { void M<T>(T t) where T : IA, IB { t.Run(new object()); 
+   t.Run(Environment.TickCount); 
+   t.Run("a"); } }
+=== handler-log
+[System.Runtime.CompilerServices.InterpolatedStringHandler] ref struct H { public H(int a, int b) { } public void AppendLiteral(string s) { } public void AppendFormatted<T>(T s) { } }
+class App { static void Log(string s) { }
+  static void Log(H s) { }
+  void M(int x) { Log($"a{x}"); 
+    Log("x"); } }
+=== formattable
+class App { static void Log(string s) { }
+  static void Log(FormattableString s) { }
+  static void L2(object s) { }
+  static void L2(FormattableString s) { }
+  void M(int x) { Log($"a{x}"); 
+    L2($"a{x}"); } }
+=== query-into
+class Cat { public void Speak() { } public int Id; }
+class Dog { public void Speak() { } public int Id; }
+class App { int g => 1; Dog c = new(); static int total() => 1; int K => g + total();
+  void M(List<Cat> cats) {
+   var q = from c in cats group c by c.Id into g orderby g.Key select g.Count();
+   var r = from c in cats join d in cats on c.Id equals d.Id into total select total.Count();
+   var s = from c in cats select c.Id into g where g > 1 select g; 
+   c.Speak(); } }
+=== partial-all
+namespace N;
+partial class A { partial void Hook(int x); public void Go() { Hook(1); } }
+partial class A { partial void Hook(int x) { } }
+partial record R(int X) { public int Twice => X * 2; }
+partial record R { public int M() => Twice; }
+partial interface I { void A(); } partial interface I { void B() => A(); }
+=== default-iface
+interface I { void Run() => Stop(); void Stop(); static I Make() => new C(); private void P() { } void Q() => P(); }
+class C : I { public void Stop() { } }
+class App { void M(C c) { ((I)c).Run(); I i = c; i.Run(); I.Make().Stop(); (c as I).Run(); c.Stop(); } }
+=== explicit-impl
+interface IA { void Run(); int N { get; } } interface IB { void Run(); }
+class C : IA, IB { void IA.Run() { } void IB.Run() { } public void Run() { } int IA.N => 1; }
+class App { void M(C c, IA a) { c.Run(); a.Run(); ((IB)c).Run(); var x = a.N; } }
+=== hiding-new
+class A { public virtual void V() { } public void F() { } public int P => 1; public static A Make() => new(); }
+class B : A { public override void V() { } public new void F() { } public new string P => ""; public new static B Make() => new(); }
+class C : B { public override void V() { base.V(); base.F(); } void M() { F(); this.F(); V(); C.Make().F(); ((A)this).F(); var p = P; A a = this; a.F(); a.V(); } }
+=== override-overload
+class A { public virtual void Set(int x) { } }
+class B : A { public override void Set(int x) { } public void Set(object x) { } public void Set(long x) { } }
+class App { void M(B b, A a) { b.Set(1); a.Set(1); } }
+=== base-better-derived-applicable
+class A { public void Set(int x) { } public void Get(string x) { } }
+class B : A { public void Set(long x) { } public void Get(object x) { } }
+class App { void M(B b) { b.Set(1); b.Get("s"); } }
+=== local-fn-shadow
+class App { void Run() { } void Go(int x) { } void M() { Run(); void Run() { } 
+   Action Go = () => { }; Go(); this.Go(1); 
+   Func<int, int> f = Go2; int Go2(int x) => x; f(1); }
+  int Go2(int x) => 2; void Z() => Go2(1); }
+=== lambda-shadow
+class App { static int Size() => 1; int Total => 1;
+  void M(List<int> l) { l.Select(Total => Total + 1); l.Select((Size, i) => Size); var x = Size(); var y = Total; 
+    Func<Func<int>, int> f = Size => Size(); } }
+=== tuples
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class P { public Cat A = new(); public Dog B = new(); public void Deconstruct(out Cat a, out Dog b) { a = A; b = B; } }
+static class X { public static void Deconstruct(this string s, out Dog a, out Cat b) { a = new(); b = new(); } }
+class App { (Cat cat, Dog dog) Pair() => (new(), new()); 
+  void M(P p, Dictionary<Cat, Dog> d) { var (a, b) = Pair(); a.Speak(); b.Speak(); Pair().dog.Speak(); Pair().Item1.Speak();
+   var (c, e) = p; c.Speak(); e.Speak(); foreach (var (k, v) in d) { k.Speak(); v.Speak(); } (Dog x, Cat y) = "s"; x.Speak(); y.Speak(); 
+   (Cat, (Dog, Cat) In) n = (new(), (new(), new())); n.In.Item2.Speak(); var (_, (q, _)) = n; q.Speak(); } }
+=== async
+class Cat { public void Speak() { } public async Task<Cat> Next() { await Task.Yield(); return this; } }
+class App { Task<Cat> G() => Task.FromResult(new Cat()); async Task M() { (await G()).Speak(); (await (await G()).Next()).Speak(); var c = await G().ConfigureAwait(false); c.Speak();
+  var all = await Task.WhenAll(G(), G()); all[0].Speak(); G().Result.Speak(); await foreach (var x in S()) x.Speak(); } 
+  async IAsyncEnumerable<Cat> S() { yield return await G(); } }
+=== indexers
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class Zoo { public Cat this[int i] => new(); public Dog this[string i] => new(); public Zoo? Next; public Dog[] Dogs = []; public List<Cat> Cats = []; }
+class App { void M(Zoo z, Zoo[] zs, Dictionary<string, List<Dog>> d) { z[0].Speak(); z["a"].Speak(); z.Next?["b"].Speak(); zs[0][1].Speak(); z.Dogs[^1].Speak(); z.Cats[0].Speak(); d["x"][0].Speak(); z.Next!.Next?[0]?.Speak(); z.Dogs[1..][0].Speak(); } }
+=== operators
+class Cat { public void Speak() { } }
+struct V { public static V operator +(V a, V b) => a; public static Cat operator *(V a, int b) => new(); public static explicit operator Cat(V v) => new(); public static implicit operator V(int i) => default; public static bool operator ==(V a, V b) => true; public static bool operator !=(V a, V b) => true; public void Go() { } public static V operator -(V a) => a; }
+class App { void M(V v, V? n) { (v + v).Go(); (v * 2).Speak(); ((Cat)v).Speak(); (-v).Go(); (v + 1).Go(); n?.Go(); n!.Value.Go(); (n ?? v).Go(); (v += v).Go(); } }
+=== events
+delegate void Ring(Bell b, int x);
+class Bell { public event Ring? Rang; public event EventHandler<Bell>? Done; public void Hit() { Rang?.Invoke(this, 1); Rang!(this, 2); Done?.Invoke(this, this); } }
+class App { void M(Bell b) { b.Rang += OnRang; b.Done += (s, e) => e.Hit(); b.Rang += delegate(Bell q, int x) { q.Hit(); }; b.Rang -= OnRang; b.Rang += (q, _) => q.Hit(); }
+  void OnRang(Bell b, int x) => b.Hit(); void OnRang() { } }
+=== named-optional-params
+class App { static void F(int a, int b = 1) { } static void F(int a) { } static void F(string a, params object[] r) { } static void F(string a, object r) { } static void F(string a, string b, int c = 0) { }
+  void M() { F(1); F(b: 2, a: 1); F("a"); F("a", 1); F("a", 1, 2); F("a", "b"); F("a", b: "c"); F("a", r: 1); F("a", new object[] { 1 }); F("a", null); F(a: 1); } }
+=== out-overload
+class App { static bool T(string s, out int x) { x = 1; return true; } static bool T(string s, out string x) { x = ""; return true; } static bool T(string s) => T(s, out int _);
+  void M() { T("a", out var _ ); }
+  void N() { T("a", out string q); T("a"); int z; T("s", out z); } }
+=== generics-constraints
+interface IAnimal { void Speak(); } class Cat : IAnimal { public void Speak() { } public void Purr() { } }
+class Repo<T> where T : IAnimal, new() { public T Get() => new(); public void All(Action<T> f) { Get().Speak(); f(Get()); } public U Map<U>(Func<T, U> f) => f(Get()); }
+class CatRepo : Repo<Cat> { void M() { Get().Purr(); All(c => c.Purr()); Map(c => c).Purr(); Map(c => new List<Cat> { c })[0].Purr(); } }
+class App { static T Id<T>(T t) where T : class => t; void M(CatRepo r) { r.Get().Purr(); Id(r).Get().Purr(); Id<IAnimal>(r.Get()).Speak(); } }
+=== static-abstract
+interface IParse<T> where T : IParse<T> { static abstract T Parse(string s); static virtual int N => 1; }
+struct Num : IParse<Num> { public static Num Parse(string s) => default; public void Go() { } }
+class App { static T P<T>(string s) where T : IParse<T> => T.Parse(s); void M() { P<Num>("1").Go(); Num.Parse("1").Go(); } }
+=== color-color
+enum Color { Red, Green } static class ColorExt { public static int Hex(this Color c) => 1; }
+class Shape { public Color Color { get; set; } public static Shape Default => new(); void M() { Color = Color.Red; var x = Color.Hex(); if (Color == Color.Green) { } switch (Color) { case Color.Red: break; } var y = Color switch { Color.Red => 1, _ => 2 }; }
+  void N(Color Color) { var z = Color.Red; var w = Color.Hex(); } }
+class Sub : Shape { bool P(Shape s) => s is { Color: Color.Red or Color.Green } && s.Color is Color.Red; }
+=== nameof-attr
+[AttributeUsage(AttributeTargets.All)] class NoteAttribute : Attribute { public NoteAttribute(string s) { } public Type? Kind { get; set; } public int Level => 1; }
+class App { const string Name = "x"; [Note(Name, Kind = typeof(App))] void M() { var a = nameof(M); var b = nameof(App.Name); var c = nameof(NoteAttribute.Level); } [return: Note(nameof(M))] int Q([Note("a")] int x) => x; }
+=== enum-refs
+[Flags] enum Opt { None = 0, A = 1, B = A << 1, AB = A | B } 
+class None { } class App { const Opt D = Opt.AB; void M(Opt o = Opt.A) { var x = o.HasFlag(Opt.B); var y = (Opt)3; var z = Enum.Parse<Opt>("A"); var s = nameof(Opt.A); } }
+=== inner-access
+class Outer { private static int _n; static void Tick() { } void Inst() { } const int Max = 1; class In { void M() { Tick(); var x = Max; new Outer().Inst(); In2.Go(); } static class In2 { public static void Go() { Tick(); } } } }
+class Sub : Outer2 { Nested n = new(); void M() { n.Go(); Nested.Stat(); } } class Outer2 { public class Nested { public void Go() { } public static void Stat() { } } }
+=== records
+record Animal(string Name) { public virtual string Loud() => Name; } record Cat(string Name, int Age) : Animal(Name) { public override string Loud() => base.Loud(); public Cat Older() => this with { Age = Age + 1 }; public static Cat Of(string n) => new(n, 1); }
+readonly record struct P(int X, int Y) { public P Flip() => new(Y, X); public int Sum => X + Y; }
+class App { void M(Animal a) { if (a is Cat { Age: > 1 } c) c.Older().Loud(); var s = a switch { Cat(var n, _) q => q.Older().Name, _ => a.Loud() }; new P(1, 2).Flip().Flip(); var (x, y) = new P(1, 2); var z = (new P(1, 2) with { X = 3 }).Sum; } }
+=== using-order
+global using Foo = G.Bar;
+namespace G { class Bar { public static void Go() { } } }
+namespace H { class Foo { public static void Go() { } } class A { void M() => Foo.Go(); } }
+namespace I { class A { void M() => Foo.Go(); } }
+namespace J { using Foo = H.Foo; class A { void M() => Foo.Go(); } }
+=== local-type-names
+class Store { public static void Open() { } public void Save() { } }
+class App { Store? Store; void M() { Store.Open(); Store.Save(); } void N(Store Store) { Store.Save(); Store.Open(); } void O() { Store Store = new(); Store.Save(); } }
+=== type-pattern-vs-property
+class Cat { }
+class App { Cat? Cat;
+  bool M(object o) => o is Cat;
+  bool N(object o) { switch (o) { case Cat: return true; } return false; }
+  int K(object o) => o switch { Cat => 1, _ => 2 }; }
+=== const-pattern-vs-type
+class Limits { public const int Max = 1; }
+class App { const int Max = 3; 
+  bool M(int o) => o is Max;
+  bool N(int o) => o is Limits.Max or > Max; }
+=== file-types
+--- A.cs
+namespace N; file class Helper { public static void Go() { } } class A { void M() => Helper.Go(); }
+--- B.cs
+namespace N; file class Helper { public static void Go() { } } class B { void M() => Helper.Go(); }
+--- C.cs
+namespace N2 { public class Tool { public static void Go() { } } }
+--- D.cs
+using N2;
+namespace N { class C { void M() => Tool.Go(); } }
+--- E.cs
+namespace N { file class Tool { public static void Go() { } } }
+=== multi-project
+--- Lib/Lib.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>
+--- Lib/L.cs
+namespace Lib { public class Box { public void Put(object o) { } internal void Put(string s) { } internal static int Size() => 1; } internal class Node { public static void Go() { } } 
+ public static class Ext { public static void Fill(this Box b, object o) { } internal static void Fill(this Box b, string o) { } } }
+--- App/App.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="..\Lib\Lib.csproj" /></ItemGroup></Project>
+--- App/Node.cs
+namespace Common { public class Node { public static void Go() { } } }
+--- App/A.cs
+using Lib;
+using Common;
+namespace App { class A { void M(Box b) { b.Put("s"); 
+  b.Fill("s"); 
+  Node.Go(); } } }
+=== unreferenced-project
+--- Lib/Lib.csproj
+<Project Sdk="Microsoft.NET.Sdk"></Project>
+--- Lib/L.cs
+namespace Shop { public static class Ext { public static void Fill(this string b) { } } public class Box { } }
+--- App/App.csproj
+<Project Sdk="Microsoft.NET.Sdk"></Project>
+--- App/A.cs
+namespace Shop { static class Ext2 { public static void Fill(this object b) { } } class A { void M(string s) { s.Fill(); } } }
+=== if-symbols
+--- App.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>net462;net8.0</TargetFrameworks><DefineConstants>$(DefineConstants);FAST</DefineConstants></PropertyGroup></Project>
+--- A.cs
+#define LOCAL
+class A {
+#if NETFRAMEWORK
+  static void Go() { }
+#elif NET6_0_OR_GREATER && FAST && LOCAL
+  static void Go() { }
+#else
+  static void Go() { }
+#endif
+  void M() => Go();
+}
+=== lambda-overload
+class App { static void Run(Action a) { }
+  static void Run(Func<Task> a) { }
+  static void Run<T>(Func<T> a) { }
+  static void Run<T>(Func<Task<T>> a) { }
+  static void Do(Func<int, int> f) { }
+  static void Do(Func<string, string> f) { }
+  void V() { } int I() => 1; Task T() => Task.CompletedTask; Task<int> TI() => Task.FromResult(1);
+  void M() { Run(() => V());
+    Run(() => I());
+    Run(() => T());
+    Run(() => TI());
+    Run(async () => await T());
+    Run(async () => await TI());
+    Run(async () => { await T(); });
+    Run(() => { throw new Exception(); });
+    Run(V);
+    Run(T);
+    Do(x => x.Length > 0 ? x : x);
+    Do(x => x + 1); } }
+=== params-overload
+class App { static void F(params object[] o) { }
+  static void F(object o) { }
+  static void F(string f, params object[] o) { }
+  static void F(IEnumerable<object> o) { }
+  void M(string[] s, int[] n, List<string> l) { F(1);
+    F(s);
+    F(n);
+    F(1, 2);
+    F("a", 1);
+    F("a", "b");
+    F(l);
+    F(); } }
+=== generic-overload
+class Animal { } class Dog : Animal { }
+class App { static void F(object o) { }
+  static void F(Animal o) { }
+  static void F<T>(T o) { }
+  static void F<T>(IEnumerable<T> o) { }
+  static void F<T>(List<T> o) { }
+  static void F(string s) { }
+  void M(Dog d, Animal a, List<Dog> l, Dog[] ar, IList<int> il) { F(d);
+   F(a);
+   F(l);
+   F(ar);
+   F(il);
+   F("s");
+   F(1);
+   F<object>(d);
+   F((object)d);
+   F(l.AsEnumerable()); } }
+=== nullable-overload
+struct P { }
+class App { static void F(int? o) { }
+  static void F(int o) { }
+  static void F(P? o) { }
+  static void F(object o) { }
+  void M(int? n, int i, P p, P? q, string? s) { F(n);
+   F(i);
+   F(p);
+   F(q);
+   F(n ?? 1);
+   F(n + 1);
+   F(1 + n);
+   F(n?.ToString());
+   F(s?.Length);
+   F(n!.Value);
+   F(q.GetValueOrDefault()); } }
+=== null-cond-type
+class App { static void F(int? o) { }
+  static void F(object o) { }
+  static void G(bool? o) { }
+  static void G(bool o) { }
+  static void H(int? o) { }
+  static void H(int o) { }
+  void M(string? s, List<int>? l) { G(s?.Contains("x"));
+    H(s?.Length);
+    H(l?.Count);
+    H(l?[0]);
+    H(s?.IndexOf("x") ?? 1); } }
+=== own-member-named-as-linq
+class Set<T> : List<T> { public Set<T> Where(Func<T, bool> f) => this; public int Count(Func<T, bool> f) => 1; public T First() => this[0]; }
+static class E { public static IEnumerable<T> Where<T>(this IEnumerable<T> s, string f) => s; public static T First<T>(this List<T> s) => s[0]; }
+class Cat { public void Speak() { } }
+class App { void M(Set<Cat> s, List<Cat> l) { s.Where(c => true).First().Speak(); s.Count(x => true); var n = s.Count; l.Where("x").First().Speak(); 
+  l.First().Speak(); } }
+=== generic-method-T-same-name
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class Box<T> { public T Value = default!; public Box<U> To<U>(U u) => new(); public Box<Box<T>> Wrap() => new(); }
+class App { void M<T>(T t, Box<Dog> d) where T : Cat { new Box<T>().Value.Speak(); d.Value.Speak(); d.To(t).Value.Speak(); d.To(t).Wrap().Value.Value.Speak(); d.Wrap().Value.Value.Speak(); } }
+=== nested-generic-inherit
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class Base<A, B> { public A First = default!; public B Second = default!; public class In { public A Get() => default!; } public In Make() => new(); }
+class Flip<A, B> : Base<B, A> { }
+class App { void M(Flip<Cat, Dog> f) { f.First.Speak(); f.Second.Speak(); f.Make().Get().Speak(); } 
+  void N<A>(Flip<Cat, Dog> f) where A : Cat { f.Make().Get().Speak(); } }
+=== static-instance-same-name
+class Color { public static Color Mix(int a) => new(); public Color Mix(string a) => this; public Color Mix(long a) => this; public static Color Blend(Color a) => a; }
+static class CE { public static Color Blend(this Color a, Color b) => b; }
+class App { Color Color = new(); void M() { Color.Mix(1); 
+  Color.Mix("a"); 
+  Color.Blend(Color); 
+  new Color().Mix(1); 
+  Color c = new(); c.Blend(c); } }
+=== member-kinds
+class A { public int Count => 1; }
+static class E { public static int Count(this A a) => 2; }
+class B : A { }
+class App { int M(B b) => b.Count() + b.Count; }
+=== generic-vs-nongeneric-type
+class Result { public static Result Ok() => new(); public static Result<T> Ok<T>(T t) => new(); }
+class Result<T> : Result { public T Value => default!; public static implicit operator Result<T>(T t) => new(); }
+class Cat { public void Speak() { } }
+class App { Result M() => Result.Ok(); Result<Cat> N() => Result.Ok(new Cat()); void P() { N().Value.Speak(); Result.Ok(new Cat()).Value.Speak(); var t = typeof(Result<>); Result<Cat>.Ok(); } }
+=== finalizer-ctor
+class A { static readonly A One = new A(1); public A() : this(1) { } public A(int x) { } public A(string s) : this(s.Length) { } static A() { } ~A() { } }
+class B : A { public B() : base("x") { } public B(object o) : base(1 + 2) { } }
+class C(int n) : B(n) { public C() : this(1) { } public C(string s) : this(s.Length) { } }
+=== char-int-lit
+class App { static void F(int o) { }
+  static void F(char o) { }
+  static void F(string o) { }
+  void M(char c, string s, char[] cs) { F(c);
+    F('a' + 1);
+    F(c + 1);
+    F(s + c);
+    F(s[0]);
+    F(cs[0]);
+    F(c + s);
+    F((char)(c + 1));
+    F(c++);
+    F(s.Length - 1);
+    F(s[1..]);
+    F(cs.Length > 1 ? "a" : "b"); } }
+=== num-widening
+class App { static void F(int o) { }
+  static void F(long o) { }
+  static void F(double o) { }
+  static void F(decimal o) { }
+  void M(uint u, int i, long l, float f, short s) { F(u);
+    F(u + i);
+    F(i / 2.0);
+    F(i * l);
+    F(-u);
+    F(f);
+    F(1m * i);
+    F(s << 2);
+    F(1L << i);
+    F(Math.Max(i, l));
+    F(i % 2);
+    F(sizeof(int));
+    F(1e3);
+    F(1_000); } }
+=== own-enumerable-to-list
+class Cat { }
+class Bag : IEnumerable<Cat> { public IEnumerator<Cat> GetEnumerator() => throw new Exception(); System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw new Exception(); }
+class App { static void F(object o) { }
+  static void F(List<Cat> o) { }
+  static void G(IEnumerable<Cat> o) { }
+  static void G(ICollection<Cat> o) { }
+  void M(Bag b) { F(b); 
+    G(b); } }
+=== grouping-to-enumerable
+static class E { public static void Dump(this object o) { }
+  public static void Dump<T>(this IEnumerable<T> o) { } }
+class App { static void F(object o) { }
+  static void F(IEnumerable<string> o) { }
+  void M(List<string> l) { foreach (var g in l.GroupBy(x => x.Length)) { F(g);
+     g.Dump(); } } }
+=== immutablearray-to-enumerable
+class App { static void F(object o) { }
+  static void F(IEnumerable<string> o) { }
+  void M(System.Collections.Immutable.ImmutableArray<string> l) { F(l); } }
+=== string-to-enumerable
+class App { static void F(object o) { }
+  static void F(IEnumerable<string> o) { }
+  void M() { F("x"); } }
+=== ext-near-project
+--- Lib/Lib.csproj
+<Project Sdk="Microsoft.NET.Sdk"></Project>
+--- Lib/L.cs
+namespace Lib { public static class Ext { public static void Fill(this string b) { } } }
+--- App/App.csproj
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="..\Lib\Lib.csproj" /></ItemGroup></Project>
+--- App/A.cs
+using Lib;
+using App.Util;
+namespace App.Util { static class Ext2 { public static void Fill(this object b) { } } }
+namespace X { class A { void M(string s) { s.Fill(); } } }
+=== ext-iface-class
+interface IA { } class A : IA { } class B : A { }
+static class E { public static void Go(this IA a) { }
+  public static void Go(this A a) { }
+  public static void Up<T>(this T a) where T : IA { }
+  public static void Up(this object a) { }
+  public static T Or<T>(this T? a, T b) where T : struct => b;
+  public static T Or<T>(this T? a, T b, int c = 0) where T : class => b; }
+class App { void M(A a, B b, IA i, int? n, string? s) { a.Go();
+   b.Go();
+   i.Go();
+   b.Up();
+   n.Or(1);
+   s.Or("x");
+   i.Up(); } }
+=== ext-vs-instance
+class A { public void Go(int x) { } public void No() { } }
+interface IB { void Go(string s); }
+static class E { public static void Go(this A a, string s) { }
+  public static void Go(this A a, long s) { }
+  public static void No(this A a, int x) { } }
+class App { void M(A a) { a.Go(1);
+   a.Go("s");
+   a.Go(1L);
+   a.No();
+   a.No(1);
+   E.Go(a, "s"); } }
+=== linq-types
+class Cat { public int Id => 1; public string Name => ""; public void Speak() { } public List<Dog> Dogs = new(); } class Dog { public int Id => 2; public void Speak() { } }
+class App { void M(List<Cat> cs, List<Dog> ds) {
+  foreach (var g in cs.GroupBy(c => c.Name)) { g.First().Speak(); foreach (var x in g) x.Speak(); }
+  foreach (var r in cs.Join(ds, c => c.Id, d => d.Id, (c, d) => new { c, d })) { r.c.Speak(); r.d.Speak(); }
+  var dict = cs.ToDictionary(c => c.Id); dict[1].Speak(); foreach (var kv in dict) kv.Value.Speak(); dict.Values.First().Speak();
+  var look = cs.ToLookup(c => c.Id, c => c.Dogs); look[1].First().First().Speak();
+  cs.SelectMany(c => c.Dogs).First().Speak(); cs.SelectMany(c => c.Dogs, (c, d) => c).First().Speak(); cs.SelectMany(c => c.Dogs, (c, d) => d).First().Speak();
+  cs.Zip(ds).First().Second.Speak(); cs.Zip(ds, (c, d) => d).First().Speak(); cs.Aggregate((a, b) => a).Speak(); cs.MaxBy(c => c.Id)!.Speak();
+  cs.Select((c, i) => (c, i)).First().c.Speak(); cs.Chunk(2).First()[0].Speak(); cs.OfType<Dog>().First().Speak(); cs.Cast<Dog>().First().Speak();
+  var q = from c in cs from d in c.Dogs join e in ds on d.Id equals e.Id let n = c.Name where c.Id > 1 select new { c, d, e }; q.First().e.Speak(); q.First().c.Speak();
+  var gs = from c in cs group c by c.Name; gs.First().First().Speak(); 
+  cs.ToDictionary(c => c.Name, c => c.Dogs)["a"][0].Speak(); cs.ToLookup(c => c.Id)[1].First().Speak(); cs.GroupBy(c => c.Id, c => c.Dogs).First().First()[0].Speak();
+  cs.GroupBy(c => c.Id, (k, v) => v.First()).First().Speak(); cs.Max(c => c.Id).ToString(); ds.Concat(cs.SelectMany(c => c.Dogs)).Last().Speak(); cs.Find(c => c.Id == 1)?.Speak(); cs.ConvertAll(c => c.Dogs[0])[0].Speak(); } }
+=== groupby-element
+class Cat { public int Id; public List<Dog> Dogs = new(); public void First() { } public void Speak() { } } class Dog { public void Speak() { } }
+class App { static void F(Cat c) { }
+  static void F(Dog c) { }
+  void M(List<Cat> cs) { F(cs.GroupBy(c => c.Id, c => c.Dogs[0]).First().First());
+   cs.GroupBy(c => c.Id, c => c.Dogs[0]).First().First().Speak(); 
+   cs.GroupBy(c => c.Id, (k, v) => new Dog()).First().Speak(); 
+   cs.ToLookup(c => c.Id, c => c.Dogs[0])[1].First().Speak(); 
+   cs.ToLookup(c => c.Id, c => c.Dogs[0]).First().First().Speak(); 
+   cs.Aggregate(new Dog(), (d, c) => d).Speak(); 
+   cs.Aggregate(new Cat(), (d, c) => d, d => d.Dogs[0]).Speak(); 
+   cs.Min(c => c.Dogs[0])!.Speak(); 
+   cs.DefaultIfEmpty(new Cat()).First().Speak();
+   cs.Select(c => { if (c.Id > 1) return c.Dogs[0]; return new Dog(); }).First().Speak(); } }
+=== ifelse-leak
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class App { Dog pet = new(); void M(object o) { if (o is string) { } else if (o is Cat pet) { pet.Speak(); }
+   pet.Speak(); } }
+=== foreach-custom
+class Cat { public void Speak() { } }
+class Zoo { public En GetEnumerator() => new(); public struct En { public Cat Current => new(); public bool MoveNext() => false; } }
+static class E { public static IEnumerator<Cat> GetEnumerator(this int n) => throw new Exception(); }
+class App { void M(Zoo z) { foreach (var c in z) c.Speak(); foreach (Cat c in z) c.Speak(); foreach (var c in 3) c.Speak(); } }
+=== aliases
+using S = Shop.Data; using Cat = Shop.Data.Animal; using Cats = System.Collections.Generic.List<Shop.Data.Animal>; using Pair = (Shop.Data.Animal A, int N);
+namespace Shop.Data { public class Animal { public void Speak() { } public static void Go() { } } public class Cat { public void Meow() { } } }
+namespace App { class X { void M(Cats cs, Pair p, Cat c) { S.Animal.Go(); S::Animal.Go(); global::Shop.Data.Animal.Go(); cs[0].Speak(); p.A.Speak(); c.Speak(); new S.Cat().Meow(); new global::Shop.Data.Cat().Meow(); } } }
+=== target-new-args
+class Opt { public Opt() { } public Opt(int x) { } public int N { get; set; } public Opt? In { get; set; } public List<Opt> All { get; } = new(); }
+class App { static void F(Opt o) { } static void F(string s) { } Opt D { get; } = new() { In = new() { N = 1 }, All = { new(1), new() } }; void M() { F(new Opt()); F(new(1)); Opt x = new(2); Opt[] a = { new(1) }; List<Opt> l = [new(1)]; } }
+=== delegates
+delegate Cat Make(int x); class Cat { public void Speak() { } public static Cat Of(int x) => new(); public static Cat Of(string x) => new(); }
+class App { Make _make = Cat.Of; Func<int, Cat> F2() => Cat.Of; event Action<Cat>? Seen; void See(Cat c) { } void See(int c) { } void See() { }
+  void M() { _make(1).Speak(); _make.Invoke(1).Speak(); F2()(1).Speak(); Seen += See; Seen += c => c.Speak(); Action<int> a = See; Action b = See; new List<int> { 1 }.ForEach(See); new[] { 1 }.Select(Cat.Of).First().Speak(); var d = (Action)See; Make m = x => { return Cat.Of(x); }; m(2).Speak(); } }
+=== usingstatic
+global using static G.Tools;
+namespace G { static class Tools { public static int Rate(int x) => x; public const int Max = 1; public static void Say(string s) { } public class Inner { public static void Go() { } } } static class T2 { public static void Say(int s) { } public static int Rate(string s) => 1; } enum Tone { Lo, Hi } }
+namespace M { using static G.T2; using static G.Tone; class A { void Say(bool b) { } void Q() { var a = Rate("x"); var b = Max; Say(true); Inner.Go(); var t = Lo; } }
+ class B { void Q() { Say(1); } } }
+=== property-shadow-outer-method
+class Outer { static void Size() { } static int Total() => 1;
+  class In { int Size => 1; int Q => Size + 1; class Deep { int R() => Total(); } } }
+=== goto-labels
+class App { static readonly int done = 1; static int Run() => 1; void M(int x) { switch (x) { case 1: goto case 2; case 2: goto done; } done: Run(); Run: x++; if (x < 3) goto Run; } }
+=== anon-members
+class App { static int Name() => 1; const int Id = 3; void M(string s) { var a = new { Name = s, Id }; var b = a.Name; var c = a.Id; var t = (Name: 1, Id); var u = t.Name + t.Id; var o = new { s.Length, Id = Id }; F(Name: 1); } void F(int Name) { var z = Name; } }
+=== mock-init
+class Mock { public static int N; }
+class Mock<T> : Mock { public Mock(int b) { } public bool CallBase { get; set; } public void SetupAll() { } }
+class App { void M() { var mock = new Mock<string>(1) { CallBase = true };
+  var m2 = new Mock<string>(1);
+  Mock<string> m3 = new Mock<string>(1) { CallBase = true };
+  var a = nameof(Mock<object>.SetupAll); } }
+=== equals-in-class
+using System.Reflection;
+class A { public bool Equals(string? x, string? y) => true; bool Equals(int x, int y) => true;
+  bool M(PropertyInfo a, PropertyInfo b) => Equals(a, b); 
+  bool N(object? a, PropertyInfo b) => object.Equals(a, b) && Equals(a, b); }
+=== ext-reflection
+using System.Reflection;
+static class E { public static IEnumerable<MethodInfo> GetMethods(this Type t, string name) => t.GetMethods().Where(m => m.Name == name);
+  public static IEnumerable<PropertyInfo> GetProperties(this Type t) => t.GetProperties(BindingFlags.Public);
+  public static IEnumerable<PropertyInfo> GetIt(this Type t) => t.GetProperties(); }
+class App { void M(Type t) { t.GetMethods(BindingFlags.Public); 
+   t.GetMethods("a"); } }
+=== generic-new-misparse
+namespace N;
+enum Beh { Loose }
+class Mock { public static int N; }
+class Mock<T> : Mock { public Mock(Beh b) { } public bool CallBase { get; set; } public void Go() { } }
+interface IFoo { }
+class App { void M() { var mock = new Mock<IFoo>(Beh.Loose) { CallBase = true };
+  var m2 = new Mock<IFoo>(Beh.Loose);
+  mock.Go(); } }
+=== generic-new-other
+namespace N;
+enum Beh { Loose }
+class Mock<T> { public Mock(Beh b) { } public bool CallBase { get; set; } public void Go() { } }
+interface IFoo { }
+class App { void M() { var mock = new Mock<IFoo>(Beh.Loose) { CallBase = true };
+  mock.Go(); } }
+=== generic-name-vs-property
+class Mock { }
+class Mock<T> : Mock { public static T Make() => default!; public void Go() { } }
+class App { public Mock Mock => new(); 
+  static int Rate => 1;
+  void M() { var a = nameof(Mock<int>.Go); 
+   Mock<int>.Make(); } }
+class Outer { void X() { Rate<int>(); 
+  } void Rate<T>(int q) { } static void Rate<T>() { } }
+=== misparse-new-variants
+namespace N;
+enum Beh { Loose }
+class Mock { public Mock() { } public Mock(int x) { } }
+class Mock<T> : Mock { public Mock(Beh b) { } public Mock(int b, int c) { } public Mock() { } public bool P { get; set; } }
+class Pair { }
+class Pair<A, B> { public Pair(Beh b) { } public bool P { get; set; } }
+class App { void F(object o) { }
+  void M(int n) { 
+  F(new Mock<App>(Beh.Loose) { P = true });
+  F(new Mock<App>(n) { P = true });
+  F(new Mock<App>((Beh)n) { P = true });
+  F(new Mock<App>(n, 1) { P = true });
+  F(new Mock<App>() { P = true });
+  F(new Mock<App> { P = true });
+  F(new Pair<App, App>(Beh.Loose) { P = true });
+  F(new Mock<App>(Beh.Loose)); } }
+--- X.cs
+namespace N;
+=== equals-moq
+using System.Reflection; using System.Linq.Expressions;
+sealed class Cmp : IEqualityComparer<Expression> { public bool Equals(Expression? x, Expression? y) => true; public int GetHashCode(Expression e) => 1;
+  static bool Equals<T>(IReadOnlyList<T> x, IReadOnlyList<T> y, Func<T, T, bool> f) => true;
+  bool I(IndexExpression x, IndexExpression y) => Equals(x.Object, y.Object) && Equals(x.Indexer, y.Indexer); }
+=== static-ctx-overload
+class A { public static void Go(object o) { } public void Go(string s) { } 
+  public static void St() { A a = new(); a.Go("x"); 
+    A.Go("x"); } }
+=== iface-two-paths
+interface IA<T> { void Put(T t); } class S : IA<int>, IA<string> { public void Put(int t) { } public void Put(string t) { } }
+interface IBoth : IA<int>, IA<string> { }
+class App { void M(IBoth b, S s) { b.Put("x"); s.Put(1); s.Put("x"); } }
+=== iface-overload-siblings
+interface IReader { void Read(long x); } interface IWriter { void Read(int x); }
+interface IRw : IReader, IWriter { }
+class App { void M(IRw b, long l) { b.Read(1); 
+  b.Read(l); } }
+=== iface-prop-hides
+interface IBase { int Count { get; } } interface ILeft : IBase { } interface IRight : IBase { new long Count { get; } }
+interface IAll : ILeft, IRight { }
+class App { long M(IAll b) => b.Count; }
+=== optional-hidden
+class A { public virtual void Go(string s, int x = 1) { } public void Go(string s) { } public void Two(int a, string b = "") { } public void Two(int a, params int[] b) { } }
+class App { void M(A a) { a.Go("x"); a.Two(1); a.Two(1, 2); a.Go(x: 2, s: ""); } }
+=== override-vs-new-overload
+class A { public virtual void Go(object s) { } }
+class B : A { public override void Go(object s) { } public void Go(IFormattable s) { } }
+class C : B { public override void Go(object s) { } }
+class App { void M(C a) { a.Go(1); a.Go("x"); } }
+=== ref-struct-in
+struct V { public int X; }
+class App { static void F(in V v) { } static void F(V v, int n = 0) { } static void G(in V v) { } static void G(object v) { }
+  void M(V v) { G(v); 
+    F(in v); } }
+=== type-named-as-method
+namespace N;
+class Rate { public static int Of() => 1; }
+class App { int Rate() => 1; void M() { Rate(); var x = N.Rate.Of(); Rate? r = null; } }
+=== base-static-shadow
+namespace N;
+class Config { public static int Of() => 1; }
+class Base { protected Settings Config => new(); } class Settings { public int Of() => 2; }
+class App : Base { void M() { Config.Of(); N.Config.Of(); } }
+=== method-type-param-vs-type
+namespace N;
+class Item { public static int Go() => 1; }
+class App { void M<Item>(Item i) { var t = typeof(Item); List<Item> l = new(); } class In<Item> { Item? x; } }
+=== nested-same-name-in-generic-outer
+namespace N;
+class Node { public void Speak() { } }
+class Tree<T> { class Node { public T? Val; public Node? Left; } Node? root; T? Get() => root!.Left!.Val; N.Node? other; void M() { other!.Speak(); } }
+=== using-alias-shadows-nested
+using Entry = N.Row;
+namespace N { class Row { } class App { class Entry { } Entry? e; } class App2 { Entry? e; } }
+=== inherited-nested-vs-namespace-type
+namespace N;
+class Options { } class Base { public class Options { } } class D : Base { Options? o; void M() { var x = new Options(); } } class E { Options? o; }
+=== attribute-in-class-context
+namespace N;
+class MarkAttribute : Attribute { }
+[Mark] class A { class MarkAttribute : Attribute { } [Mark] void M() { } }
+=== class-constraint-context
+namespace N;
+class Node { } class Base { public class Node { } } class D<T> : Base where T : Node { }
+=== is-pattern-neg-scope
+class Cat { public void Speak() { } public Cat? Next; } class Dog { public void Speak() { } }
+class App { void M(object o) { if (o is not Cat c) return; c.Speak(); if (o is Dog { } d && d != null) d.Speak(); while (o is Cat { Next: { } n }) n.Speak(); var f = (o as Cat)?.Next ?? new Cat(); f.Speak(); 
+ } }
+=== limits-nested-param
+interface IA { void Go(); } class B : IA { public void Go() { } }
+class Box<T> where T : IA { public T V = default!; class In { public T W = default!; public void M() => W.Go(); } }
+class Q<T, U> where U : T where T : B { void M(U u) { u.Go(); } }
+=== cond-assign
+class Cat { public void Speak() { } }
+class App { Cat? _c; Cat C => _c ??= new Cat(); void M() { (_c ??= new()).Speak(); C.Speak(); var x = _c is { } c ? c : new(); x.Speak(); Cat y; (y = new()).Speak(); } }
+=== ns-prop-static
+namespace App.Models { public class User { public static User New() => new(); } }
+namespace App { class Models2 { } class H { string Models => ""; void M() { var u = App.Models.User.New(); } } class H2 { void M() { var u = Models.User.New(); } } }
+=== ext-generic-constraint
+interface IHas { int Id { get; } } class Has : IHas { public int Id => 1; } class Other { }
+static class E1 { public static T Tag<T>(this T t) where T : IHas => t; public static T Tag<T>(this T t, int n = 0) where T : Other => t; public static void Each<T>(this IEnumerable<T> t) where T : IHas { } public static void Each(this IEnumerable<Other> t) { } }
+class App { void M(Has h, Other o, List<Has> hs, List<Other> os) { h.Tag().Tag(); o.Tag(); hs.Each(); os.Each(); } }
+=== ext-in-same-class-as-instance
+static class E { static void Log(this string s, int x) { } static void Log(string s) { } public static void M(string s) { s.Log(1); Log(s); Log(s, 1); } }
+=== delegate-invoke-prop
+class App { Func<int, string> Fmt { get; } = x => ""; static void P(string s) { } static void P(object s) { } void M() { P(Fmt(1)); P(Fmt.Invoke(1)); P(new Lazy<string>(() => "").Value); P(Task.FromResult("").Result); P(Fmt); } }
+=== type-vs-object
+class App { static void P(string s) { } static void P(object s) { } static void P(int s) { } static void P(Exception e) { } static void P(Type e) { }
+  void M(Exception ex, List<string> l, Dictionary<string, int> d, string[] a, object o, DateTime t) { P(ex.Message);
+   P(ex);
+   P(l[0]);
+   P(d["x"]);
+   P(d);
+   P(a[0]);
+   P(string.Join(",", l));
+   P(l.Count);
+   P(o.GetType());
+   P(o.GetType().Name);
+   P(t);
+   P(t.ToString("o"));
+   P(ex.InnerException!);
+   P(l.First());
+   P(d.Count);
+   P(d.Keys);
+   P(new ArgumentException("x"));
+   P(nameof(M));
+   P(default(int));
+   P("a" + 1);
+   P(1 + "a");
+   P(true ? "a" : null);
+   P(o as string);
+   P((o as string) ?? "x");
+   P(o ?? "x");
+   P(t.Year);
+   P(ex.StackTrace);
+   P(a.Length);
+   P(o.ToString());
+   P(o is string);
+   P(typeof(int));
+   P(l.IndexOf("a"));
+   P(a);
+   P($"x");
+   P('c');
+   P(1.5);
+   P(1L); } }
+=== switch-tuple
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class App { void M(Cat a, Dog b, object o) { var r = (a, b) switch { (var x, { } y) when x != null => y, _ => b }; r.Speak(); switch ((o, a)) { case (Dog d, var c): d.Speak(); c.Speak(); break; } if ((o, a) is (Cat c1, Cat c2)) c1.Speak(); if (o is (Cat or null)) { } if (o is Cat[] { Length: > 0 } arr) arr[0].Speak(); if (o is List<Cat> [var f, .., var g]) { f.Speak(); g.Speak(); } } }
+=== local-fn-overrides
+class Cat { public void Speak() { } } 
+class App { int Count() => 1; Cat Get() => new(); void M() { int Get() => 2; var x = Get(); this.Get().Speak(); Cat Local<T>(T t) where T : Cat { t.Speak(); return t; } Local(new Cat()).Speak(); static int Count() => 1; Count(); } }
+=== enum-member-vs-outer
+namespace N;
+enum Kind { Text = Codes.A, Other = Text + 1, Codes = 3 } static class Codes { public const Kind K = Kind.Text; public const int A = 1; }
+=== property-type-members-static-using
+using static N.Kind;
+namespace N { enum Kind { Lo, Hi } class Hi { } }
+namespace M { class App { N.Kind K = Lo; bool B(N.Kind k) => k == Hi || k is Lo; } }
+=== int-overload-params-char
+class App { static void W(char c) { } static void W(char[] c) { } static void W(string s) { } static void W(string s, params object?[] a) { } static void W(char[] c, int i, int n) { } static void W(object o) { }
+  void M(string s, char[] cs, IEnumerable<char> e) { W(s.ToCharArray());
+    W(s.Trim());
+    W(e);
+    W(s[0]);
+    W(s.PadLeft(3));
+    W(s.Split(',')[0]);
+    W(s.Split(','));
+    W(string.Empty);
+    W(s.Substring(1).ToUpper());
+    W(e.ToArray());
+    W(e.First());
+    W(string.Format("a", 1));
+    W(s, null);
+    W(s.ToLower()[0]);
+    W(s.AsSpan().ToString());
+    W(s.Last());
+    W(s.Reverse()); } }
+=== autoprops
+class Cat { public void Speak() { } public string Name { get; set; } = ""; public Cat? Next { get; init; } } class Dog { public string Name { get; set; } = ""; public int Size { get; } }
+class Svc(string Name, Dog dog) { public string Name { get; } = Name; public Dog Pet { get; set; } = dog;
+  string A() => Name;
+  string B(Cat c) => c.Name + c.Next!.Name + Pet.Name;
+  Cat C() => new() { Name = Name, Next = new Cat { Name = "x" } };
+  bool D(object o) => o is Cat { Name: "x", Next.Name: "y" } or Dog { Size: 1 };
+  object E(Cat c) => new { c.Name, Size = Pet.Size };
+  string F(string Name) => Name + this.Name;
+  string G(Cat c) => nameof(c.Next) + nameof(Cat.Next.Name) + nameof(Dog); }
+=== autoprop-type-twin
+class Kind { public static Kind Of() => new(); public int Id { get; set; } }
+class A { public Kind Kind { get; set; } = Kind.Of(); int M() => Kind.Id; Kind N() => Kind; bool Q(Kind Kind) => Kind.Id == 1; string S() => nameof(Kind); 
+  A With() => new() { Kind = Kind }; }
+=== autoprop-hiding
+class A { public virtual object V { get; set; } = 1; public object W { get; set; } = 1; protected string P { get; private set; } = ""; }
+class B : A { public override object V { get; set; } = 1; public new string W { get; set; } = ""; void M() { V = 1; W = ""; base.V = 2; base.W = 1; ((A)this).W = 1; var p = P; } }
+interface IName { string Name { get; } } class N : IName { string IName.Name => ""; public string Name { get; set; } = ""; void M() { var x = Name; var y = ((IName)this).Name; } }
+=== ext-other-lib-type
+static class E { public static void Write(this Stream s, ReadOnlySpan<byte> b) { } }
+class App { void M(BinaryWriter w, byte[] b) { w.Write(b); } }
+=== ext-other-lib-type2
+static class E { public static void Load(this System.Xml.XmlReader s, string b) { } }
+class App { void M(System.Xml.XmlDocument w) { w.Load("b"); } }
+=== ternary-iface
+interface IT { string Go(); } class T1 : IT { public string Go() => ""; } class T2 : IT { public string Go() => ""; }
+class App { void M(bool b) { var t = b ? new T1() : (IT)new T2(); t.Go();
+  IT u = b ? new T1() : new T2(); u.Go(); 
+  var l = new[] { new T1(), (IT)new T2() }; l[0].Go(); 
+  var s = b switch { true => (IT)new T1(), _ => new T2() }; s.Go(); } }
+=== lambda-return-first
+class A { public void Go() { } } class B : A { public new void Go() { } }
+static class E { public static T Run<T>(Func<T> f) => f(); public static void Two(Action a) { } public static void Two(Func<Task> a) { } }
+class App { void M(bool b) { E.Run(() => { if (b) return new B(); return new A(); }).Go(); 
+  E.Two(() => { while (true) { } }); 
+  E.Two(() => { throw new Exception(); }); 
+  E.Two(async () => { await Task.Yield(); }); 
+  E.Two(() => throw new Exception()); } }
+=== ext-out-vs-instance
+interface IBag { object? Get(string k); bool TryGet(string k, out object? v); }
+static class E { public static T TryGet<T>(this IBag b, string k, T d) => d; }
+enum Ap { X }
+class App { void M(IBag b) { b.TryGet("a", Ap.X); b.TryGet("a", out var z); } }
+=== namespace-vs-type-2
+namespace Fw.Internal { public class TestAsm { } }
+namespace Fw.Tests.TestAsm { public class Fix { public const int Tests = 1; } }
+--- B.cs
+using Fw.Internal;
+namespace Fw.Tests { class App { const int N = TestAsm.Fix.Tests; } }
+=== ref-overload-2
+class V { } class App { static bool Eq(decimal a, decimal b, ref V t) => true; static bool Eq(object a, object b, ref V t) => true; static bool Eq(double a, double b, ref V t) => true;
+  static V t = new(); void M() { Eq(1m, 1m, ref t); Eq(1.0, 1, ref t); } }
+=== ref-mismatch
+class V { }
+class A { static bool Eq(object a, ref V t) => true;
+  static bool Eq(decimal a, V t) => true;
+  V t = new(); void M() { Eq(1m, ref t); 
+    Eq(1m, t); } }
+=== group-arity
+class L { public void Add(Action<int> a, int p) { } public bool Match(string s, object? o) => true; }
+static class E { public static void Add(this L l, Action a, int p = 0) { } public static bool Match(this L l, string s) => true; }
+class App { void Go() { } void Take(Func<string, bool> f) { } void M(L l) { l.Add(Go, 1); 
+   Take(l.Match); } }
+=== sb-constraint
+interface INode { }
+static class E { public static T Append<T>(this T e, string html) where T : class, IEnumerable<INode> => e; }
+class App { void M(System.Text.StringBuilder sb, string s) { sb.Append(s); } }
+=== miss-expression-overloads
+class Mock<T> { public Mock<T> Setup(System.Linq.Expressions.Expression<Action<T>> e) => this;
+  public Mock<T> Setup<R>(System.Linq.Expressions.Expression<Func<T, R>> e) => this; }
+interface IFoo { string Run(string s);
+  void Go(); }
+class App { void M(Mock<IFoo> m) { m.Setup(x => x.Run("a")); 
+   m.Setup(x => x.Go()); } }
+=== miss-own-collection-index
+class Attr { public string Name => ""; public object Value => ""; }
+class Coll<T> : IList<T> { T[] items = []; public T this[int i] { get => items[i]; set => items[i] = value; } public int Count => 1; public bool IsReadOnly => true; public void Add(T t) { } public void Clear() { } public bool Contains(T t) => true; public void CopyTo(T[] a, int i) { } public int IndexOf(T t) => 1; public void Insert(int i, T t) { } public bool Remove(T t) => true; public void RemoveAt(int i) { } public IEnumerator<T> GetEnumerator() => throw new Exception(); System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => throw new Exception(); }
+interface INodeList : IEnumerable<Attr> { Attr this[int i] { get; } int Length { get; } }
+class App { void M(Coll<Attr> c, INodeList l) { var x = c[0].Name;
+   var y = c [0].Value;
+   foreach (var z in c) { var n = z.Name; }
+   var q = l[0].Name; var nn = l.Length;
+   var k = l[0] as Attr; var s = k!.Name;
+   var t = (Attr)l[0]; var ss = t.Name; } }
+=== miss-linked-files
+--- Src/Shared/W.cs
+namespace S { public class W { public void Go() { } } }
+--- Src/A/A.csproj
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><Compile Include="..\Shared\**\*.cs" /></ItemGroup></Project>
+--- Src/A/A.cs
+namespace S { class U { void M(W w) { w.Go(); } } }
+--- Src/Shared/Shared.csproj
+<Project Sdk="Microsoft.NET.Sdk"></Project>
+=== miss-numeric
+class App { static void F(int a, int b) { } static void F(uint a, uint b) { } static void F(long a, long b) { } static void F(decimal a, decimal b) { } static void F(object a, object b) { }
+  uint u; long l; readonly decimal d; void M(int i, short s) { F(5, 8U);
+    F(u, i);
+    F(l, i);
+    F(Math.Max(1, i), 1);
+    F(s, s);
+    F(d, i); } }
+=== miss-global-alias
+namespace P { public class W { public static void Go() { } } }
+namespace Q { class A { 
+   void M(global::P.W w) { global::P.W.Go(); } } }
+=== miss-pattern-type-by-as
+class Cat { public string Name => ""; }
+class App { void M(object[] os) { foreach (Cat c in os) { var n = c.Name; } var a = os.OfType<Cat>().Select(c => c.Name); Cat[] cs = [new()]; var d = cs.ToDictionary(c => c.Name, c => c); d["x"].Name.ToString(); } }
+=== explicit-indexer
+interface IL { object this[int i] { get; } } interface IM { Dog this[int i] { get; } }
+class Cat { public void Speak() { } } class Dog { public void Speak() { } }
+class C : IL { public Cat this[int i] => new(); object IL.this[int i] => 1; }
+class D : IM { public Cat this[long i] => new(); Dog IM.this[int i] => new(); }
+class App { void M(C c, D d) { c[0].Speak(); 
+   d[0].Speak(); } }
+=== explicit-prop-generic
+interface IG<T> { T Val { get; } void Go(T t); } class Cat { public void Speak() { } }
+class C : IG<Cat>, IG<int> { Cat IG<Cat>.Val => new(); int IG<int>.Val => 1; void IG<Cat>.Go(Cat c) { } void IG<int>.Go(int c) { } }
+class App { void M(C c) { ((IG<Cat>)c).Val.Speak(); IG<int> g = c; g.Go(1); } }
+=== cross-check-list-foreach-type
+class Cat { public void Speak() { } } class Kit : Cat { public new void Speak() { } }
+class App { void M(IEnumerable<Kit> ks, Dictionary<string, Kit> d, bool b, Kit k, Cat c) { foreach (Cat x in ks) x.Speak(); 
+  (b ? c : k).Speak(); 
+  (b ? k : c).Speak(); 
+  var arr = new[] { k, c }; arr[0].Speak(); 
+  var a2 = new[] { c, k }; a2[0].Speak(); 
+  List<Cat> l = [k]; l[0].Speak(); 
+  Cat z = k; z.Speak(); 
+  Func<Cat> f = () => k; f().Speak(); 
+  var u = new List<Cat> { k }.Concat(ks).First(); u.Speak(); 
+  ks.Append(k).First().Speak(); ks.Cast<Cat>().First().Speak(); 
+  ks.Union<Cat>([c]).First().Speak(); 
+  ks.FirstOrDefault(k)!.Speak(); 
+  ks.Select<Kit, Cat>(q => q).First().Speak(); } }
+=== generic-infer-base
+class Cat { public void Speak() { } } class Kit : Cat { public new void Speak() { } }
+class App { static T Pick<T>(T a, T b) => a; static T One<T>(IEnumerable<T> a, T b) => b; static T Fun<T>(Func<T> a, T b) => b; static R Map<T, R>(T t, Func<T, R> f) => f(t);
+  void M(Kit k, Cat c, List<Kit> ks) { Pick(k, c).Speak(); 
+   Pick(c, k).Speak(); 
+   One(ks, c).Speak(); 
+   Fun(() => k, c).Speak(); 
+   Map(k, x => (Cat)x).Speak(); 
+   Map<Cat, Cat>(k, x => x).Speak(); 
+   Map(k, x => { x.Speak(); return x; }).Speak(); } }
+=== infer-lambda-return-first
+class Cat { public void Speak() { } } class Kit : Cat { public new void Speak() { } }
+class App { void M(bool b, Kit k, Cat c, List<int> l) { l.Select(x => b ? k : c).First().Speak(); 
+  l.Select(x => { if (b) { return k; } return c; }).First().Speak(); 
+  var f = () => { if (b) return k; return c; }; f().Speak(); 
+  var g = Cat (int x) => k; g(1).Speak(); } }
+=== two-using-static-one-outside
+namespace N { static class B { public static object Call(object a, object b) => a; } class Fake { public static string Combine(object a, object b) => ""; } }
+--- B.cs
+using static System.IO.Path; using static N.Fake;
+class App { void M(string a) { Combine(a, a); } }
+=== base-prop-vs-type-nested
+namespace N { public interface IMap { void Go(); } public class Map : IMap { public void Go() { } public static void St() { } } }
+namespace T { using N; abstract class Spec { protected IMap Map => new Map(); } class Tests { class In : Spec { void M() { Map.Go(); } } class In2 : Spec { void M() => new Action(() => Map.Go()).Invoke(); } } }
+=== attribute-suffix-class
+using N;
+namespace N { public class MarkAttribute : Attribute { } }
+namespace T { class MarkAttribute { [Mark] void M() { } } }
+=== equals-param-unknown
+class S { public override bool Equals(object? o) => true; protected bool Equals(S s) => true; public override int GetHashCode() => 1; }
+class App { bool M(S a, S b) => a.Equals(b); }
+=== null-overloads
+class V { public void W(string a, object? b) { } } 
+class R : V { public new void W(string a, object? b) { } void W(string a, string b) { } }
+class App { void M(R r) { r.W("a", null); } }
+=== miss-type-ns-same-name
+--- N.cs
+namespace S.Img { static class Numerics { public static int Clamp(int a) => a; } }
+--- U.cs
+using System.Numerics;
+namespace S.Img.Deep { class A { 
+   int M() => Numerics.Clamp(1); } }
+=== miss-partial-hook
+partial class A { partial void Hook(int x); 
+  public void Go() { Hook(1); } }
+partial class A { partial void Hook(int x) { } }
+=== miss-constraint-static
+interface IP<T> where T : IP<T> { static abstract T Parse(string s); }
+class App { 
+  static T P<T>(string s) where T : IP<T> => T.Parse(s); }
+=== miss-nullable-exceptions
+class App { static void P(object s) { } static void P(Exception e) { }
+  void M() { 
+    P(new ArgumentException("x")); 
+    P(new Exception()); } }
+=== miss-discard-generic
+class App { static int F(int a) => 1; static int F(string a) => 1; 
+  void M(List<int> l) { l.ForEach(x => F(x)); l.Select(F); l.Select<int, int>(F);
+    Func<string, int> f = F; Task.Run(() => F(1)); new Thread(() => F(2)).Start(); F(l.Sum()); F(Math.Abs(1)); F(DateTime.Now.Year); F(Path.Combine("a", "b")); F(int.Parse("1")); F(Environment.GetEnvironmentVariable("a")!); F(new string('a', 1)); F(l.Aggregate(0, (a, b) => a + b)); } }
+=== ref-reassign
+class Lib { public static int Go(int x) => x;
+  static void M(int[] a) { ref int r = ref a[0]; r = ref a[1]; } }
+class App { 
+  int N() => Lib.Go(1); }
+=== ref-reassign-while
+class Lib { public static int Go(int x) => x;
+  static void M(int[] a) { ref int r = ref a[0]; while (a.Length > 1) { a[0] = 1; r = ref a[1]; } } }
+class App { 
+  int N() => Lib.Go(1); }
+=== ref-reassign-call
+using System.Runtime.CompilerServices;
+class Lib { public static int Go(int x) => x;
+  static void M(int[] a) { ref int r = ref a[0]; r = ref Unsafe.Add(ref r, 1); } }
+class App { 
+  int N() => Lib.Go(1); }
+=== ref-ternary
+class Lib { public static int Go(int x) => x;
+  static void M(int[] a, bool b) { ref int r = ref b ? ref a[0] : ref a[1]; } static ref int Q(int[] a) => ref a[0]; }
+class App { 
+  int N() => Lib.Go(1); }
+=== deref-cast-loses-class
+unsafe class Lib { public static int Go(int x) => x;
+  static void W(long l) { }
+  static void M(double d) { W(*(long*)&d); } }
+class App { 
+  int N() => Lib.Go(1); }
+=== deref-cast-loses-class2
+unsafe class Lib { public static int Go(int x) => x;
+  static void M(double d) { while (d > 1) { float y = (float)*(double*)&d; } } }
+class App { 
+  int N() => Lib.Go(1); }
+=== ext-on-limited-parameter
+using System;
+using System.Collections.Generic;
+public static class Ext {
+  public static int Should(this object a) => 1;
+  public static string Should<T>(this IEnumerable<T> a) => null;
+  public static bool Should<TKey, TValue>(this IEnumerable<KeyValuePair<TKey, TValue>> a) => true;
+}
+public class C {
+  void A<T>(T subject) where T : IEnumerable<KeyValuePair<int, int>> {
+    subject.Should();
+  }
+  void B<T>(T subject) where T : IEnumerable<int> { subject.Should(); }
+}
+=== lambda-on-anonymous-type
+using System;
+using System.Linq.Expressions;
+namespace N.Renderers {
+  public class Renderer { }
+  public class RendererAttribute : Attribute { public RendererAttribute(string s) { } }
+}
+namespace N {
+  public interface IInfo { string Path { get; } }
+  public static class InfoExt { public static bool IsDeep(this IInfo i, int n) => true; }
+  public class Base<TSelf, T> { public TSelf Including(Expression<Func<IInfo, bool>> p) => default!; }
+  public class Options<T> : Base<Options<T>, T> { public Options<T> Including(Expression<Func<T, object>> p) => this; }
+  public class C {
+    static void Be<T>(T t, Func<Options<T>, Options<T>> o) { }
+    void A() {
+      var x = new { Name = "a" };
+      Be(x, o => o.Including(c => c.Path == "Name"));
+      Be(x, o => o.Including(c => c.Name));
+      Be(x, o => o.Including(c => c.IsDeep(1) || c.IsDeep(2)));
+    }
+    [N.Renderers.Renderer("x")]
+    class R : N.Renderers.Renderer { }
+    Renderers.Renderer? Renderer { get; }
+    bool P(object o) => o is Renderers.Renderer;
+  }
+  public class D {
+    public C? C { get; }
+    bool P(object o) => o is C ? true : false;
+  }
+}
+=== lambda-fails-inside-lambda
+using System;
+using System.Text;
+using System.Globalization;
+using System.Collections.Generic;
+public class Opt<T> { public Opt<T> Ex(Func<T, object> f) => this; public Opt<T> By<U>() => this; }
+public class Coll<T> { public void Be<E>(IEnumerable<E> e, Func<Opt<E>, Opt<E>> c) { } }
+public class Dict<T> : Coll<T> { public void Be<E>(E e, Func<Opt<E>, Opt<E>> c) { } }
+public static class Ext { public static StringBuilder AppendLine(this StringBuilder b, IFormatProvider _, string s) => b; }
+public class C {
+  void A(Dict<int> d, StringBuilder b) {
+    var list = new[] { new KeyValuePair<int, int>(1, 123) };
+    d.Be(list, c => c.Ex(x => x.Key).By<int>());
+    d.Be(list, c => c.Ex(x => x.Length).By<int>());
+    b.AppendLine(CultureInfo.InvariantCulture, $"a{list}");
+    b.AppendLine(CultureInfo.InvariantCulture, "a");
+  }
+}
+=== delegates-given-to-overloads
+using System;
+using System.Threading.Tasks;
+using System.Linq.Expressions;
+public class Job {
+  public static Job From(Expression<Action> m) => null!;
+  public static Job From(Expression<Func<Task>> m) => null!;
+  public static Job From<T>(Expression<Action<T>> m) => null!;
+  public static Job From<T>(Expression<Func<T, Task>> m) => null!;
+  static void Plain(Action a) { }
+  static void Plain(Func<Task> a) { }
+  static void Plain<T>(Func<Task<T>> a) { }
+  static void Plain<T>(Func<T> a) { }
+  static void Q<T>(Expression<Func<T, Task>> a, Expression<Action<T>> b, Expression<Func<Task>> c, Expression<Action> d, Func<Task> e, Action f, Func<int> g, Func<Task<int>> h) {
+    From(a);
+    From(b);
+    From(c);
+    From(d);
+    Plain(e);
+    Plain(f);
+    Plain(g);
+    Plain(h);
+  }
+}
+=== any-delegate-goes-last
+using System;
+using System.Threading.Tasks;
+public interface IReturns<TMock, TResult> where TMock : class {
+  int Returns(TResult value);
+  int Returns(InvocationFunc valueFunction);
+  int Returns(Delegate valueFunction);
+  int Returns(Func<TResult> valueFunction);
+  int Returns<T>(Func<T, TResult> valueFunction);
+  int Returns<T1, T2>(Func<T1, T2, TResult> valueFunction);
+}
+public readonly struct InvocationFunc { public InvocationFunc(Func<int, object> f) { } }
+public static class X {
+  public static int A<T1, T2, TMock, TResult>(this IReturns<TMock, Task<TResult>> mock, Func<T1, T2, TResult> f) where TMock : class
+    => mock.Returns((T1 t1, T2 t2) => Task.FromResult(f(t1, t2)));
+  public static int B<T, TMock, TResult>(this IReturns<TMock, Task<TResult>> mock, Func<T, TResult> f) where TMock : class
+    => mock.Returns((T t1) => Task.FromResult(f(t1)));
+  public static int C<TMock, TResult>(this IReturns<TMock, Task<TResult>> mock, Func<TResult> f) where TMock : class
+    => mock.Returns(() => Task.FromResult(f()));
+  public static int D<TMock, TResult>(this IReturns<TMock, ValueTask<TResult>> mock, Func<TResult> f) where TMock : class
+    => mock.Returns(() => new ValueTask<TResult>(f()));
+}
+public interface ICallback {
+  int Callback(InvocationAction action);
+  int Callback(Delegate callback);
+  int Callback(Action action);
+  int Callback<T>(Action<T> action);
+  int Callback<T1, T2>(Action<T1, T2> action);
+}
+public readonly struct InvocationAction { public InvocationAction(Action<int> f) { } }
+public class Y {
+  void A(ICallback c) {
+    bool b = false; string? x = null;
+    c.Callback(() => b = true);
+    c.Callback((string s) => x = s);
+    c.Callback((string s, string t) => { x = s; });
+  }
+}
+=== learnt-the-other-way-round
+using System;
+public interface IM<S, M> { }
+public class M<S, T> : IM<S, T> { }
+public class C<S> {
+  void For<T>(string a, Action<M<S, T>> o) { }
+  void For(string a, string o) { }
+  void Go(Action<IM<S, object>> o) { For("a", o); }
+}
+=== what-stands-before-a-question-mark
+using System;
+using System.Collections;
+using System.Collections.Generic;
+public interface IGlobal { void Go(C c); }
+public class Fs<T> : IReadOnlyCollection<T> where T : IGlobal {
+  public int Count => 1;
+  public IEnumerator<T> GetEnumerator() => null;
+  IEnumerator IEnumerable.GetEnumerator() => null;
+}
+public interface IProfile { bool? Allow { get; } Func<int, bool> Map { get; } }
+public interface IConf : IProfile { }
+public class C {
+  bool ok;
+  static void Do(Fs<IGlobal> fs, C c) { foreach (var f in fs) { f.Go(c); } }
+  C(IProfile p, IConf conf = null) {
+    ok = p.Allow ?? conf?.Allow ?? false;
+    Func<int, bool> g = p.Map ?? conf?.Map ?? (x => true);
+    bool z = conf?.Allow == true ||
+       conf?.Allow == true;
+    if (true && conf?.Allow != true) { }
+  }
+}
+=== foreach-without-an-interface
+using System;
+using System.Collections.Generic;
+public interface IA { void Go(); }
+public class Fs<T> { List<T> l; public List<T>.Enumerator GetEnumerator() => l.GetEnumerator(); }
+public class Gs<T> { public En GetEnumerator() => default; public struct En { public T Current => default; public bool MoveNext() => false; } }
+public class Co {
+  void X(Fs<IA> f, Gs<IA> g) {
+    foreach (var a in f) a.Go();
+    foreach (var b in g) b.Go();
+    foreach (IA c in g) c.Go();
+  }
+}
+=== params-of-a-type-parameter
+public class Checks<T> {
+  void In(params T[] all) { In(all, string.Empty); }
+  void In(IEnumerable<T> all, string because = "", params object[] args) { }
+}
+=== chain-in-a-nested-type
+public class M<TS, TT> {
+  public Conf Configure(TS s) => null;
+  public class Conf {
+    public Conf Permit(TT t, TS s) => this;
+    public Conf Permit2(TT t, TS s, string g = null) => this;
+    public Conf Permit3(TT t) => this;
+    public Conf Permit3(TT t, TS s) => this;
+    public Conf Permit4(TT t, string s = null) => this;
+  }
+}
+public enum S { X } public enum T { Y }
+public class C {
+  M<S, T> m;
+  void A() {
+    m.Configure(S.X).Permit(T.Y, S.X).Permit(T.Y, S.X);
+    m.Configure(S.X).Permit2(T.Y, S.X).Permit(T.Y, S.X);
+    m.Configure(S.X).Permit3(T.Y, S.X).Permit(T.Y, S.X);
+    m.Configure(S.X).Permit4(T.Y).Permit(T.Y, S.X);
+    m.Configure(S.X).Permit4(T.Y).Permit4(T.Y);
+    m.Configure(S.X).Permit(T.Y, S.X).Permit(T.Y, S.X).Permit(T.Y, S.X);
+  }
+}
+=== limits-of-given-types
+using System;
+using System.Collections.Generic;
+public class YAttribute : Attribute { public const int All = 1; public YAttribute(int a) { } }
+public class M<TS, TT> {
+  public Conf Configure(TS s) => null;
+  public partial class Conf {
+    public Conf Permit(TT t, TS s) => this;
+    public Conf Permit2(TT t, TS s, string g = null) => this;
+    public Conf Permit2(TT t, TS s, params Tuple<Func<bool>, string>[] g) => this;
+    public Conf OnExit(Action a, string d = null) => this;
+    public Conf OnExit(Action<int> a, string d = null) => this;
+  }
+}
+public enum S { X } public enum T { Y }
+public class C {
+  M<S, T> m;
+  bool ok;
+  void A<[Y(YAttribute.All)] Q>() {
+    m.Configure(S.X).Permit(T.Y, S.X).OnExit(() => ok = true).Permit(T.Y, S.X);
+    m.Configure(S.X).Permit2(T.Y, S.X).Permit(T.Y, S.X);
+  }
+}
+public record Bas(int A) { public virtual bool Equals(Bas o) => true; }
+public record Der(int A) : Bas(A);
+public static class E { public static T Parse<T>(this R r, int i) where T : struct, Enum => default; }
+public class R { public T Parse<T>(int i) where T : ISpanParsable<T> => default; public T Parse<T>(string i) where T : ISpanParsable<T> => default; }
+public class D {
+  void A(Der x, Der y, R r) { x.Equals(y); r.Parse<S>(1); r.Parse<int>(1); }
+  void B<T>(R r) where T : struct, Enum { r.Parse<T>(1); }
+}
+=== names-that-are-words-elsewhere
+public class Job { public Task Go(bool async, int n) => Task.CompletedTask; public bool Is; }
+public class App {
+  async Task Run(Job job, bool async) {
+    if (async) await job.Go(async, 1);
+    await job.Go(async: true, 2);
+    var x = async ? job.Is : !async;
+    var all = async && job.Is;
+  }
+  Job[] Of(Job type, Job field) => [type, field];
+  Job[] One(Job type) => [type];
+  void After(Job job) { job.Go(true, 1); }
+}
+=== empty-list-after-a-question-mark
+public class Shop { public static int[] All(bool isNone, Shop s) => isNone ? [] : s.Ids(); public int[] Ids() => []; }
+public class App { void M(Shop s) { s.Ids(); Shop.All(true, s); } }
+=== may-be-a-ref-struct
+public interface ISource { void Go(); }
+public static class App {
+  public static void Run<T>(ref T s) where T : ISource, allows ref struct => s.Go();
+  public static void Any<T>(T s) where T : allows ref struct { }
+  static void M(ISource s) { Run(ref s); Any(1); s.Go(); }
+}
+=== list-patterns
+public class App {
+  bool Is(string s, char? p) => (p is '@' && s is [.., '$', '@']) || (p is '$' && s is [.., '@', '$']);
+  string Cut(string s) => s[..1];
+  void M() { Is(Cut("a"), 'b'); }
+}
+=== strings-in-strings
+public class Row { public string Name = ""; public string Text(string by) => by; }
+public class App {
+  void Say(string s) { }
+  void M(Row row, List<Row> all) {
+    Say($"");
+    Say(@$"");
+    Say($@"""{row.Name}"" is said twice");
+    Say(@$"it is ""{row.Name}""");
+    Say($@"{{""a"": ""{row.Text("b\"")}"", ""c"": ""{row.Text("")}""}}");
+    Say($"{{{string.Join(", ", all.Select(r => $"{r.Name}=\"{r.Text("a")}\""))}}}");
+    Say($"""{row.Name} and "{row.Text("a")}" """);
+  }
+  void After(Row row) => Say(row.Name);
+}
+=== pointers
+public unsafe class Pixels {
+  public int Size() => 1;
+  int Read(byte* p, long d, Pixels all) {
+    *(int*)p = all.Size();
+    *(int*)(p + 4) = all.Size();
+    *p++ = 1;
+    var bits = *(double*)&d;
+    return *(int*)p + all.Size();
+  }
+  void After() => Size();
+}
+=== places-to-write-to
+public class Buffer {
+  int one;
+  ref int At(int i) => ref one;
+  void Fill(Buffer b) {
+    b.At(0) = 1;
+    b.At(1) += b.At(2);
+    var (x, y) = (b.At(0), 2);
+    (x, y) = (y, x);
+  }
+  void After() => At(1);
+}
+=== structs-in-parts
+public ref partial struct Reader { public int Next() => 1; }
+public readonly ref partial struct Writer { public void Put(int n) { } }
+public class App { void M() { var r = new Reader(); new Writer().Put(r.Next()); } }
+=== how-parameters-of-a-lambda-are-given
+public delegate int ByRef(ref int a);
+public delegate int ByIn(in Row row);
+public struct Row { public int Id; }
+public class App {
+  void One(ByRef f) { }
+  void Two(ByIn f) { }
+  void M() { One((ref _) => 1); Two((in Row x) => x.Id); Two((in x) => x.Id); }
+  void After() => M();
+}
+=== text-handlers
+using System.Runtime.CompilerServices;
+[InterpolatedStringHandler]
+public ref struct Handler { public Handler(int a, int b) { } public void AppendLiteral(string s) { } public void AppendFormatted<T>(T t) { } }
+public class Log {
+  public void Write(string s) { }
+  public void Write(ref Handler h) { }
+  public void Other(object o) { }
+  public void Other(FormattableString s) { }
+  public void Third(string s) { }
+  public void Third(FormattableString s) { }
+  void M(int n) { Write("a"); Write($"a{n}"); Write($"a"); Other($"a{n}"); Third($"a{n}"); Other("a"); }
+}
+=== variables-that-hold-functions
+public static class Ext {
+  public static int Should(this Action a) => 1;
+  public static string Should<T>(this Func<T> f) => "";
+  public static bool Should(this object o) => true;
+}
+public class App {
+  void M() {
+    var act = () => { };
+    act.Should();
+    var get = () => 1;
+    get.Should();
+    var sum = (int a, int b) => a + b;
+    sum.Should();
+    1.Should();
+  }
+}
+=== own-plus
+public class Space {
+  public static Name operator +(Space s, string n) => new();
+  public static implicit operator Space(string s) => new();
+}
+public class Name { public void Use() { } }
+public class App { void M(Space s) { (s + "a").Use(); var t = "a" + s; t.Use(); ("a" + 1).ToString(); } }
+=== async-or-not
+public class Job { public Task<int> Count() => Task.FromResult(1); public Task Go() => Task.CompletedTask; }
+public class App {
+  static void Run(Action a) { }
+  static Task Run(Func<Task> a) => a();
+  static Task<T> Run<T>(Func<Task<T>> a) => a();
+  static T Run<T>(Func<T> a) => a();
+  async Task M(Job j) {
+    await Run(async () => { await j.Go(); });
+    await Run(async () => await j.Count());
+    await Run(() => j.Go());
+    await Run(() => j.Count());
+    Run(() => { j.Go(); });
+    Run(() => 1);
+    Run(() => { throw new Exception(); });
+  }
+}
+=== color-with-both-kinds-of-overloads
+public class Color {
+  public static Color Of(int n) => new();
+  public Color Of(string s) => this;
+  public static Color Red => new();
+  public int Depth;
+}
+public class App {
+  Color Color = new();
+  void M() { Color.Of(1); Color.Of("a"); var r = Color.Red; var d = Color.Depth; }
+}
+=== numbers-that-are-known
+public class App {
+  void F(byte b) { }
+  void F(long n) { }
+  void G(uint n) { }
+  void G(object o) { }
+  void M() { F(1); F(300); F(int.MaxValue); const int c = 5; F(c); G(1); G(-1); G(int.MaxValue); }
+}
+=== lists-as-arguments
+public class App {
+  void F(string s, IEnumerable<int> all) { }
+  void F(string s, string t) { }
+  void G(params int[] all) { }
+  void G(string s) { }
+  void M(int b) { F("a", [b]); F("a", [1, 2]); G([b]); G(b, b); F("a", "b"); }
+}
+=== files-shared-by-projects
+--- Shared/Text.cs
+namespace Shop; internal static class Text { public static string Cut(string s) => s; }
+--- Shared/Left.cs
+namespace Shop; internal static class Left { public static string Cut(string s) => s; }
+--- A/A.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Include="..\Shared\*.cs" Exclude="..\Shared\Left.cs" /></ItemGroup></Project>
+--- A/App.cs
+namespace Shop; class App { void M() { Text.Cut("a"); Left.Cut("a"); } }
+--- B/B.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Include="..\Shared\Left.cs" /><Compile Remove="Old\**" /></ItemGroup></Project>
+--- B/App.cs
+namespace Shop; class App { void M() { Text.Cut("a"); Left.Cut("a"); Now.Go(); } }
+--- B/Old/Now.cs
+namespace Shop; class Now { public static void Go() { } }
+--- B/Now.cs
+namespace Shop; class Now { public static void Go() { } }
+=== friends-in-a-project-file
+--- Lib/Lib.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute"><_Parameter1>Lib.Tests, PublicKey=0024</_Parameter1></AssemblyAttribute></ItemGroup></Project>
+--- Lib/Clock.cs
+namespace Lib; internal class Clock { public void Tick() { } }
+--- Lib.Tests/Lib.Tests.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="..\Lib\Lib.csproj" /></ItemGroup></Project>
+--- Lib.Tests/Tests.cs
+namespace Lib.Tests; class ClockTests { void M() { new Clock().Tick(); } }
+--- Other/Other.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="..\Lib\Lib.csproj" /></ItemGroup></Project>
+--- Other/App.cs
+namespace Lib.Other; class App { void M() { new Clock().Tick(); } }
+=== comments-between-parts
+class Cat { public void Speak() { } public Cat Of(int a, int b) => this; public Cat Of(int a) => null!; }
+class App { void M(Cat c, List</* what */ Cat> all) {
+  var p = (/* the cat */ c, 1); p.c.Speak(); p.Item1.Speak();
+  var (/* cat */ a, b) = (/* cat */ c, 1); a.Speak();
+  c.Of(1, /* two */ 2).Speak(); c.Of(/* one */ 1).Speak(); all[0].Speak();
+  (int /* n */, Cat /* cat */ kitty) q = (1, c); q.kitty.Speak();
+} }
+=== the-other-side-of-a-choice
+class Cat { public void Speak() { } }
+class App { Cat? _c; void M(object o) {
+  var x = _c is { } d ? d : new(); x.Speak(); var y = o is Cat e ? e : new(); y.Speak();
+  var z = _c != null ? _c : default; z?.Speak(); var v = o is not Cat g ? new() : g; v.Speak(); } }
+=== names-of-tuple-parts
+class Cat { public int Id => 1; public Cat Mate => this; public void Speak() { } }
+class App { Cat _c = new(); void M(List<Cat> cs, Cat? maybe) {
+  var t = (_c, cs[0].Mate, maybe?.Mate, last: cs[1]); t._c.Speak(); t.Mate.Speak(); t.last.Speak();
+  foreach (var (a, i) in cs.Select((c, i) => (c, i))) a.Speak(); foreach (var it in cs.Index()) it.Item.Speak();
+  cs.Select(c => (c, c.Mate)).First().Mate.Speak(); cs.Zip(cs).First().Second.Speak(); cs.Zip(cs, cs).First().Third.Speak(); } }

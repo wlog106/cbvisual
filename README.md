@@ -84,7 +84,7 @@ some of these packages for every change:
 | Python | pyright | httpx, Jinja, Rich, Scrapy, Flask, Requests | 99.8% | 96.0% |
 | Rust | rustdoc | regex, jiff, winnow, bytes, hashbrown and 6 more | 99.9% | 92.2% |
 | Java | javac | Guava, Jackson, Gson, Commons Collections and 2 more | 99.9% | 93.4% |
-| C# | Roslyn | Newtonsoft.Json, Polly, NodaTime, Serilog, Dapper and 6 more | 99.99% | 99.0% |
+| C# | Roslyn | Newtonsoft.Json, ImageSharp, NUnit, Npgsql, Polly and 24 more | 100.0% | 99.8% |
 | C | libclang | libgit2, zstd, Lua, zlib, nanoMODBUS | 96.7% | 95.0% |
 | C++ | libclang | LevelDB, double-conversion, spdlog, nlohmann/json | 98.9% | 92.3% |
 

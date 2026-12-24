@@ -93,6 +93,50 @@ export function reachOf(files) {
   };
 }
 
+/** *, ** and ? as in a project file. */
+const glob = (pattern) =>
+  new RegExp(
+    `^${pattern
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*\*\/|\*\*|\*|\?/g, (x) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*' })[x] || '[^/]')}$`,
+    'i',
+  );
+const normal = (p) => path.posix.normalize(p).replace(/^\.\/?/, '');
+/** (folder of a project, all files) -> those that it takes from other folders, and those of its own that it leaves out. */
+export function sharedIn(files, dir, paths) {
+  const [added, left] = [new Set(), new Set()];
+  for (const f of madeOf(files, dir))
+    for (const { Include, Remove, Exclude } of items(f.src, 'Compile')) {
+      const said = (list) =>
+        (list || '').split(';').flatMap((pattern) => {
+          const isHere = pattern.includes('$(MSBuildThisFileDirectory)');
+          const target = pattern.replaceAll('\\', '/').replace('$(MSBuildThisFileDirectory)', './').trim();
+          return !target || target.includes('$(') ? [] : [glob(normal(path.posix.join(isHere ? f.dir : dir, target)))];
+        });
+      const [yes, no] = [said(Include || Remove), said(Exclude)];
+      if (yes.length)
+        for (const p of paths) if (yes.some((x) => x.test(p)) && !no.some((x) => x.test(p))) (Include ? added : left).add(p);
+    }
+  return { added, left };
+}
+
+/** What a project is called where others name it as a friend. */
+export function assemblyOf(files, dir) {
+  const mine = files.filter((f) => f.isProject && f.dir === dir);
+  const name = mine[0] ? path.posix.basename(mine[0].path).replace(/\.\w+$/, '') : '';
+  const own = mine.map((f) => /<AssemblyName>\s*([^<$]+?)\s*</.exec(f.src)?.[1]).find(Boolean);
+  return own || name;
+}
+/** [assembly: InternalsVisibleTo("Shop.Tests, PublicKey=...")], or the same in a project file: who may use what is `internal`. */
+export const friendsIn = (src) =>
+  [...src.matchAll(/InternalsVisibleTo\w*\s*(?:\(\s*"|Include\s*=\s*"|"\s*>\s*<_Parameter1>)([^",<]+)/g)].map((m) => m[1].trim());
+/** The friends of the project in a folder, given what stands in its files. */
+export function friendsOf(files, dir, sources) {
+  const own = assemblyOf(files, dir);
+  const all = [...madeOf(files, dir).map((f) => f.src), ...sources].flatMap(friendsIn);
+  return new Set(all.map((name) => name.replace(/\$\((AssemblyName|MSBuildProjectName)\)/g, own)));
+}
+
 /** From the project files of a repository: file -> the symbols that are defined for it. */
 export function symbolsFor(files) {
   const memo = new Map();

@@ -1,11 +1,14 @@
 // Which of several methods a C# call means: what the arguments suit, what the type parameters are, which one is
 // the better choice, and whether it is an extension. As the language has it, as far as the types are known.
 import { field } from '../parse.js';
-import { hasItself, isOfLinq, memberOutside } from './csharp-library.js';
+import { extensionsOf } from './csharp-library.js';
 import { SKIP } from './walk.js';
-import { ELEMENTS, canBeGiven, conversion, elementOf, isInterface, same, simple, surely, withoutTask } from './csharp-types.js';
-import { bindings, fullName, parametersOf, put, resultOf, selfOf, spaceOf } from './csharp-names.js';
+import { awaited, canBeGiven, conversion, defOf, isInterface, maybe, plain, same, simple, surely, withoutTask } from './csharp-types.js'; // prettier-ignore
+import { bindings, elementOf, fullName, parametersOf, put, resultOf, selfOf, spaceOf, staticOf } from './csharp-names.js';
 import { Walker } from './csharp-declare.js';
+
+/** What is read of a chain with `?.` in it may be null. */
+export const asRead = (n, type) => (n.isMaybe && type.x !== 'void' ? maybe(type) : type);
 
 /** The part of the second pass that has to do with calls. */
 export class Caller extends Walker {
@@ -19,7 +22,7 @@ export class Caller extends Walker {
         ? this.dotted(fn, true)
         : fn.t === 'member_binding_expression'
           ? this.access(this.bound, field(fn, 'name'), true)
-          : this.go(fn);
+          : this.go(fn, null, true);
     const args = this.args(list, true);
     const v = this.call(called, args);
     this.late(args);
@@ -37,63 +40,91 @@ export class Caller extends Walker {
       this.lateFor(args, called.fn.params, new Map());
       return called.fn.type();
     }
+    const { at, on = null } = called;
     if (called.group) {
       // Of a type one can call what is static, and of a value what is not.
-      const group = called.on ? called.group.filter((x) => Boolean(x.m.isStatic) === Boolean(called.isType_)) : called.group;
+      const group = called.on && !called.either ? called.group.filter((x) => Boolean(x.m.isStatic) === Boolean(called.isType_)) : called.group; // prettier-ignore
       const hit = this.pick(group, args, called.args);
-      if (hit) return this.called(called.at, hit, args, called.args);
-      if (this.isDoubtful) return null;
-      // Perhaps the one that is meant is an extension.
-      const more = called.on && !called.isType_ ? this.extension(called.on, called.at, args, called.args, called.group) : null;
-      return more?.type ?? null;
-    }
-    if (called.outside) {
-      const { outside, name, at } = called;
-      if (!called.isType_) {
-        const hit = this.extension(outside, at, args, called.args);
-        if (hit) return hit.type;
+      if (hit && called.either) this.note(called.either.at, hit.m.isStatic ? called.either.type : called.either.member);
+      if (hit) return this.called(at, hit, args, called.args);
+      if (!this.isDoubtful && on && !called.isType_) {
+        // Perhaps the one that is meant is an extension.
+        const more = this.extension(on, at, args, called.args);
+        if (more) return more.type;
       }
-      return memberOutside(outside, name, args, this, called.args) || null;
+      return this.inCommon(group, args, called.args);
     }
-    if (called.lost) return this.extension(null, called.at, args, called.args)?.type ?? null;
+    if (called.outside) return called.isType_ ? null : (this.extension(called.outside, at, args, called.args)?.type ?? null);
+    if (called.lost) return this.extension(null, at, args, called.args)?.type ?? null;
     if (called.ns !== undefined || called.isType) return null;
     // A delegate that is called.
     const params = parametersOf(called);
     if (params) this.lateFor(args, params.map((type) => ({ type: () => type })), new Map()); // prettier-ignore
     return resultOf(called);
   }
+  /** What a call gives when it is not known which of several methods it is, but all of them give the same. */
+  inCommon(group, args, given) {
+    const fit = group.filter((x) => this.fits(x, args, given));
+    const all = (fit.length ? fit : group).map((x) => (x.m.generic.length ? null : put(x.m.type(), bindings(x.on))));
+    return all.length && all.every((t) => t && same(t, all[0])) ? all[0] : null;
+  }
   called(at, hit, args, given) {
     // An extension that calls what the type has itself by the same name: static void Add(this List<T> it) => it.Add()
     const isItself = args[0]?.isSelf && hit.m.sym === this.from;
     if (!isItself) this.note(at, hit.m.sym);
-    const known = bindings(hit.on);
-    hit.m.generic.forEach((g, i) => known.set(g, given?.[i]));
+    const known = hit.known || bindings(hit.on);
+    if (!hit.known) hit.m.generic.forEach((g, i) => known.set(g, given?.[i]));
     const { params } = hit.m;
     this.lateFor(args, params, known, hit.m.generic);
     return put(hit.m.type(), known);
   }
-  /** An extension method: void Run(this IJob job). */
-  extension(type, at, args, given, instead = []) {
+  /** An extension method: void Run(this IJob job). The nearest namespace that has one that suits decides. */
+  extension(type, at, args, given) {
     const { program } = this;
-    const spaces = new Set();
-    for (let c = this.ctx; c; c = c.up)
-      if (c.space !== undefined)
-        for (const s of [c.space, ...c.says.flatMap((x) => x.usings.map((u) => fullName(program, u, c.space)))]) spaces.add(s);
     const name = this.text(at);
     // Whatever stands before the dot, it is an object. But it may have a method of that name itself.
     if (!type && program.isMember(name)) return null;
-    if (type?.x && hasItself(type, name)) return null;
-    // Of the library's own extensions it is not known what they take.
-    if (isOfLinq(name) && spaces.has('System.Linq') && (!type || elementOf(type, program))) return null;
-    const self = { type, isSelf: Boolean(type?.x) };
-    const hits = (program.extensions.get(name) || []).filter(
-      (m) =>
-        !instead.some((x) => x.m === m) && spaces.has(spaceOf(m.of)) && program.reaches(this.f, m.file) && this.suits(m, type),
-    );
-    const near = hits.filter((m) => m.file.project === this.f.project);
-    const hit = this.pick((near.length ? near : hits).map((m) => ({ m, on: selfOf(m.of) })), [self, ...args], given); // prettier-ignore
-    if (!hit) return null;
-    return { type: this.called(at, hit, [self, ...args], given) };
+    const near = (this.f.cs.extensions ||= new Map());
+    if (!near.has(name))
+      near.set(
+        name,
+        (program.extensions.get(name) || []).filter((m) => program.reaches(this.f, m.file)),
+      );
+    let own = near
+      .get(name)
+      .filter((m) => program.isOpenTo(this.ctx, m) && program.isOpenTo(this.ctx, { ...m.of, of: m.of.outer }));
+    if (own.some((m) => !program.isLoose(m.file))) own = own.filter((m) => !program.isLoose(m.file));
+    const self = { type, isSelf: true };
+    const all = [self, ...args];
+    let mayBe = false;
+    for (let c = this.ctx; c; c = c.up) {
+      if (c.space === undefined) continue;
+      c.spaces ||= new Set(c.says.flatMap((x) => x.usings.map((u) => fullName(program, u, c.space))));
+      c.statics ||= new Set(c.says.flatMap((x) => x.statics.map((s) => staticOf(program, s, this.ctx)?.d)));
+      const { spaces, statics } = c;
+      const here = own.filter((m) => spaceOf(m.of) === c.space);
+      const said = own.filter((m) => !here.includes(m) && (spaces.has(spaceOf(m.of)) || statics.has(m.of)));
+      for (const [mine, theirs] of [
+        [here, [c.space]],
+        [said, [...spaces]],
+      ]) {
+        const outside = type ? theirs.flatMap((s) => extensionsOf(s, name)) : [];
+        const hits = [...mine, ...outside].filter((m) => this.suits(m, type)).map((m) => ({ m, on: selfOf(m.of) }));
+        if (!hits.length) continue;
+        mayBe = true;
+        let hit = this.pick(hits, all, given);
+        if (!hit && hits.length > 1) {
+          // The same file may be a part of several projects.
+          const mineOnly = hits.filter((x) => x.m.file.project === this.f.project);
+          if (mineOnly.length < hits.length) hit = this.pick(mineOnly, all, given);
+        }
+        if (hit) return { type: this.called(at, hit, all, given) };
+        if (this.isDoubtful) return { type: this.inCommon(hits, all, given) };
+      }
+    }
+    // Read as an attempt only: no such thing can be called on it.
+    if (this.isDry && !mayBe && type && this.isKnownInFull(type)) this.hasFailed = true;
+    return null;
   }
   /** May something of this type be the `this` of an extension? */
   suits(m, type) {
@@ -102,9 +133,19 @@ export class Caller extends Walker {
       return wanted?.x === 'object' || this.program.isOnly(m) || Boolean(wanted?.p && !m.limits.get(wanted.p)?.().length);
     if (wanted?.p && m.generic.includes(wanted.p)) {
       const limits = m.limits.get(wanted.p)?.() || [];
-      return limits.every((l) => l.p || conversion(type, l, this) !== 0);
+      const it = wanted.maybe ? surely(type) : type;
+      const self = new Map([[wanted.p, it]]);
+      return this.isFor(it, wanted.p, m.limits) && limits.every((l) => l.p || conversion(it, put(l, self), this) !== 0);
     }
-    return conversion(type, wanted, this) !== 0;
+    const c = conversion(type, put(wanted, new Map(m.generic.map((g) => [g, null]))), this);
+    // Only of what is known in full can it be said that it does not suit; of the rest it is not likely.
+    const isVague = type.p ? !this.limitsOf(type.p).length : !defOf(type);
+    return c === null ? !(wanted?.x && isVague && isInterface(wanted)) : c !== 0;
+  }
+  /** where T : struct, where T : class */
+  isFor(type, p, limits) {
+    if (!canBeGiven(type, limits?.structs?.has(p))) return false;
+    return !limits?.classes?.has(p) || !(type.maybe || /^(struct|enum)$/.test(defOf(type)?.kind));
   }
 
   /** The arguments of a call. Functions among them wait until it is known what they are for: see `late`. */
@@ -114,11 +155,15 @@ export class Caller extends Walker {
       if (a.t !== 'argument' && a.t !== 'attribute_argument') continue;
       let node = a.k.filter((k) => !SKIP.has(k.t) || /literal/.test(k.t)).at(-1);
       while (node?.t === 'postfix_unary_expression' && this.text(node).endsWith('!')) [node] = node.k;
+      const inner = node?.t === 'parenthesized_expression' && node.k.find((k) => /^(lambda_expression|anonymous_method_expression)$/.test(k.t)); // prettier-ignore
+      if (inner) node = inner; // f((x => x))
       const name = field(a, 'name');
-      const arg = { node, name: name && name !== node ? this.text(name) : null, type: null };
+      const how = /^(ref|out|in)\s/.exec(name && name !== node ? this.f.src.slice(name.e + 1, a.e).trimStart() : this.f.src.slice(a.s, a.e))?.[1]; // prettier-ignore
+      const arg = { node, name: name && name !== node ? this.text(name) : null, type: null, how };
       if (!node) continue;
       if (canWait && /^(lambda_expression|anonymous_method_expression)$/.test(node.t)) arg.isFunction = arg.isWaiting = true;
-      else if (canWait && node.t === 'collection_expression') arg.isList = arg.isWaiting = true;
+      // f(a, [b]) is read as if it were f(a, x?[b]).
+      else if (canWait && /^(collection_expression|element_binding_expression)$/.test(node.t)) arg.isList = arg.isWaiting = true;
       else if (canWait && /^(implicit_object_creation_expression|default_expression)$/.test(node.t) && !field(node, 'type'))
         arg.isWaiting = true; // prettier-ignore
       else if (canWait && node.t === 'declaration_expression' && field(node, 'type')?.t === 'implicit_type') arg.isWaiting = true;
@@ -126,7 +171,9 @@ export class Caller extends Walker {
       else {
         const v = this.go(node);
         if (v?.group) Object.assign(arg, { group: v, isWaiting: true });
-        else arg.type = v && v.ns === undefined && !v.isType ? v : null;
+        else if (v?.outside && !v.isType && this.program.extensions.has(v.name))
+          Object.assign(arg, { group: { group: [], at: v.at, on: v.outside, args: v.args }, isWaiting: true });
+        else arg.type = v && v.ns === undefined && !v.isType ? asRead(node, v) : null;
       }
       out.push(arg);
     }
@@ -140,14 +187,14 @@ export class Caller extends Walker {
       const type = p?.type();
       return p?.isOpen && i >= params.length - 1 && type?.x === '[]' && a.type?.x !== '[]' ? type.args[0] : type;
     };
-    args.forEach((a, i) => a.type && infer(typeFor(a, i), a.type, known, generic, this.program));
+    args.forEach((a, i) => a.type && infer(typeFor(a, i), a.type, known, generic, this));
     args.forEach((a, i) => {
       if (!a.isWaiting) return;
       a.isWaiting = false;
       const type = typeFor(a, i);
       a.type = a.group ? this.grouped(a.group, put(type, known)) : this.ex(a.node, put(type, known));
-      if (a.isFunction || a.group) infer(resultOf(type), a.type, known, generic, this.program);
-      else if (a.type) infer(type, a.type, known, generic, this.program);
+      if (a.isFunction || a.group) infer(resultOf(type), a.type, known, generic, this);
+      else if (a.type) infer(type, a.type, known, generic, this);
     });
   }
   late(args) {
@@ -159,14 +206,28 @@ export class Caller extends Walker {
     }
   }
   /** Methods given to something that takes a function: what does it return? */
-  grouped({ group, at }, wanted) {
+  grouped({ group, at, on, args }, wanted) {
+    const hit = this.pickFor(args ? group.filter((x) => x.m.generic.length === args.length) : group, wanted);
     const takes = parametersOf(wanted);
-    let fit = group;
-    if (group.length > 1) fit = group.filter((x) => x.m.params.length === takes?.length);
-    if (fit.length > 1) fit = fit.filter((x) => x.m.params.every((p, i) => takes[i] && same(p.type(), takes[i])));
-    if (fit.length !== 1) return null;
-    this.note(at, fit[0].m.sym);
-    return put(fit[0].m.type(), bindings(fit[0].on));
+    if (takes && on && !(hit && isFor(hit.m, takes))) {
+      // An extension may be given as well.
+      const more = this.extension(on, at, takes.map((type) => ({ type })), args); // prettier-ignore
+      if (more) return more.type;
+    }
+    if (!hit) return null;
+    this.note(at, hit.m.sym);
+    return put(hit.m.type(), hit.known || bindings(hit.on));
+  }
+  /** Of several methods the one that such a function can be made of. */
+  pickFor(group, wanted) {
+    const takes = parametersOf(wanted);
+    if (!takes) return group.length === 1 ? { ...group[0], known: null } : null;
+    const fit = group.filter((x) => isFor(x.m, takes));
+    if (fit.length < 2) return fit[0] || (group.length === 1 ? group[0] : null);
+    return this.pick(
+      fit,
+      takes.map((type) => ({ type })),
+    );
   }
 
   /** Of several methods with one name, the one that these arguments are for. */
@@ -176,14 +237,40 @@ export class Caller extends Walker {
       const how = this.fits(x, args, given);
       if (how) fit.push({ ...x, ...how });
     }
-    // One of a class comes before all that are further up, if it suits at all.
     this.isDoubtful = fit.length > 0;
+    if (fit.length > 1) fit = fit.filter((x) => args.every((a, i) => !a.isFunction || this.returnsFor(a, x, i) !== 0));
+    if (this.isDry && this.isDoubtful && !fit.length) this.hasFailed = true;
+    // One of a class comes before all that are further up, if it suits at all.
     const sure = fit.filter((x) => !x.scores.includes(null));
     const least = Math.min(...sure.map((x) => x.depth ?? 0));
     if (sure.length) fit = fit.filter((x) => (x.depth ?? 0) <= least);
     if (fit.length < 2) return fit[0] || null;
+    fit = fit.filter((x) => this.learnt(x, args));
     const best = fit.filter((a) => fit.every((b) => a === b || this.isBetter(a, b, args)));
     return best.length === 1 ? best[0] : null;
+  }
+  /** Learn type parameters from what functions return. False if a function then no longer suits. */
+  learnt(x, args) {
+    if (![...x.known.values()].includes(null)) return true;
+    let isMore = false;
+    for (const [i, a] of args.entries()) {
+      const wanted = (a.isFunction || a.group) && x.raw[i] && resultOf(x.raw[i]);
+      if (!wanted) continue;
+      const hit = a.group && this.pickFor(a.group.group, x.types[i]);
+      let gives = a.group ? hit && put(hit.m.type(), hit.known || bindings(hit.on)) : this.returnsFor(a, x, i, true);
+      if (!gives) {
+        // Of () => { throw e; } nothing can be learnt.
+        if (a.isFunction && isNeverDone(field(a.node, 'body') || a.node.k.at(-1)) && x.m.generic.some((g) => !x.known.get(g) && mentions(wanted, g) && !args.some((o) => o !== a && mayTell(o, x.raw[args.indexOf(o)], g)))) return false; // prettier-ignore
+        continue;
+      }
+      if (a.isFunction && this.isAsync(a.node)) gives = simple(wanted.x || 'Task', gives.x === 'void' ? [] : [gives]);
+      if (gives.x === 'void') continue;
+      learn(wanted, gives, (p, t) => !x.known.get(p) && x.m.generic.includes(p) && (isMore = x.known.set(p, t)), this);
+    }
+    if (!isMore) return true;
+    x.types = x.raw.map((t) => put(t, x.known));
+    x.scores = args.map((a, i) => (a.isFunction && this.returnsFor(a, x, i) === 0 ? 0 : this.suited(a, x.types[i], x.raw[i], x.m.generic, x.known))); // prettier-ignore
+    return !x.scores.includes(0);
   }
   /** Is one method the better choice? As the language has it: by every argument, then by how it is written. */
   isBetter(a, b, args) {
@@ -198,10 +285,16 @@ export class Caller extends Walker {
       isAhead ||= c > 0;
     }
     if (isAhead) return true;
-    if (a.m.generic.length !== b.m.generic.length && !(a.m.generic.length && b.m.generic.length)) return !a.m.generic.length;
+    // From here on it goes as the compiler does it, which is not quite as the language is described.
+    const used = (x) => (x.isOpen ? Math.max(args.length, x.m.params.length - 1) : x.m.params.length);
+    const [m, n] = [used(a), used(b)];
+    if (m !== n || !args.every((_, i) => same(a.types[i], b.types[i]))) {
+      if (m === n) return false;
+      return a.isOpen === b.isOpen ? m === args.length : !a.isOpen;
+    }
+    if (Boolean(a.m.generic.length) !== Boolean(b.m.generic.length)) return !a.m.generic.length;
     if (a.isOpen !== b.isOpen) return !a.isOpen;
-    const [m, n] = [a.m.params.length, b.m.params.length];
-    if (m !== n) return a.isOpen ? m > n : m < n;
+    if (a.m.params.length !== b.m.params.length) return a.m.params.length > b.m.params.length;
     // f(List<T>) before f(T)
     const all = a.raw.map((t, i) => narrower(t, b.raw[i]));
     return all.some((c) => c > 0) && !all.some((c) => c < 0);
@@ -211,8 +304,37 @@ export class Caller extends Walker {
     const [x, y] = [a.types[i], b.types[i]];
     if (x && y && same(x, y)) return 0;
     if (arg.isFunction || arg.group) {
-      const [p, q] = [x, y].map((type) => [resultOf(type), ...(parametersOf(type) || [null])]);
-      return p.length === q.length && p.every((t, k) => t && q[k] && same(t, q[k])) ? 0 : null;
+      if (isOwn(a, i) !== isOwn(b, i)) return isOwn(a, i) ? -1 : 1;
+      const [p, q] = [parametersOf(x), parametersOf(y)];
+      // Action before Delegate or object, which take any function.
+      if (x && y && Boolean(p) !== Boolean(q) && ANY_FUNCTION.has((p ? y : x).x)) return p ? 1 : -1;
+      if (
+        !p ||
+        !q ||
+        p.length !== q.length ||
+        !p.every((t, k) => (t || a.raw[i]) && (t === q[k] || (t && q[k] && same(t, q[k]))))
+      )
+        return null;
+      let [r, t] = [resultOf(x), resultOf(y)];
+      // Func<int> before Action, when it can be both.
+      const [m, n] = [resultOf(a.raw[i]), resultOf(b.raw[i])];
+      const [isVoid, isOther] = [m?.x === 'void', n?.x === 'void'];
+      if (isVoid !== isOther && m && n) {
+        // What is called may give nothing, or something else than is asked for.
+        const isCall = arg.isFunction && /^(invocation|conditional_access|await)/.test(field(arg.node, 'body')?.t);
+        const known = isCall ? this.returnsFor(arg, a, i, true) : null;
+        const result = isVoid ? t : r;
+        const isSure = !isCall || (known && (!result || known.x === 'void' || this.isAsync(arg.node) || conversion(known, result, this))); // prettier-ignore
+        return isSure ? (isVoid ? -1 : 1) : null;
+      }
+      if (isVoid || (r && t && same(r, t))) return 0;
+      const gives = arg.isFunction ? this.returnsFor(arg, a, i, true) : null;
+      if (!gives || !r || !t) return null;
+      if (this.isAsync(arg.node)) [r, t] = [withoutTask(r), withoutTask(t)];
+      if (r && same(gives, r)) return 1;
+      if (t && same(gives, t)) return -1;
+      const [there, back] = [conversion(r, t, this), conversion(t, r, this)];
+      return there === null || back === null ? null : there && !back ? 1 : back && !there ? -1 : 0;
     }
     if (!arg.type) {
       // f<T>(T) is made for it, whatever it is, and f(object) is not, unless it is no more than an object.
@@ -220,11 +342,59 @@ export class Caller extends Walker {
       return isOwn(b, i) && !y && x?.x === 'object' ? -1 : null;
     }
     if (!x || !y || a.scores[i] === null || b.scores[i] === null) return null;
+    if (arg.type.isPattern) {
+      const [p, q] = [x, y].map((t) => Boolean(t.d?.isPattern) || /InterpolatedStringHandler$/.test(t.x || ''));
+      if (p !== q) return p ? 1 : -1;
+      // It is a string first.
+      const [first, second] = [x, y].map((t) => /^I?Formattable(String)?$/.test(t.x || ''));
+      if (first !== second && (first ? y : x).x === 'string') return first ? -1 : 1;
+    }
     if (same(arg.type, x)) return 1;
     if (same(arg.type, y)) return -1;
     const [there, back] = [conversion(x, y, this), conversion(y, x, this)];
     if (there === null || back === null) return null;
+    // sbyte before byte, int before uint, as the language has it for numbers that are not converted to each other.
+    if (!there && !back && SIGNED.get(x.x)?.includes(y.x)) return 1;
+    if (!there && !back && SIGNED.get(y.x)?.includes(x.x)) return -1;
     return there && !back ? 1 : back && !there ? -1 : 0;
+  }
+  /**
+   * What a function returns when it is given what a method would give it: 0 if that does not suit the method, null if it
+   * is not known. The function is read for that without leaving any arrows.
+   */
+  returnsFor(arg, x, i, asType = false) {
+    const wanted = x.types[i];
+    const takes = parametersOf(wanted);
+    if (!takes || takes.includes(null)) return null;
+    arg.tried ||= [];
+    let known = arg.tried.find((t) => t.takes.length === takes.length && t.takes.every((p, k) => same(p, takes[k])));
+    if (!known) {
+      if ((this.trying || 0) > 3) return null; // functions in functions in functions
+      this.trying = (this.trying || 0) + 1;
+      const old = this.isDoubtful;
+      const { hasFailed } = this;
+      this.hasFailed = false;
+      const body = field(arg.node, 'body');
+      let gives;
+      try {
+        gives = this.dry(() => this.functionOf(arg.node, simple('Func', [...takes, null])));
+      } finally {
+        this.trying--;
+        this.isDoubtful = old;
+      }
+      const fails = this.hasFailed;
+      this.hasFailed = hasFailed;
+      if (this.isAsync(arg.node)) gives = body?.t !== 'block' || returnsValue(body) ? withoutTask(gives) : simple('void');
+      arg.tried.push((known = { takes, gives, fails }));
+    }
+    const { gives } = known;
+    if (known.fails) return asType ? null : 0;
+    if (asType || !gives) return gives;
+    const result = this.isAsync(arg.node) ? awaited(resultOf(wanted)) : resultOf(wanted);
+    const isBlock = field(arg.node, 'body')?.t === 'block' || arg.node.t === 'anonymous_method_expression';
+    if (gives.x === 'void' && this.isAsync(arg.node) && resultOf(x.raw[i])?.p) return null;
+    if (gives.x === 'void') return isBlock || result?.x === 'void' || !(result || resultOf(x.raw[i])) ? null : 0;
+    return result && result.x !== 'void' && conversion(gives, result, this) === 0 ? 0 : null;
   }
   /** How well arguments suit a method: for each of them see conversion(); or null if they do not. */
   fits({ m, on }, args, given) {
@@ -233,32 +403,53 @@ export class Caller extends Walker {
     const open = params.at(-1)?.isOpen;
     if (args.length > params.length && !open) return null;
     const at = args.map((a, i) => (a.name ? params.findIndex((p) => p.name === a.name) : Math.min(i, params.length - 1)));
-    if (at.includes(-1)) return null;
+    if (at.includes(-1)) return on.d ? null : this.unknownFit(args, m);
+    // f(ref x) is for f(ref T it), and f(x) is not.
+    const isForText = (a, p) =>
+      a.type?.isPattern && (p.type()?.d?.isPattern || /InterpolatedStringHandler$/.test(p.type()?.x || '')); // $"{a}" for a `ref` one
+    if (
+      args.some(
+        (a, i) =>
+          !a.isSelf && (a.how === 'ref' || a.how === 'out') !== Boolean(params[at[i]].isRef) && !isForText(a, params[at[i]]),
+      )
+    )
+      return null;
     const taken = new Set(at);
     if (!params.every((p, i) => taken.has(i) || p.isOptional || p.isOpen)) return null;
     let isOpen = open && args.length < params.length;
     const known = bindings(on);
+    const unknown = new Map([...known, ...generic.map((g) => [g, null])]);
     const raw = at.map((k, i) => {
       const type = params[k].type();
       if (!params[k].isOpen || type?.x !== '[]') return type;
       const { type: own } = args[i];
       if (
         args.length === params.length &&
-        (args[i].isList || own?.x === 'null' || (own && conversion(own, put(type, known), this) !== 0))
+        (args[i].isList || own?.x === 'null' || (own && conversion(own, put(type, unknown), this) !== 0))
       )
         return type;
       isOpen = true;
       return type.args[0];
     });
-    if (given) generic.forEach((g, i) => known.set(g, given[i]));
-    else if (generic.length && !this.inferred(m, args, raw, known)) return null;
+    if (given) {
+      generic.forEach((g, i) => known.set(g, given[i]));
+      if (!this.isWithin(m, known)) return null;
+    } else if (generic.length && !this.inferred(m, args, raw, known)) return null;
     const types = raw.map((t) => put(t, known));
     const scores = args.map((a, i) => this.suited(a, types[i], raw[i], generic, known));
-    return scores.includes(0) ? null : { scores, types, raw, isOpen: Boolean(isOpen) };
+    return scores.includes(0) ? null : { scores, types, raw, known, isOpen: Boolean(isOpen) };
+  }
+  /** Of what .NET has the names of parameters are not known. */
+  unknownFit(args, m) {
+    const nothing = args.map(() => null);
+    const known = new Map(m.generic.map((g) => [g, null]));
+    return { scores: nothing, types: nothing, raw: nothing, known, isOpen: false };
   }
   suited(a, type, raw, generic, known) {
-    if (a.isFunction) return raw?.p && generic.includes(raw.p) ? 0 : this.takesFunction(type || null, a.node);
-    if (a.group) return parametersOf(type) || !type ? null : /^(string|int|bool|\[\])$/.test(type.x || '') || (type.d && !type.d.call) ? 0 : null; // prettier-ignore
+    // () => 1 is a Func<int> where nothing else is asked for.
+    if (a.isFunction)
+      return raw?.p && generic.includes(raw.p) ? (isTyped(a.node) ? 1 : 0) : this.takesFunction(type || null, a.node);
+    if (a.group) return a.group.group.length ? this.suitsGroup(a.group.group, type, raw) : null;
     if (a.isList)
       return raw?.p && generic.includes(raw.p)
         ? 0
@@ -275,53 +466,113 @@ export class Caller extends Walker {
     const isMadeFor = raw?.args?.length && same(raw, a.type, false) && raw.args.every((t, i) => t?.p && generic.includes(t.p) && raw.args.findIndex((o) => o?.p === t.p) === i); // prettier-ignore
     return isMadeFor && raw.args.length === a.type.args?.length ? 3 : conversion(a.type, type, this);
   }
+  /** Can one of several methods be given where a type is wanted? */
+  suitsGroup(group, type, raw) {
+    const takes = parametersOf(type);
+    if (!takes) return type && defOf(type) && !/^(Delegate|MulticastDelegate|Expression)$/.test(type.x) ? 0 : null;
+    const result = resultOf(type);
+    const isFit = ({ m, on }) => {
+      if (!isFor(m, takes)) return false;
+      if (m.generic.length) return true;
+      const known = bindings(on);
+      if (m.params.some((p, i) => takes[i] && !p.isOpen && conversion(takes[i], put(p.type(), known), this) === 0)) return false;
+      const gives = put(m.type(), known);
+      if (gives?.x === 'void' && resultOf(raw) && resultOf(raw).x !== 'void') return false;
+      if (!result || !gives) return true;
+      return result.x === 'void' || (gives.x !== 'void' && conversion(gives, result, this) !== 0);
+    };
+    // An extension of the name may do as well.
+    return group.some(isFit) || this.program.extensions.has(group[0].m.name) ? null : 0;
+  }
   /** Find the type parameters of a method from its arguments. False if they do not go together. */
   inferred(m, args, raw, known) {
-    const { generic, params, limits } = m;
+    const { generic, params } = m;
     for (const g of generic) {
       if (!params.some((p) => mentions(p.type(), g))) return false;
       const all = [];
-      args.forEach((a, i) => a.type && learn(raw[i], a.type, (p, t) => p === g && all.push(t), this.program));
+      const exact = []; // Task<T> given a Task<int> leaves no choice
+      args.forEach((a, i) => a.type && learn(raw[i], a.type, (p, t, isExact) => p === g && (isExact ? exact : all).push(t), this)); // prettier-ignore
+      // (string name) => ... tells by itself what it takes.
+      args.forEach((a, i) => a.isFunction && hasTypes(a.node) && this.typesOf(a.node).forEach((t, k) => learn(parametersOf(raw[i])?.[k], t, (p, x) => p === g && exact.push(x), this))); // prettier-ignore
+      if (exact.some((t) => !same(t, exact[0]) && isWhole(t) && isWhole(exact[0]))) return false;
+      if (exact.length) all.splice(0, all.length, ...(all.some((t) => conversion(t, exact[0], this) === 0) ? [] : [exact[0]]));
+      if (exact.length && !all.length) return false;
       if (!all.length) {
-        if (args.some((a, i) => mayTell(a, raw[i], g))) continue;
-        return false;
+        if (!args.some((a, i) => mayTell(a, raw[i], g))) return false;
+        known.set(g, null);
+        continue;
       }
       // The one that all others can be given for.
       const best = all.find((t) => all.every((o) => o === t || same(o, t) || conversion(o, t, this)));
       if (!best && !all.some((t) => all.some((o) => conversion(o, t, this) === null))) return false;
-      known.set(g, best || null);
+      known.set(g, plain(best) || null);
     }
+    return this.isWithin(m, known);
+  }
+  /** Is what stands for the type parameters within their limits? */
+  isWithin({ generic, limits }, known) {
     return generic.every((g) => {
       const type = known.get(g);
       const suits = (l) => conversion(type, l, this) !== 0 && !(type.maybe && isInterface(l));
-      return (
-        !type || (canBeGiven(type, limits?.structs?.has(g)) && (limits?.get(g)?.() || []).every((l) => suits(put(l, known))))
-      );
+      return !type || (this.isFor(type, g, limits) && (limits?.get(g)?.() || []).every((l) => suits(put(l, known))));
     });
+  }
+  /** The type of `var f = (int a) => a`: Func<int, int>. */
+  naturally(node, gives) {
+    if (!isTyped(node) || !gives) return null;
+    const takes = node.t === 'lambda_expression' || field(node, 'parameters') ? this.typesOf(node) : [];
+    if (takes.includes(null)) return null;
+    return gives.x === 'void' ? simple('Action', takes) : simple('Func', [...takes, plain(gives)]);
+  }
+  /** What the parameters of a function are said to be. */
+  typesOf(node) {
+    return this.dry(() => field(node, 'parameters').k.map((p) => (field(p, 'type') ? this.type_(field(p, 'type')) : null)));
   }
   takesFunction(type, node) {
     if (!type) return null;
     const params = parametersOf(type);
-    if (!params) return type.d || /^(string|int|long|bool|object|char|double|\[\]|List|IEnumerable|CancellationToken|TimeSpan|Type|\w+(Writer|Reader|Stream|Provider|Builder|Options|Info|Exception))$|^I[A-Z][a-z]/.test(type.x || '') ? 0 : null; // prettier-ignore
+    if (!params) return /^(Delegate|MulticastDelegate|LambdaExpression)$/.test(type.x || '') ? 2 : defOf(type) || isInterface(type) ? 0 : null; // prettier-ignore
     const list = field(node, 'parameters');
     if (!list) return 2;
     const count = list.t === 'implicit_parameter' ? 1 : list.k.length;
     if (count !== params.length) return 0;
     const body = field(node, 'body');
     // An async function that is done without a value gives a Task.
-    const result = this.isAsync(node) ? withoutTask(resultOf(type)) || resultOf(type) : resultOf(type);
+    const result = this.isAsync(node) ? awaited(resultOf(type)) : resultOf(type);
     const isAction = result?.x === 'void';
-    if (body?.t === 'block') return returnsValue(body) === isAction ? 0 : 2;
+    if (body?.t === 'block') return returnsValue(body) === isAction && !(isNeverDone(body) && !isAction) ? 0 : 2;
     return isAction && !/^(invocation|assignment|object_creation|await|postfix_unary|prefix_unary|conditional_access|throw)_expression$/.test(body?.t) ? 0 : 2; // prettier-ignore
   }
 }
 
+/** Has a method as many parameters as a function that is asked for is given? */
+const isFor = (m, takes) => m.params.filter((p) => !p.isOpen).length <= takes.length && (m.params.length >= takes.length || Boolean(m.params.at(-1)?.isOpen)); // prettier-ignore
+/** Is the type of a function known by itself? (int a) => a, () => 1 */
+const isTyped = (n) => (field(n, 'parameters') ? field(n, 'parameters').t !== 'implicit_parameter' && field(n, 'parameters').k.every((k) => field(k, 'type')) : n.t !== 'lambda_expression'); // prettier-ignore
 /** Does a block return something, not counting the functions inside it? */
-function returnsValue(n) {
+export function returnsValue(n) {
   return n.k.some((k) =>
     k.t === 'return_statement' ? k.k.length > 0 : !/lambda|local_function|anonymous_method/.test(k.t) && returnsValue(k),
   );
 }
+/** Does a block never come to its end? () => { throw new Error(); } can be given for any function. */
+export function isNeverDone(n) {
+  if (n.t === 'throw_expression') return true;
+  if (returnsValue(n)) return false;
+  const last = n.k.at(-1);
+  if (last?.t === 'throw_statement') return true;
+  return last?.t === 'while_statement' && field(last, 'condition')?.t === 'boolean_literal' && !hasBreak(last);
+}
+const hasBreak = (n) =>
+  n.k.some((k) => k.t === 'break_statement' || (!/lambda|^(while|for|foreach|do|switch)_/.test(k.t) && hasBreak(k)));
+const SIGNED = new Map(
+  Object.entries({
+    sbyte: ['byte', 'ushort', 'uint', 'ulong'],
+    short: ['ushort', 'uint', 'ulong'],
+    int: ['uint', 'ulong'],
+    long: ['ulong'],
+  }),
+);
 /** Is a type parameter in a type? */
 const mentions = (type, p) => Boolean(type) && (type.p === p || (type.args || []).some((a) => mentions(a, p)));
 const isWhole = (type) => Boolean(type) && (type.args || []).every(isWhole);
@@ -343,19 +594,31 @@ function narrower(a, b) {
 /** f<T>(T it) */
 const isOwn = (x, i) => Boolean(x.raw[i]?.p) && x.m.generic.includes(x.raw[i].p);
 /** Learn type parameters from what was given for them. */
-function infer(wanted, given, known, generic, program) {
-  learn(wanted, given, (p, type) => generic.includes(p) && !known.get(p) && known.set(p, type), program);
+function infer(wanted, given, known, generic, place) {
+  learn(wanted, given, (p, type) => generic.includes(p) && !known.get(p) && known.set(p, type), place);
 }
-function learn(wanted, given, tell, program, isInside = false) {
+/** All types that something can be taken for; for a type parameter those are in its limits. */
+const takenFor = (type, place, depth = 0) =>
+  type.p ? place.limitsOf(type.p).flatMap((l) => (depth > 4 ? [] : takenFor(l, place, depth + 1))) : place.program.above(type);
+/** What takes a function of any kind. */
+const ANY_FUNCTION = new Set(['Delegate', 'MulticastDelegate', 'object', 'LambdaExpression', 'Expression']);
+function learn(wanted, given, tell, place, isInside = false, isExact = false) {
   if (!wanted || !given || given.x === 'null') return;
   if (wanted.p)
-    return void (wanted.maybe && isInside && !given.maybe ? null : tell(wanted.p, wanted.maybe ? surely(given) : given));
+    return void (wanted.maybe && isInside && !given.maybe
+      ? null
+      : tell(wanted.p, plain(wanted.maybe ? surely(given) : given), isExact));
   if (!wanted.args?.length) return;
-  let like = given;
-  if (wanted.d) like = program.above(given).find((x) => x.d === wanted.d);
-  else if (given.x !== wanted.x) {
-    like = program.above(given).find((x) => x.x === wanted.x);
-    if (!like && wanted.args.length === 1 && ELEMENTS.lists.has(wanted.x)) like = { args: [elementOf(given, program)] };
-  }
-  like?.args?.forEach((a, i) => learn(wanted.args[i], a, tell, program, true));
+  const isLike = (x) => (wanted.d ? x.d === wanted.d : x.x === wanted.x && x.args?.length === wanted.args.length);
+  const all = isLike(given) ? [given] : takenFor(given, place).filter(isLike);
+  if (all.some((x) => !same(x, all[0]))) return; // IEquatable<int> and IEquatable<string>: neither
+  const [like] = all;
+  const how = defOf(wanted)?.variance;
+  like?.args?.forEach((a, i) => {
+    let to = wanted.args[i];
+    // Action<IShop<int>> given for Action<Shop<T>>: what Shop<T> has above it says what T is.
+    if (how?.[i] === 'in' && a && to?.args?.length && defOf(a) !== defOf(to)) to = takenFor(to, place).find((t) => defOf(t) === defOf(a)) || to; // prettier-ignore
+    learn(to, a, tell, place, true, Boolean(how && !how[i] && wanted.x !== '[]'));
+  });
+  if (!like && wanted.args.length === 1 && /^I?(Async)?Enumerable$/.test(wanted.x || '')) learn(wanted.args[0], elementOf(given, place.program), tell, place, true); // prettier-ignore
 }

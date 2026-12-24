@@ -109,3 +109,5 @@ jobs:
       - run: pip install -r tools/accuracy/requirements.txt
         if: matrix.lang == 'c'
       - run: node tools/accuracy/run.js ${{ matrix.lang }} --show 15 --python python
+      - run: node tools/accuracy/csharp-cases.js --check
+        if: matrix.lang == 'cs'

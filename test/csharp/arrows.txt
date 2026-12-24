@@ -1,0 +1,2070 @@
+aliases
+  aliases/A.cs:1:44 Animal -> aliases/A.cs:2:36
+  aliases/A.cs:1:107 Animal -> aliases/A.cs:2:36
+  aliases/A.cs:1:140 Animal -> aliases/A.cs:2:36
+  aliases/A.cs:3:51 Cat -> aliases/A.cs:2:36
+  aliases/A.cs:3:62 Animal -> aliases/A.cs:2:36
+  aliases/A.cs:3:69 Go -> aliases/A.cs:2:88
+  aliases/A.cs:3:78 Animal -> aliases/A.cs:2:36
+  aliases/A.cs:3:85 Go -> aliases/A.cs:2:88
+  aliases/A.cs:3:109 Animal -> aliases/A.cs:2:36
+  aliases/A.cs:3:116 Go -> aliases/A.cs:2:88
+  aliases/A.cs:3:128 Speak -> aliases/A.cs:2:57
+  aliases/A.cs:3:141 Speak -> aliases/A.cs:2:57
+  aliases/A.cs:3:152 Speak -> aliases/A.cs:2:57
+  aliases/A.cs:3:167 Cat -> aliases/A.cs:2:112
+  aliases/A.cs:3:173 Meow -> aliases/A.cs:2:130
+  aliases/A.cs:3:203 Cat -> aliases/A.cs:2:112
+  aliases/A.cs:3:209 Meow -> aliases/A.cs:2:130
+anon-members
+  anon-members/A.cs:1:98 Id -> anon-members/A.cs:1:47
+  anon-members/A.cs:1:152 Id -> anon-members/A.cs:1:47
+  anon-members/A.cs:1:209 Id -> anon-members/A.cs:1:47
+  anon-members/A.cs:1:215 F -> anon-members/A.cs:1:234
+any-delegate-goes-last
+  any-delegate-goes-last/A.cs:5:15 InvocationFunc -> any-delegate-goes-last/A.cs:11:24
+  any-delegate-goes-last/A.cs:13:52 IReturns -> any-delegate-goes-last/A.cs:3:18
+  any-delegate-goes-last/A.cs:14:13 Returns -> any-delegate-goes-last/A.cs:9:7
+  any-delegate-goes-last/A.cs:15:47 IReturns -> any-delegate-goes-last/A.cs:3:18
+  any-delegate-goes-last/A.cs:16:13 Returns -> any-delegate-goes-last/A.cs:8:7
+  any-delegate-goes-last/A.cs:17:44 IReturns -> any-delegate-goes-last/A.cs:3:18
+  any-delegate-goes-last/A.cs:18:13 Returns -> any-delegate-goes-last/A.cs:7:7
+  any-delegate-goes-last/A.cs:19:44 IReturns -> any-delegate-goes-last/A.cs:3:18
+  any-delegate-goes-last/A.cs:20:13 Returns -> any-delegate-goes-last/A.cs:7:7
+  any-delegate-goes-last/A.cs:23:16 InvocationAction -> any-delegate-goes-last/A.cs:29:24
+  any-delegate-goes-last/A.cs:31:10 ICallback -> any-delegate-goes-last/A.cs:22:18
+  any-delegate-goes-last/A.cs:33:7 Callback -> any-delegate-goes-last/A.cs:25:7
+  any-delegate-goes-last/A.cs:34:7 Callback -> any-delegate-goes-last/A.cs:26:7
+  any-delegate-goes-last/A.cs:35:7 Callback -> any-delegate-goes-last/A.cs:27:7
+async-or-not
+  async-or-not/A.cs:7:16 Job -> async-or-not/A.cs:1:14
+  async-or-not/A.cs:8:11 Run -> async-or-not/A.cs:4:15
+  async-or-not/A.cs:8:37 Go -> async-or-not/A.cs:1:80
+  async-or-not/A.cs:9:11 Run -> async-or-not/A.cs:5:18
+  async-or-not/A.cs:9:35 Count -> async-or-not/A.cs:1:37
+  async-or-not/A.cs:10:11 Run -> async-or-not/A.cs:4:15
+  async-or-not/A.cs:10:23 Go -> async-or-not/A.cs:1:80
+  async-or-not/A.cs:11:11 Run -> async-or-not/A.cs:5:18
+  async-or-not/A.cs:11:23 Count -> async-or-not/A.cs:1:37
+  async-or-not/A.cs:12:5 Run -> async-or-not/A.cs:3:15
+  async-or-not/A.cs:12:19 Go -> async-or-not/A.cs:1:80
+  async-or-not/A.cs:13:5 Run -> async-or-not/A.cs:6:12
+  async-or-not/A.cs:14:5 Run -> async-or-not/A.cs:4:15
+async
+  async/A.cs:1:55 Cat -> async/A.cs:1:7
+  async/A.cs:2:18 Cat -> async/A.cs:1:7
+  async/A.cs:2:50 Cat -> async/A.cs:1:7
+  async/A.cs:2:82 G -> async/A.cs:2:23
+  async/A.cs:2:87 Speak -> async/A.cs:1:25
+  async/A.cs:2:110 G -> async/A.cs:2:23
+  async/A.cs:2:115 Next -> async/A.cs:1:60
+  async/A.cs:2:123 Speak -> async/A.cs:1:25
+  async/A.cs:2:146 G -> async/A.cs:2:23
+  async/A.cs:2:175 Speak -> async/A.cs:1:25
+  async/A.cs:3:32 G -> async/A.cs:2:23
+  async/A.cs:3:37 G -> async/A.cs:2:23
+  async/A.cs:3:50 Speak -> async/A.cs:1:25
+  async/A.cs:3:59 G -> async/A.cs:2:23
+  async/A.cs:3:70 Speak -> async/A.cs:1:25
+  async/A.cs:3:103 S -> async/A.cs:4:31
+  async/A.cs:3:110 Speak -> async/A.cs:1:25
+  async/A.cs:4:26 Cat -> async/A.cs:1:7
+  async/A.cs:4:56 G -> async/A.cs:2:23
+attribute-in-class-context
+  attribute-in-class-context/A.cs:3:2 Mark -> attribute-in-class-context/A.cs:3:24
+  attribute-in-class-context/A.cs:3:55 Mark -> attribute-in-class-context/A.cs:3:24
+autoprop-hiding
+  autoprop-hiding/A.cs:2:11 A -> autoprop-hiding/A.cs:1:7
+  autoprop-hiding/A.cs:2:110 V -> autoprop-hiding/A.cs:2:38
+  autoprop-hiding/A.cs:2:117 W -> autoprop-hiding/A.cs:2:77
+  autoprop-hiding/A.cs:2:130 V -> autoprop-hiding/A.cs:1:33
+  autoprop-hiding/A.cs:2:142 W -> autoprop-hiding/A.cs:1:68
+  autoprop-hiding/A.cs:2:151 A -> autoprop-hiding/A.cs:1:7
+  autoprop-hiding/A.cs:2:159 W -> autoprop-hiding/A.cs:1:68
+  autoprop-hiding/A.cs:2:174 P -> autoprop-hiding/A.cs:1:106
+  autoprop-hiding/A.cs:3:52 IName -> autoprop-hiding/A.cs:3:11
+  autoprop-hiding/A.cs:3:67 IName -> autoprop-hiding/A.cs:3:11
+  autoprop-hiding/A.cs:3:143 Name -> autoprop-hiding/A.cs:3:99
+  autoprop-hiding/A.cs:3:159 IName -> autoprop-hiding/A.cs:3:11
+  autoprop-hiding/A.cs:3:171 Name -> autoprop-hiding/A.cs:3:26
+autoprop-type-twin
+  autoprop-type-twin/A.cs:1:28 Kind -> autoprop-type-twin/A.cs:1:7
+  autoprop-type-twin/A.cs:2:18 Kind -> autoprop-type-twin/A.cs:1:7
+  autoprop-type-twin/A.cs:2:44 Kind -> autoprop-type-twin/A.cs:1:7
+  autoprop-type-twin/A.cs:2:49 Of -> autoprop-type-twin/A.cs:1:33
+  autoprop-type-twin/A.cs:2:66 Kind -> autoprop-type-twin/A.cs:2:23
+  autoprop-type-twin/A.cs:2:71 Id -> autoprop-type-twin/A.cs:1:59
+  autoprop-type-twin/A.cs:2:75 Kind -> autoprop-type-twin/A.cs:1:7
+  autoprop-type-twin/A.cs:2:87 Kind -> autoprop-type-twin/A.cs:2:23
+  autoprop-type-twin/A.cs:2:100 Kind -> autoprop-type-twin/A.cs:1:7
+  autoprop-type-twin/A.cs:2:119 Id -> autoprop-type-twin/A.cs:1:59
+  autoprop-type-twin/A.cs:2:149 Kind -> autoprop-type-twin/A.cs:2:23
+  autoprop-type-twin/A.cs:3:3 A -> autoprop-type-twin/A.cs:2:7
+  autoprop-type-twin/A.cs:3:23 Kind -> autoprop-type-twin/A.cs:2:23
+  autoprop-type-twin/A.cs:3:30 Kind -> autoprop-type-twin/A.cs:2:23
+autoprops
+  autoprops/A.cs:1:83 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:2:24 Dog -> autoprops/A.cs:1:116
+  autoprops/A.cs:2:78 Dog -> autoprops/A.cs:1:116
+  autoprops/A.cs:3:17 Name -> autoprops/A.cs:2:49
+  autoprops/A.cs:4:12 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:4:24 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:4:33 Next -> autoprops/A.cs:1:88
+  autoprops/A.cs:4:39 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:4:46 Pet -> autoprops/A.cs:2:82
+  autoprops/A.cs:4:50 Name -> autoprops/A.cs:1:136
+  autoprops/A.cs:5:3 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:5:22 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:5:29 Name -> autoprops/A.cs:2:49
+  autoprops/A.cs:5:35 Next -> autoprops/A.cs:1:88
+  autoprops/A.cs:5:46 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:5:52 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:6:28 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:6:34 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:6:45 Next -> autoprops/A.cs:1:88
+  autoprops/A.cs:6:50 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:6:65 Dog -> autoprops/A.cs:1:116
+  autoprops/A.cs:6:71 Size -> autoprops/A.cs:1:172
+  autoprops/A.cs:7:12 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:7:30 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:7:43 Pet -> autoprops/A.cs:2:82
+  autoprops/A.cs:7:47 Size -> autoprops/A.cs:1:172
+  autoprops/A.cs:8:40 Name -> autoprops/A.cs:2:49
+  autoprops/A.cs:9:12 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:9:31 Next -> autoprops/A.cs:1:88
+  autoprops/A.cs:9:46 Cat -> autoprops/A.cs:1:7
+  autoprops/A.cs:9:50 Next -> autoprops/A.cs:1:88
+  autoprops/A.cs:9:55 Name -> autoprops/A.cs:1:51
+  autoprops/A.cs:9:70 Dog -> autoprops/A.cs:1:116
+base-better-derived-applicable
+  base-better-derived-applicable/A.cs:2:11 A -> base-better-derived-applicable/A.cs:1:7
+  base-better-derived-applicable/A.cs:3:20 B -> base-better-derived-applicable/A.cs:2:7
+  base-better-derived-applicable/A.cs:3:29 Set -> base-better-derived-applicable/A.cs:2:27
+  base-better-derived-applicable/A.cs:3:39 Get -> base-better-derived-applicable/A.cs:2:55
+base-list-inherited-nested
+  base-list-inherited-nested/A.cs:4:11 Base -> base-list-inherited-nested/A.cs:3:7
+  base-list-inherited-nested/A.cs:4:16 Node -> base-list-inherited-nested/A.cs:2:7
+base-prop-vs-type-nested
+  base-prop-vs-type-nested/A.cs:1:71 IMap -> base-prop-vs-type-nested/A.cs:1:32
+  base-prop-vs-type-nested/A.cs:2:56 IMap -> base-prop-vs-type-nested/A.cs:1:32
+  base-prop-vs-type-nested/A.cs:2:72 Map -> base-prop-vs-type-nested/A.cs:1:65
+  base-prop-vs-type-nested/A.cs:2:106 Spec -> base-prop-vs-type-nested/A.cs:2:39
+  base-prop-vs-type-nested/A.cs:2:124 Map -> base-prop-vs-type-nested/A.cs:2:61
+  base-prop-vs-type-nested/A.cs:2:128 Go -> base-prop-vs-type-nested/A.cs:1:44
+  base-prop-vs-type-nested/A.cs:2:150 Spec -> base-prop-vs-type-nested/A.cs:2:39
+  base-prop-vs-type-nested/A.cs:2:186 Map -> base-prop-vs-type-nested/A.cs:2:61
+  base-prop-vs-type-nested/A.cs:2:190 Go -> base-prop-vs-type-nested/A.cs:1:44
+base-static-shadow
+  base-static-shadow/A.cs:3:24 Settings -> base-static-shadow/A.cs:3:58
+  base-static-shadow/A.cs:4:13 Base -> base-static-shadow/A.cs:3:7
+  base-static-shadow/A.cs:4:31 Config -> base-static-shadow/A.cs:3:33
+  base-static-shadow/A.cs:4:38 Of -> base-static-shadow/A.cs:3:80
+  base-static-shadow/A.cs:4:46 Config -> base-static-shadow/A.cs:2:7
+  base-static-shadow/A.cs:4:53 Of -> base-static-shadow/A.cs:2:34
+byte-plus-byte
+  byte-plus-byte/A.cs:4:36 F -> byte-plus-byte/A.cs:3:15
+  byte-plus-byte/A.cs:5:4 F -> byte-plus-byte/A.cs:3:15
+  byte-plus-byte/A.cs:6:4 F -> byte-plus-byte/A.cs:3:15
+  byte-plus-byte/A.cs:7:4 F -> byte-plus-byte/A.cs:3:15
+  byte-plus-byte/A.cs:8:4 F -> byte-plus-byte/A.cs:3:15
+call-type-vs-static-method
+  call-type-vs-static-method/A.cs:2:42 Error -> call-type-vs-static-method/A.cs:1:21
+  call-type-vs-static-method/B.cs:1:16 Prelude -> call-type-vs-static-method/A.cs:2:16
+  call-type-vs-static-method/B.cs:3:41 Error -> call-type-vs-static-method/A.cs:2:48
+chain-in-a-nested-type
+  chain-in-a-nested-type/A.cs:2:10 Conf -> chain-in-a-nested-type/A.cs:3:16
+  chain-in-a-nested-type/A.cs:4:12 Conf -> chain-in-a-nested-type/A.cs:3:16
+  chain-in-a-nested-type/A.cs:5:12 Conf -> chain-in-a-nested-type/A.cs:3:16
+  chain-in-a-nested-type/A.cs:6:12 Conf -> chain-in-a-nested-type/A.cs:3:16
+  chain-in-a-nested-type/A.cs:7:12 Conf -> chain-in-a-nested-type/A.cs:3:16
+  chain-in-a-nested-type/A.cs:8:12 Conf -> chain-in-a-nested-type/A.cs:3:16
+  chain-in-a-nested-type/A.cs:13:3 M -> chain-in-a-nested-type/A.cs:1:14
+  chain-in-a-nested-type/A.cs:13:5 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:13:8 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:15:7 Configure -> chain-in-a-nested-type/A.cs:2:15
+  chain-in-a-nested-type/A.cs:15:17 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:15:19 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:15:22 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:15:29 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:15:31 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:15:34 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:15:36 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:15:39 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:15:46 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:15:48 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:15:51 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:15:53 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:16:7 Configure -> chain-in-a-nested-type/A.cs:2:15
+  chain-in-a-nested-type/A.cs:16:17 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:16:19 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:16:22 Permit2 -> chain-in-a-nested-type/A.cs:5:17
+  chain-in-a-nested-type/A.cs:16:30 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:16:32 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:16:35 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:16:37 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:16:40 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:16:47 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:16:49 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:16:52 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:16:54 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:17:7 Configure -> chain-in-a-nested-type/A.cs:2:15
+  chain-in-a-nested-type/A.cs:17:17 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:17:19 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:17:22 Permit3 -> chain-in-a-nested-type/A.cs:7:17
+  chain-in-a-nested-type/A.cs:17:30 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:17:32 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:17:35 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:17:37 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:17:40 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:17:47 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:17:49 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:17:52 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:17:54 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:18:7 Configure -> chain-in-a-nested-type/A.cs:2:15
+  chain-in-a-nested-type/A.cs:18:17 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:18:19 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:18:22 Permit4 -> chain-in-a-nested-type/A.cs:8:17
+  chain-in-a-nested-type/A.cs:18:30 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:18:32 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:18:35 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:18:42 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:18:44 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:18:47 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:18:49 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:19:7 Configure -> chain-in-a-nested-type/A.cs:2:15
+  chain-in-a-nested-type/A.cs:19:17 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:19:19 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:19:22 Permit4 -> chain-in-a-nested-type/A.cs:8:17
+  chain-in-a-nested-type/A.cs:19:30 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:19:32 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:19:35 Permit4 -> chain-in-a-nested-type/A.cs:8:17
+  chain-in-a-nested-type/A.cs:19:43 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:19:45 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:20:7 Configure -> chain-in-a-nested-type/A.cs:2:15
+  chain-in-a-nested-type/A.cs:20:17 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:20:19 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:20:22 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:20:29 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:20:31 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:20:34 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:20:36 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:20:39 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:20:46 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:20:48 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:20:51 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:20:53 X -> chain-in-a-nested-type/A.cs:11:17
+  chain-in-a-nested-type/A.cs:20:56 Permit -> chain-in-a-nested-type/A.cs:4:17
+  chain-in-a-nested-type/A.cs:20:63 T -> chain-in-a-nested-type/A.cs:11:33
+  chain-in-a-nested-type/A.cs:20:65 Y -> chain-in-a-nested-type/A.cs:11:37
+  chain-in-a-nested-type/A.cs:20:68 S -> chain-in-a-nested-type/A.cs:11:13
+  chain-in-a-nested-type/A.cs:20:70 X -> chain-in-a-nested-type/A.cs:11:17
+char-int-lit
+  char-int-lit/A.cs:4:41 F -> char-int-lit/A.cs:2:15
+  char-int-lit/A.cs:5:5 F -> char-int-lit/A.cs:1:25
+  char-int-lit/A.cs:6:5 F -> char-int-lit/A.cs:1:25
+  char-int-lit/A.cs:7:5 F -> char-int-lit/A.cs:3:15
+  char-int-lit/A.cs:8:5 F -> char-int-lit/A.cs:2:15
+  char-int-lit/A.cs:9:5 F -> char-int-lit/A.cs:2:15
+  char-int-lit/A.cs:10:5 F -> char-int-lit/A.cs:3:15
+  char-int-lit/A.cs:11:5 F -> char-int-lit/A.cs:2:15
+  char-int-lit/A.cs:12:5 F -> char-int-lit/A.cs:2:15
+  char-int-lit/A.cs:13:5 F -> char-int-lit/A.cs:1:25
+  char-int-lit/A.cs:14:5 F -> char-int-lit/A.cs:3:15
+  char-int-lit/A.cs:15:5 F -> char-int-lit/A.cs:3:15
+class-constraint-context
+  class-constraint-context/A.cs:2:66 Base -> class-constraint-context/A.cs:2:22
+  class-constraint-context/A.cs:2:81 Node -> class-constraint-context/A.cs:2:7
+color-color
+  color-color/A.cs:1:78 Color -> color-color/A.cs:1:6
+  color-color/A.cs:2:22 Color -> color-color/A.cs:1:6
+  color-color/A.cs:2:62 Shape -> color-color/A.cs:2:7
+  color-color/A.cs:2:97 Color -> color-color/A.cs:2:28
+  color-color/A.cs:2:105 Color -> color-color/A.cs:1:6
+  color-color/A.cs:2:111 Red -> color-color/A.cs:1:14
+  color-color/A.cs:2:124 Color -> color-color/A.cs:2:28
+  color-color/A.cs:2:130 Hex -> color-color/A.cs:1:69
+  color-color/A.cs:2:141 Color -> color-color/A.cs:2:28
+  color-color/A.cs:2:150 Color -> color-color/A.cs:1:6
+  color-color/A.cs:2:156 Green -> color-color/A.cs:1:19
+  color-color/A.cs:2:175 Color -> color-color/A.cs:2:28
+  color-color/A.cs:2:189 Color -> color-color/A.cs:1:6
+  color-color/A.cs:2:195 Red -> color-color/A.cs:1:14
+  color-color/A.cs:2:217 Color -> color-color/A.cs:2:28
+  color-color/A.cs:2:232 Color -> color-color/A.cs:1:6
+  color-color/A.cs:2:238 Red -> color-color/A.cs:1:14
+  color-color/A.cs:3:10 Color -> color-color/A.cs:1:6
+  color-color/A.cs:3:33 Color -> color-color/A.cs:1:6
+  color-color/A.cs:3:39 Red -> color-color/A.cs:1:14
+  color-color/A.cs:3:58 Hex -> color-color/A.cs:1:69
+  color-color/A.cs:4:13 Shape -> color-color/A.cs:2:7
+  color-color/A.cs:4:28 Shape -> color-color/A.cs:2:7
+  color-color/A.cs:4:47 Color -> color-color/A.cs:2:28
+  color-color/A.cs:4:54 Color -> color-color/A.cs:1:6
+  color-color/A.cs:4:60 Red -> color-color/A.cs:1:14
+  color-color/A.cs:4:67 Color -> color-color/A.cs:1:6
+  color-color/A.cs:4:73 Green -> color-color/A.cs:1:19
+  color-color/A.cs:4:86 Color -> color-color/A.cs:2:28
+  color-color/A.cs:4:95 Color -> color-color/A.cs:1:6
+  color-color/A.cs:4:101 Red -> color-color/A.cs:1:14
+color-with-both-kinds-of-overloads
+  color-with-both-kinds-of-overloads/A.cs:2:17 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
+  color-with-both-kinds-of-overloads/A.cs:3:10 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
+  color-with-both-kinds-of-overloads/A.cs:4:17 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
+  color-with-both-kinds-of-overloads/A.cs:8:3 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
+  color-with-both-kinds-of-overloads/A.cs:9:14 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
+  color-with-both-kinds-of-overloads/A.cs:9:20 Of -> color-with-both-kinds-of-overloads/A.cs:2:23
+  color-with-both-kinds-of-overloads/A.cs:9:33 Of -> color-with-both-kinds-of-overloads/A.cs:3:16
+  color-with-both-kinds-of-overloads/A.cs:9:50 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
+  color-with-both-kinds-of-overloads/A.cs:9:56 Red -> color-with-both-kinds-of-overloads/A.cs:4:23
+comments-between-parts
+  comments-between-parts/A.cs:1:44 Cat -> comments-between-parts/A.cs:1:7
+  comments-between-parts/A.cs:1:81 Cat -> comments-between-parts/A.cs:1:7
+  comments-between-parts/A.cs:2:20 Cat -> comments-between-parts/A.cs:1:7
+  comments-between-parts/A.cs:2:43 Cat -> comments-between-parts/A.cs:1:7
+  comments-between-parts/A.cs:3:37 Speak -> comments-between-parts/A.cs:1:25
+  comments-between-parts/A.cs:3:54 Speak -> comments-between-parts/A.cs:1:25
+  comments-between-parts/A.cs:4:46 Speak -> comments-between-parts/A.cs:1:25
+  comments-between-parts/A.cs:5:5 Of -> comments-between-parts/A.cs:1:48
+  comments-between-parts/A.cs:5:24 Speak -> comments-between-parts/A.cs:1:25
+  comments-between-parts/A.cs:5:35 Of -> comments-between-parts/A.cs:1:85
+  comments-between-parts/A.cs:5:51 Speak -> comments-between-parts/A.cs:1:25
+  comments-between-parts/A.cs:5:67 Speak -> comments-between-parts/A.cs:1:25
+  comments-between-parts/A.cs:6:17 Cat -> comments-between-parts/A.cs:1:7
+  comments-between-parts/A.cs:6:58 Speak -> comments-between-parts/A.cs:1:25
+cond-assign
+  cond-assign/A.cs:2:13 Cat -> cond-assign/A.cs:1:7
+  cond-assign/A.cs:2:22 Cat -> cond-assign/A.cs:1:7
+  cond-assign/A.cs:2:42 Cat -> cond-assign/A.cs:1:7
+  cond-assign/A.cs:2:75 Speak -> cond-assign/A.cs:1:25
+  cond-assign/A.cs:2:84 C -> cond-assign/A.cs:2:26
+  cond-assign/A.cs:2:86 Speak -> cond-assign/A.cs:1:25
+  cond-assign/A.cs:2:130 Speak -> cond-assign/A.cs:1:25
+  cond-assign/A.cs:2:139 Cat -> cond-assign/A.cs:1:7
+  cond-assign/A.cs:2:158 Speak -> cond-assign/A.cs:1:25
+const-pattern-vs-type
+  const-pattern-vs-type/A.cs:3:25 Max -> const-pattern-vs-type/A.cs:2:23
+  const-pattern-vs-type/A.cs:4:25 Limits -> const-pattern-vs-type/A.cs:1:7
+  const-pattern-vs-type/A.cs:4:32 Max -> const-pattern-vs-type/A.cs:1:33
+  const-pattern-vs-type/A.cs:4:41 Max -> const-pattern-vs-type/A.cs:2:23
+convert-base64
+  convert-base64/A.cs:3:22 F -> convert-base64/A.cs:2:15
+  convert-base64/A.cs:4:5 F -> convert-base64/A.cs:2:15
+cross-check-list-foreach-type
+  cross-check-list-foreach-type/A.cs:1:51 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:2:32 Kit -> cross-check-list-foreach-type/A.cs:1:45
+  cross-check-list-foreach-type/A.cs:2:60 Kit -> cross-check-list-foreach-type/A.cs:1:45
+  cross-check-list-foreach-type/A.cs:2:76 Kit -> cross-check-list-foreach-type/A.cs:1:45
+  cross-check-list-foreach-type/A.cs:2:83 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:2:101 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:2:116 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:3:15 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:4:15 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:5:36 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:6:34 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:7:8 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:7:27 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:8:3 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:8:16 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:9:8 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:9:30 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:10:20 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:10:53 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:11:24 Speak -> cross-check-list-foreach-type/A.cs:1:73
+  cross-check-list-foreach-type/A.cs:11:41 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:11:56 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:12:12 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:12:30 Speak -> cross-check-list-foreach-type/A.cs:1:25
+  cross-check-list-foreach-type/A.cs:13:25 Speak -> cross-check-list-foreach-type/A.cs:1:73
+  cross-check-list-foreach-type/A.cs:14:13 Kit -> cross-check-list-foreach-type/A.cs:1:45
+  cross-check-list-foreach-type/A.cs:14:18 Cat -> cross-check-list-foreach-type/A.cs:1:7
+  cross-check-list-foreach-type/A.cs:14:39 Speak -> cross-check-list-foreach-type/A.cs:1:25
+datetime-minus
+  datetime-minus/A.cs:3:36 F -> datetime-minus/A.cs:2:15
+  datetime-minus/A.cs:4:5 F -> datetime-minus/A.cs:2:15
+default-iface
+  default-iface/A.cs:1:29 Stop -> default-iface/A.cs:1:42
+  default-iface/A.cs:1:57 I -> default-iface/A.cs:1:11
+  default-iface/A.cs:1:73 C -> default-iface/A.cs:2:7
+  default-iface/A.cs:1:111 P -> default-iface/A.cs:1:91
+  default-iface/A.cs:2:11 I -> default-iface/A.cs:1:11
+  default-iface/A.cs:3:20 C -> default-iface/A.cs:2:7
+  default-iface/A.cs:3:29 I -> default-iface/A.cs:1:11
+  default-iface/A.cs:3:34 Run -> default-iface/A.cs:1:20
+  default-iface/A.cs:3:41 I -> default-iface/A.cs:1:11
+  default-iface/A.cs:3:52 Run -> default-iface/A.cs:1:20
+  default-iface/A.cs:3:59 I -> default-iface/A.cs:1:11
+  default-iface/A.cs:3:61 Make -> default-iface/A.cs:1:59
+  default-iface/A.cs:3:68 Stop -> default-iface/A.cs:1:42
+  default-iface/A.cs:3:82 I -> default-iface/A.cs:1:11
+  default-iface/A.cs:3:85 Run -> default-iface/A.cs:1:20
+  default-iface/A.cs:3:94 Stop -> default-iface/A.cs:2:27
+delegate-invoke-prop
+  delegate-invoke-prop/A.cs:1:122 P -> delegate-invoke-prop/A.cs:1:67
+  delegate-invoke-prop/A.cs:1:124 Fmt -> delegate-invoke-prop/A.cs:1:31
+  delegate-invoke-prop/A.cs:1:133 P -> delegate-invoke-prop/A.cs:1:67
+  delegate-invoke-prop/A.cs:1:135 Fmt -> delegate-invoke-prop/A.cs:1:31
+  delegate-invoke-prop/A.cs:1:151 P -> delegate-invoke-prop/A.cs:1:67
+  delegate-invoke-prop/A.cs:1:188 P -> delegate-invoke-prop/A.cs:1:67
+  delegate-invoke-prop/A.cs:1:219 P -> delegate-invoke-prop/A.cs:1:95
+  delegate-invoke-prop/A.cs:1:221 Fmt -> delegate-invoke-prop/A.cs:1:31
+delegates-given-to-overloads
+  delegates-given-to-overloads/A.cs:5:17 Job -> delegates-given-to-overloads/A.cs:4:14
+  delegates-given-to-overloads/A.cs:6:17 Job -> delegates-given-to-overloads/A.cs:4:14
+  delegates-given-to-overloads/A.cs:7:17 Job -> delegates-given-to-overloads/A.cs:4:14
+  delegates-given-to-overloads/A.cs:8:17 Job -> delegates-given-to-overloads/A.cs:4:14
+  delegates-given-to-overloads/A.cs:14:5 From -> delegates-given-to-overloads/A.cs:8:21
+  delegates-given-to-overloads/A.cs:15:5 From -> delegates-given-to-overloads/A.cs:7:21
+  delegates-given-to-overloads/A.cs:16:5 From -> delegates-given-to-overloads/A.cs:6:21
+  delegates-given-to-overloads/A.cs:17:5 From -> delegates-given-to-overloads/A.cs:5:21
+  delegates-given-to-overloads/A.cs:18:5 Plain -> delegates-given-to-overloads/A.cs:10:15
+  delegates-given-to-overloads/A.cs:19:5 Plain -> delegates-given-to-overloads/A.cs:9:15
+  delegates-given-to-overloads/A.cs:20:5 Plain -> delegates-given-to-overloads/A.cs:12:15
+  delegates-given-to-overloads/A.cs:21:5 Plain -> delegates-given-to-overloads/A.cs:11:15
+delegates
+  delegates/A.cs:1:10 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:1:77 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:1:115 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:2:13 Make -> delegates/A.cs:1:14
+  delegates/A.cs:2:26 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:2:30 Of -> delegates/A.cs:1:81
+  delegates/A.cs:2:44 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:2:57 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:2:61 Of -> delegates/A.cs:1:81
+  delegates/A.cs:2:78 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:2:99 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:3:23 Speak -> delegates/A.cs:1:51
+  delegates/A.cs:3:48 Speak -> delegates/A.cs:1:51
+  delegates/A.cs:3:57 F2 -> delegates/A.cs:2:49
+  delegates/A.cs:3:65 Speak -> delegates/A.cs:1:51
+  delegates/A.cs:3:82 See -> delegates/A.cs:2:95
+  delegates/A.cs:3:102 Speak -> delegates/A.cs:1:51
+  delegates/A.cs:3:127 See -> delegates/A.cs:2:115
+  delegates/A.cs:3:143 See -> delegates/A.cs:2:135
+  delegates/A.cs:3:176 See -> delegates/A.cs:2:115
+  delegates/A.cs:3:201 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:3:205 Of -> delegates/A.cs:1:81
+  delegates/A.cs:3:217 Speak -> delegates/A.cs:1:51
+  delegates/A.cs:3:242 See -> delegates/A.cs:2:135
+  delegates/A.cs:3:247 Make -> delegates/A.cs:1:14
+  delegates/A.cs:3:270 Cat -> delegates/A.cs:1:33
+  delegates/A.cs:3:274 Of -> delegates/A.cs:1:81
+  delegates/A.cs:3:289 Speak -> delegates/A.cs:1:51
+deref-cast-loses-class
+  deref-cast-loses-class/A.cs:3:29 W -> deref-cast-loses-class/A.cs:2:15
+  deref-cast-loses-class/A.cs:5:14 Lib -> deref-cast-loses-class/A.cs:1:14
+  deref-cast-loses-class/A.cs:5:18 Go -> deref-cast-loses-class/A.cs:1:38
+deref-cast-loses-class2
+  deref-cast-loses-class2/A.cs:4:14 Lib -> deref-cast-loses-class2/A.cs:1:14
+  deref-cast-loses-class2/A.cs:4:18 Go -> deref-cast-loses-class2/A.cs:1:38
+empty-list-after-a-question-mark
+  empty-list-after-a-question-mark/A.cs:1:58 Shop -> empty-list-after-a-question-mark/A.cs:1:14
+  empty-list-after-a-question-mark/A.cs:1:85 Ids -> empty-list-after-a-question-mark/A.cs:1:105
+  empty-list-after-a-question-mark/A.cs:2:27 Shop -> empty-list-after-a-question-mark/A.cs:1:14
+  empty-list-after-a-question-mark/A.cs:2:39 Ids -> empty-list-after-a-question-mark/A.cs:1:105
+  empty-list-after-a-question-mark/A.cs:2:46 Shop -> empty-list-after-a-question-mark/A.cs:1:14
+  empty-list-after-a-question-mark/A.cs:2:51 All -> empty-list-after-a-question-mark/A.cs:1:41
+enum-member-vs-outer
+  enum-member-vs-outer/A.cs:2:20 Codes -> enum-member-vs-outer/A.cs:2:47
+  enum-member-vs-outer/A.cs:2:37 Text -> enum-member-vs-outer/A.cs:2:13
+  enum-member-vs-outer/A.cs:2:93 Kind -> enum-member-vs-outer/A.cs:2:6
+  enum-member-vs-outer/A.cs:2:102 Kind -> enum-member-vs-outer/A.cs:2:6
+  enum-member-vs-outer/A.cs:2:107 Text -> enum-member-vs-outer/A.cs:2:13
+enum-minus-enum
+  enum-minus-enum/A.cs:2:27 E -> enum-minus-enum/A.cs:1:6
+  enum-minus-enum/A.cs:4:10 E -> enum-minus-enum/A.cs:1:6
+  enum-minus-enum/A.cs:4:17 F -> enum-minus-enum/A.cs:3:15
+  enum-minus-enum/A.cs:4:23 E -> enum-minus-enum/A.cs:1:6
+  enum-minus-enum/A.cs:4:25 A -> enum-minus-enum/A.cs:1:10
+  enum-minus-enum/A.cs:5:6 F -> enum-minus-enum/A.cs:2:25
+  enum-minus-enum/A.cs:6:6 F -> enum-minus-enum/A.cs:2:25
+  enum-minus-enum/A.cs:6:12 E -> enum-minus-enum/A.cs:1:6
+  enum-minus-enum/A.cs:6:14 B -> enum-minus-enum/A.cs:1:13
+enum-refs
+  enum-refs/A.cs:1:41 A -> enum-refs/A.cs:1:30
+  enum-refs/A.cs:1:54 A -> enum-refs/A.cs:1:30
+  enum-refs/A.cs:1:58 B -> enum-refs/A.cs:1:37
+  enum-refs/A.cs:2:34 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:42 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:46 AB -> enum-refs/A.cs:1:49
+  enum-refs/A.cs:2:57 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:65 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:69 A -> enum-refs/A.cs:1:30
+  enum-refs/A.cs:2:92 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:96 B -> enum-refs/A.cs:1:37
+  enum-refs/A.cs:2:109 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:135 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:161 Opt -> enum-refs/A.cs:1:14
+  enum-refs/A.cs:2:165 A -> enum-refs/A.cs:1:30
+enum-zero
+  enum-zero/A.cs:3:17 E -> enum-zero/A.cs:1:6
+  enum-zero/A.cs:4:14 F -> enum-zero/A.cs:3:15
+equals-moq
+  equals-moq/A.cs:4:51 Equals -> equals-moq/A.cs:2:64
+equals-own
+  equals-own/A.cs:1:32 Foo -> equals-own/A.cs:1:7
+  equals-own/A.cs:2:20 Foo -> equals-own/A.cs:1:7
+equals-param-unknown
+  equals-param-unknown/A.cs:1:81 S -> equals-param-unknown/A.cs:1:7
+  equals-param-unknown/A.cs:2:20 S -> equals-param-unknown/A.cs:1:7
+  equals-param-unknown/A.cs:2:25 S -> equals-param-unknown/A.cs:1:7
+  equals-param-unknown/A.cs:2:35 Equals -> equals-param-unknown/A.cs:1:32
+events
+  events/A.cs:1:20 Bell -> events/A.cs:2:7
+  events/A.cs:2:27 Ring -> events/A.cs:1:15
+  events/A.cs:3:20 Bell -> events/A.cs:2:7
+  events/A.cs:3:40 OnRang -> events/A.cs:4:8
+  events/A.cs:3:70 Hit -> events/A.cs:2:90
+  events/A.cs:3:96 Bell -> events/A.cs:2:7
+  events/A.cs:3:115 Hit -> events/A.cs:2:90
+  events/A.cs:3:135 OnRang -> events/A.cs:4:8
+  events/A.cs:3:165 Hit -> events/A.cs:2:90
+  events/A.cs:4:15 Bell -> events/A.cs:2:7
+  events/A.cs:4:35 Hit -> events/A.cs:2:90
+explicit-impl
+  explicit-impl/A.cs:2:11 IA -> explicit-impl/A.cs:1:11
+  explicit-impl/A.cs:2:15 IB -> explicit-impl/A.cs:1:55
+  explicit-impl/A.cs:2:25 IA -> explicit-impl/A.cs:1:11
+  explicit-impl/A.cs:2:43 IB -> explicit-impl/A.cs:1:55
+  explicit-impl/A.cs:2:82 IA -> explicit-impl/A.cs:1:11
+  explicit-impl/A.cs:3:20 C -> explicit-impl/A.cs:2:7
+  explicit-impl/A.cs:3:25 IA -> explicit-impl/A.cs:1:11
+  explicit-impl/A.cs:3:35 Run -> explicit-impl/A.cs:2:68
+  explicit-impl/A.cs:3:44 Run -> explicit-impl/A.cs:1:21
+  explicit-impl/A.cs:3:53 IB -> explicit-impl/A.cs:1:55
+  explicit-impl/A.cs:3:59 Run -> explicit-impl/A.cs:1:65
+  explicit-impl/A.cs:3:76 N -> explicit-impl/A.cs:1:32
+explicit-indexer
+  explicit-indexer/A.cs:1:61 Dog -> explicit-indexer/A.cs:2:45
+  explicit-indexer/A.cs:3:11 IL -> explicit-indexer/A.cs:1:11
+  explicit-indexer/A.cs:3:23 Cat -> explicit-indexer/A.cs:2:7
+  explicit-indexer/A.cs:3:56 IL -> explicit-indexer/A.cs:1:11
+  explicit-indexer/A.cs:4:11 IM -> explicit-indexer/A.cs:1:56
+  explicit-indexer/A.cs:4:23 Cat -> explicit-indexer/A.cs:2:7
+  explicit-indexer/A.cs:4:50 Dog -> explicit-indexer/A.cs:2:45
+  explicit-indexer/A.cs:4:54 IM -> explicit-indexer/A.cs:1:56
+  explicit-indexer/A.cs:5:20 C -> explicit-indexer/A.cs:3:7
+  explicit-indexer/A.cs:5:25 D -> explicit-indexer/A.cs:4:7
+  explicit-indexer/A.cs:5:37 Speak -> explicit-indexer/A.cs:2:25
+  explicit-indexer/A.cs:6:9 Speak -> explicit-indexer/A.cs:2:25
+explicit-prop-generic
+  explicit-prop-generic/A.cs:2:11 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:2:14 Cat -> explicit-prop-generic/A.cs:1:56
+  explicit-prop-generic/A.cs:2:20 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:2:30 Cat -> explicit-prop-generic/A.cs:1:56
+  explicit-prop-generic/A.cs:2:34 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:2:37 Cat -> explicit-prop-generic/A.cs:1:56
+  explicit-prop-generic/A.cs:2:60 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:2:83 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:2:86 Cat -> explicit-prop-generic/A.cs:1:56
+  explicit-prop-generic/A.cs:2:94 Cat -> explicit-prop-generic/A.cs:1:56
+  explicit-prop-generic/A.cs:2:110 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:3:20 C -> explicit-prop-generic/A.cs:2:7
+  explicit-prop-generic/A.cs:3:29 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:3:32 Cat -> explicit-prop-generic/A.cs:1:56
+  explicit-prop-generic/A.cs:3:40 Val -> explicit-prop-generic/A.cs:1:21
+  explicit-prop-generic/A.cs:3:44 Speak -> explicit-prop-generic/A.cs:1:74
+  explicit-prop-generic/A.cs:3:53 IG -> explicit-prop-generic/A.cs:1:11
+  explicit-prop-generic/A.cs:3:70 Go -> explicit-prop-generic/A.cs:1:39
+ext-enum-hasflag
+  ext-enum-hasflag/A.cs:2:52 Opt -> ext-enum-hasflag/A.cs:1:14
+  ext-enum-hasflag/A.cs:2:59 Opt -> ext-enum-hasflag/A.cs:1:14
+  ext-enum-hasflag/A.cs:3:20 Opt -> ext-enum-hasflag/A.cs:1:14
+  ext-enum-hasflag/A.cs:3:40 Opt -> ext-enum-hasflag/A.cs:1:14
+  ext-enum-hasflag/A.cs:3:44 A -> ext-enum-hasflag/A.cs:1:20
+ext-generic-constraint
+  ext-generic-constraint/A.cs:1:48 IHas -> ext-generic-constraint/A.cs:1:11
+  ext-generic-constraint/A.cs:2:62 IHas -> ext-generic-constraint/A.cs:1:11
+  ext-generic-constraint/A.cs:2:127 Other -> ext-generic-constraint/A.cs:1:83
+  ext-generic-constraint/A.cs:2:199 IHas -> ext-generic-constraint/A.cs:1:11
+  ext-generic-constraint/A.cs:2:249 Other -> ext-generic-constraint/A.cs:1:83
+  ext-generic-constraint/A.cs:3:20 Has -> ext-generic-constraint/A.cs:1:42
+  ext-generic-constraint/A.cs:3:27 Other -> ext-generic-constraint/A.cs:1:83
+  ext-generic-constraint/A.cs:3:41 Has -> ext-generic-constraint/A.cs:1:42
+  ext-generic-constraint/A.cs:3:55 Other -> ext-generic-constraint/A.cs:1:83
+  ext-generic-constraint/A.cs:3:70 Tag -> ext-generic-constraint/A.cs:2:35
+  ext-generic-constraint/A.cs:3:76 Tag -> ext-generic-constraint/A.cs:2:35
+  ext-generic-constraint/A.cs:3:85 Tag -> ext-generic-constraint/A.cs:2:89
+  ext-generic-constraint/A.cs:3:95 Each -> ext-generic-constraint/A.cs:2:158
+  ext-generic-constraint/A.cs:3:106 Each -> ext-generic-constraint/A.cs:2:227
+ext-iface-class
+  ext-iface-class/A.cs:1:28 IA -> ext-iface-class/A.cs:1:11
+  ext-iface-class/A.cs:1:45 A -> ext-iface-class/A.cs:1:24
+  ext-iface-class/A.cs:2:45 IA -> ext-iface-class/A.cs:1:11
+  ext-iface-class/A.cs:3:30 A -> ext-iface-class/A.cs:1:24
+  ext-iface-class/A.cs:4:48 IA -> ext-iface-class/A.cs:1:11
+  ext-iface-class/A.cs:8:20 A -> ext-iface-class/A.cs:1:24
+  ext-iface-class/A.cs:8:25 B -> ext-iface-class/A.cs:1:41
+  ext-iface-class/A.cs:8:30 IA -> ext-iface-class/A.cs:1:11
+  ext-iface-class/A.cs:8:59 Go -> ext-iface-class/A.cs:3:22
+  ext-iface-class/A.cs:9:6 Go -> ext-iface-class/A.cs:3:22
+  ext-iface-class/A.cs:10:6 Go -> ext-iface-class/A.cs:2:37
+  ext-iface-class/A.cs:11:6 Up -> ext-iface-class/A.cs:4:22
+  ext-iface-class/A.cs:12:6 Or -> ext-iface-class/A.cs:6:19
+  ext-iface-class/A.cs:13:6 Or -> ext-iface-class/A.cs:7:19
+  ext-iface-class/A.cs:14:6 Up -> ext-iface-class/A.cs:4:22
+ext-in-same-class-as-instance
+  ext-in-same-class-as-instance/A.cs:1:125 Log -> ext-in-same-class-as-instance/A.cs:1:30
+  ext-in-same-class-as-instance/A.cs:1:133 Log -> ext-in-same-class-as-instance/A.cs:1:72
+  ext-in-same-class-as-instance/A.cs:1:141 Log -> ext-in-same-class-as-instance/A.cs:1:30
+ext-near-project
+  ext-near-project/App/A.cs:4:46 Fill -> ext-near-project/Lib/L.cs:1:62
+ext-nearer-namespace
+  ext-nearer-namespace/B.cs:2:50 Run -> ext-nearer-namespace/A.cs:1:54
+ext-nearer-parent
+  ext-nearer-parent/B.cs:1:50 Go -> ext-nearer-parent/A.cs:2:54
+ext-on-limited-parameter
+  ext-on-limited-parameter/A.cs:10:13 Should -> ext-on-limited-parameter/A.cs:6:22
+  ext-on-limited-parameter/A.cs:12:61 Should -> ext-on-limited-parameter/A.cs:5:24
+ext-on-own-list
+  ext-on-own-list/A.cs:3:20 Bag -> ext-on-own-list/A.cs:2:7
+ext-out-vs-instance
+  ext-out-vs-instance/A.cs:2:49 IBag -> ext-out-vs-instance/A.cs:1:11
+  ext-out-vs-instance/A.cs:4:20 IBag -> ext-out-vs-instance/A.cs:1:11
+  ext-out-vs-instance/A.cs:4:32 TryGet -> ext-out-vs-instance/A.cs:2:34
+  ext-out-vs-instance/A.cs:4:44 Ap -> ext-out-vs-instance/A.cs:3:6
+  ext-out-vs-instance/A.cs:4:47 X -> ext-out-vs-instance/A.cs:3:11
+  ext-out-vs-instance/A.cs:4:53 TryGet -> ext-out-vs-instance/A.cs:1:46
+ext-reflection
+  ext-reflection/A.cs:6:6 GetMethods -> ext-reflection/A.cs:2:56
+ext-sb
+  ext-sb/A.cs:2:101 Foo -> ext-sb/A.cs:1:7
+  ext-sb/A.cs:4:16 Foo -> ext-sb/A.cs:1:7
+ext-stream
+  ext-stream/A.cs:3:5 Write -> ext-stream/A.cs:1:39
+ext-tostring
+  ext-tostring/A.cs:3:55 Opt -> ext-tostring/A.cs:1:6
+  ext-tostring/A.cs:4:34 Foo -> ext-tostring/A.cs:2:7
+  ext-tostring/A.cs:4:41 Foo -> ext-tostring/A.cs:2:7
+  ext-tostring/A.cs:5:22 Opt -> ext-tostring/A.cs:1:6
+  ext-tostring/A.cs:6:10 Foo -> ext-tostring/A.cs:2:7
+  ext-tostring/A.cs:6:17 Foo -> ext-tostring/A.cs:2:7
+ext-using-static
+  ext-using-static/B.cs:2:16 E1 -> ext-using-static/A.cs:2:28
+  ext-using-static/B.cs:3:48 Go -> ext-using-static/A.cs:2:52
+ext-vs-instance
+  ext-vs-instance/A.cs:3:45 A -> ext-vs-instance/A.cs:1:7
+  ext-vs-instance/A.cs:4:30 A -> ext-vs-instance/A.cs:1:7
+  ext-vs-instance/A.cs:5:30 A -> ext-vs-instance/A.cs:1:7
+  ext-vs-instance/A.cs:6:20 A -> ext-vs-instance/A.cs:1:7
+  ext-vs-instance/A.cs:6:29 Go -> ext-vs-instance/A.cs:1:23
+  ext-vs-instance/A.cs:7:6 Go -> ext-vs-instance/A.cs:3:37
+  ext-vs-instance/A.cs:8:6 Go -> ext-vs-instance/A.cs:4:22
+  ext-vs-instance/A.cs:9:6 No -> ext-vs-instance/A.cs:1:49
+  ext-vs-instance/A.cs:10:6 No -> ext-vs-instance/A.cs:5:22
+  ext-vs-instance/A.cs:11:4 E -> ext-vs-instance/A.cs:3:14
+  ext-vs-instance/A.cs:11:6 Go -> ext-vs-instance/A.cs:3:37
+file-types
+  file-types/A.cs:1:86 Helper -> file-types/A.cs:1:25
+  file-types/A.cs:1:93 Go -> file-types/A.cs:1:53
+  file-types/B.cs:1:86 Helper -> file-types/B.cs:1:25
+  file-types/B.cs:1:93 Go -> file-types/B.cs:1:53
+  file-types/D.cs:2:37 Tool -> file-types/C.cs:1:29
+  file-types/D.cs:2:42 Go -> file-types/C.cs:1:55
+files-shared-by-projects
+  files-shared-by-projects/A/App.cs:1:40 Text -> files-shared-by-projects/Shared/Text.cs:1:39
+  files-shared-by-projects/A/App.cs:1:45 Cut -> files-shared-by-projects/Shared/Text.cs:1:67
+  files-shared-by-projects/B/App.cs:1:55 Left -> files-shared-by-projects/Shared/Left.cs:1:39
+  files-shared-by-projects/B/App.cs:1:60 Cut -> files-shared-by-projects/Shared/Left.cs:1:67
+  files-shared-by-projects/B/App.cs:1:70 Now -> files-shared-by-projects/B/Now.cs:1:23
+  files-shared-by-projects/B/App.cs:1:74 Go -> files-shared-by-projects/B/Now.cs:1:48
+finalizer-ctor
+  finalizer-ctor/A.cs:1:39 A -> finalizer-ctor/A.cs:1:7
+  finalizer-ctor/A.cs:1:58 this -> finalizer-ctor/A.cs:1:77
+  finalizer-ctor/A.cs:1:111 this -> finalizer-ctor/A.cs:1:77
+  finalizer-ctor/A.cs:2:11 A -> finalizer-ctor/A.cs:1:7
+  finalizer-ctor/A.cs:2:28 base -> finalizer-ctor/A.cs:1:97
+  finalizer-ctor/A.cs:2:63 base -> finalizer-ctor/A.cs:1:77
+  finalizer-ctor/A.cs:3:18 B -> finalizer-ctor/A.cs:2:7
+findall-list
+  findall-list/A.cs:4:25 F -> findall-list/A.cs:2:15
+  findall-list/A.cs:5:6 F -> findall-list/A.cs:3:15
+  findall-list/A.cs:6:6 F -> findall-list/A.cs:2:15
+  findall-list/A.cs:7:6 F -> findall-list/A.cs:2:15
+foreach-custom
+  foreach-custom/A.cs:2:20 En -> foreach-custom/A.cs:2:63
+  foreach-custom/A.cs:2:75 Cat -> foreach-custom/A.cs:1:7
+  foreach-custom/A.cs:3:44 Cat -> foreach-custom/A.cs:1:7
+  foreach-custom/A.cs:4:20 Zoo -> foreach-custom/A.cs:2:7
+  foreach-custom/A.cs:4:52 Speak -> foreach-custom/A.cs:1:25
+  foreach-custom/A.cs:4:70 Cat -> foreach-custom/A.cs:1:7
+  foreach-custom/A.cs:4:84 Speak -> foreach-custom/A.cs:1:25
+  foreach-custom/A.cs:4:116 Speak -> foreach-custom/A.cs:1:25 -- not drawn
+foreach-without-an-interface
+  foreach-without-an-interface/A.cs:5:29 En -> foreach-without-an-interface/A.cs:5:74
+  foreach-without-an-interface/A.cs:7:10 Fs -> foreach-without-an-interface/A.cs:4:14
+  foreach-without-an-interface/A.cs:7:13 IA -> foreach-without-an-interface/A.cs:3:18
+  foreach-without-an-interface/A.cs:7:20 Gs -> foreach-without-an-interface/A.cs:5:14
+  foreach-without-an-interface/A.cs:7:23 IA -> foreach-without-an-interface/A.cs:3:18
+  foreach-without-an-interface/A.cs:8:28 Go -> foreach-without-an-interface/A.cs:3:28
+  foreach-without-an-interface/A.cs:9:28 Go -> foreach-without-an-interface/A.cs:3:28
+  foreach-without-an-interface/A.cs:10:14 IA -> foreach-without-an-interface/A.cs:3:18
+  foreach-without-an-interface/A.cs:10:27 Go -> foreach-without-an-interface/A.cs:3:28
+formattable
+  formattable/A.cs:5:19 Log -> formattable/A.cs:1:25
+  formattable/A.cs:6:5 L2 -> formattable/A.cs:4:15
+friends-in-a-project-file
+  friends-in-a-project-file/Lib.Tests/Tests.cs:1:56 Clock -> friends-in-a-project-file/Lib/Clock.cs:1:31
+  friends-in-a-project-file/Lib.Tests/Tests.cs:1:64 Tick -> friends-in-a-project-file/Lib/Clock.cs:1:51
+  friends-in-a-project-file/Other/App.cs:1:49 Clock -> friends-in-a-project-file/Lib/Clock.cs:1:31 -- not drawn
+  friends-in-a-project-file/Other/App.cs:1:57 Tick -> friends-in-a-project-file/Lib/Clock.cs:1:51 -- not drawn
+generic-infer-base
+  generic-infer-base/A.cs:1:51 Cat -> generic-infer-base/A.cs:1:7
+  generic-infer-base/A.cs:3:10 Kit -> generic-infer-base/A.cs:1:45
+  generic-infer-base/A.cs:3:17 Cat -> generic-infer-base/A.cs:1:7
+  generic-infer-base/A.cs:3:29 Kit -> generic-infer-base/A.cs:1:45
+  generic-infer-base/A.cs:3:40 Pick -> generic-infer-base/A.cs:2:22
+  generic-infer-base/A.cs:3:51 Speak -> generic-infer-base/A.cs:1:25
+  generic-infer-base/A.cs:4:4 Pick -> generic-infer-base/A.cs:2:22
+  generic-infer-base/A.cs:4:15 Speak -> generic-infer-base/A.cs:1:25
+  generic-infer-base/A.cs:5:4 One -> generic-infer-base/A.cs:2:55
+  generic-infer-base/A.cs:5:15 Speak -> generic-infer-base/A.cs:1:25
+  generic-infer-base/A.cs:6:4 Fun -> generic-infer-base/A.cs:2:100
+  generic-infer-base/A.cs:6:20 Speak -> generic-infer-base/A.cs:1:25
+  generic-infer-base/A.cs:7:4 Map -> generic-infer-base/A.cs:2:138
+  generic-infer-base/A.cs:7:17 Cat -> generic-infer-base/A.cs:1:7
+  generic-infer-base/A.cs:7:24 Speak -> generic-infer-base/A.cs:1:25
+  generic-infer-base/A.cs:8:4 Map -> generic-infer-base/A.cs:2:138
+  generic-infer-base/A.cs:8:8 Cat -> generic-infer-base/A.cs:1:7
+  generic-infer-base/A.cs:8:13 Cat -> generic-infer-base/A.cs:1:7
+  generic-infer-base/A.cs:8:29 Speak -> generic-infer-base/A.cs:1:25
+  generic-infer-base/A.cs:9:4 Map -> generic-infer-base/A.cs:2:138
+  generic-infer-base/A.cs:9:20 Speak -> generic-infer-base/A.cs:1:73
+  generic-infer-base/A.cs:9:42 Speak -> generic-infer-base/A.cs:1:73
+generic-method-T-same-name
+  generic-method-T-same-name/A.cs:2:50 Box -> generic-method-T-same-name/A.cs:2:7
+  generic-method-T-same-name/A.cs:2:85 Box -> generic-method-T-same-name/A.cs:2:7
+  generic-method-T-same-name/A.cs:2:89 Box -> generic-method-T-same-name/A.cs:2:7
+  generic-method-T-same-name/A.cs:3:28 Box -> generic-method-T-same-name/A.cs:2:7
+  generic-method-T-same-name/A.cs:3:32 Dog -> generic-method-T-same-name/A.cs:1:45
+  generic-method-T-same-name/A.cs:3:50 Cat -> generic-method-T-same-name/A.cs:1:7
+  generic-method-T-same-name/A.cs:3:60 Box -> generic-method-T-same-name/A.cs:2:7
+  generic-method-T-same-name/A.cs:3:75 Speak -> generic-method-T-same-name/A.cs:1:25
+  generic-method-T-same-name/A.cs:3:92 Speak -> generic-method-T-same-name/A.cs:1:63
+  generic-method-T-same-name/A.cs:3:103 To -> generic-method-T-same-name/A.cs:2:57
+  generic-method-T-same-name/A.cs:3:115 Speak -> generic-method-T-same-name/A.cs:1:25
+  generic-method-T-same-name/A.cs:3:126 To -> generic-method-T-same-name/A.cs:2:57
+  generic-method-T-same-name/A.cs:3:132 Wrap -> generic-method-T-same-name/A.cs:2:97
+  generic-method-T-same-name/A.cs:3:151 Speak -> generic-method-T-same-name/A.cs:1:25
+  generic-method-T-same-name/A.cs:3:162 Wrap -> generic-method-T-same-name/A.cs:2:97
+  generic-method-T-same-name/A.cs:3:181 Speak -> generic-method-T-same-name/A.cs:1:63
+generic-name-vs-property
+  generic-name-vs-property/A.cs:2:17 Mock -> generic-name-vs-property/A.cs:1:7
+  generic-name-vs-property/A.cs:3:20 Mock -> generic-name-vs-property/A.cs:1:7
+  generic-name-vs-property/A.cs:5:29 Mock -> generic-name-vs-property/A.cs:2:7
+  generic-name-vs-property/A.cs:5:39 Go -> ? -- drawn to generic-name-vs-property/A.cs:2:72
+  generic-name-vs-property/A.cs:6:4 Mock -> generic-name-vs-property/A.cs:2:7
+  generic-name-vs-property/A.cs:6:14 Make -> generic-name-vs-property/A.cs:2:40
+  generic-name-vs-property/A.cs:7:26 Rate -> generic-name-vs-property/A.cs:8:41
+generic-new-misparse
+  generic-new-misparse/A.cs:4:17 Mock -> generic-new-misparse/A.cs:3:7
+  generic-new-misparse/A.cs:4:36 Beh -> generic-new-misparse/A.cs:2:6
+  generic-new-misparse/A.cs:6:39 Mock -> generic-new-misparse/A.cs:4:7
+  generic-new-misparse/A.cs:6:44 IFoo -> generic-new-misparse/A.cs:5:11
+  generic-new-misparse/A.cs:6:50 Beh -> generic-new-misparse/A.cs:2:6
+  generic-new-misparse/A.cs:6:54 Loose -> generic-new-misparse/A.cs:2:12
+  generic-new-misparse/A.cs:6:63 CallBase -> generic-new-misparse/A.cs:4:59
+  generic-new-misparse/A.cs:7:16 Mock -> generic-new-misparse/A.cs:4:7
+  generic-new-misparse/A.cs:7:21 IFoo -> generic-new-misparse/A.cs:5:11
+  generic-new-misparse/A.cs:7:27 Beh -> generic-new-misparse/A.cs:2:6
+  generic-new-misparse/A.cs:7:31 Loose -> generic-new-misparse/A.cs:2:12
+  generic-new-misparse/A.cs:8:8 Go -> generic-new-misparse/A.cs:4:94
+generic-new-other
+  generic-new-other/A.cs:3:29 Beh -> generic-new-other/A.cs:2:6
+  generic-new-other/A.cs:5:39 Mock -> generic-new-other/A.cs:3:7
+  generic-new-other/A.cs:5:44 IFoo -> generic-new-other/A.cs:4:11
+  generic-new-other/A.cs:5:50 Beh -> generic-new-other/A.cs:2:6
+  generic-new-other/A.cs:5:54 Loose -> generic-new-other/A.cs:2:12
+  generic-new-other/A.cs:5:63 CallBase -> generic-new-other/A.cs:3:52
+  generic-new-other/A.cs:6:8 Go -> generic-new-other/A.cs:3:87
+generic-overload
+  generic-overload/A.cs:1:30 Animal -> generic-overload/A.cs:1:7
+  generic-overload/A.cs:3:17 Animal -> generic-overload/A.cs:1:7
+  generic-overload/A.cs:8:10 Dog -> generic-overload/A.cs:1:24
+  generic-overload/A.cs:8:17 Animal -> generic-overload/A.cs:1:7
+  generic-overload/A.cs:8:32 Dog -> generic-overload/A.cs:1:24
+  generic-overload/A.cs:8:40 Dog -> generic-overload/A.cs:1:24
+  generic-overload/A.cs:8:67 F -> generic-overload/A.cs:4:15
+  generic-overload/A.cs:9:4 F -> generic-overload/A.cs:3:15
+  generic-overload/A.cs:10:4 F -> generic-overload/A.cs:6:15
+  generic-overload/A.cs:11:4 F -> generic-overload/A.cs:4:15
+  generic-overload/A.cs:12:4 F -> generic-overload/A.cs:4:15
+  generic-overload/A.cs:13:4 F -> generic-overload/A.cs:7:15
+  generic-overload/A.cs:14:4 F -> generic-overload/A.cs:4:15
+  generic-overload/A.cs:15:4 F -> generic-overload/A.cs:4:15
+  generic-overload/A.cs:16:4 F -> generic-overload/A.cs:2:25
+  generic-overload/A.cs:17:4 F -> generic-overload/A.cs:5:15
+generic-vs-nongeneric-type
+  generic-vs-nongeneric-type/A.cs:1:30 Result -> generic-vs-nongeneric-type/A.cs:1:7
+  generic-vs-nongeneric-type/A.cs:1:66 Result -> generic-vs-nongeneric-type/A.cs:2:7
+  generic-vs-nongeneric-type/A.cs:2:19 Result -> generic-vs-nongeneric-type/A.cs:1:7
+  generic-vs-nongeneric-type/A.cs:4:13 Result -> generic-vs-nongeneric-type/A.cs:1:7
+  generic-vs-nongeneric-type/A.cs:4:27 Result -> generic-vs-nongeneric-type/A.cs:1:7
+  generic-vs-nongeneric-type/A.cs:4:34 Ok -> generic-vs-nongeneric-type/A.cs:1:37
+  generic-vs-nongeneric-type/A.cs:4:40 Result -> generic-vs-nongeneric-type/A.cs:2:7
+  generic-vs-nongeneric-type/A.cs:4:47 Cat -> generic-vs-nongeneric-type/A.cs:3:7
+  generic-vs-nongeneric-type/A.cs:4:59 Result -> generic-vs-nongeneric-type/A.cs:1:7
+  generic-vs-nongeneric-type/A.cs:4:66 Ok -> generic-vs-nongeneric-type/A.cs:1:76
+  generic-vs-nongeneric-type/A.cs:4:73 Cat -> generic-vs-nongeneric-type/A.cs:3:7
+  generic-vs-nongeneric-type/A.cs:4:92 N -> generic-vs-nongeneric-type/A.cs:4:52
+  generic-vs-nongeneric-type/A.cs:4:96 Value -> generic-vs-nongeneric-type/A.cs:2:37
+  generic-vs-nongeneric-type/A.cs:4:102 Speak -> generic-vs-nongeneric-type/A.cs:3:25
+  generic-vs-nongeneric-type/A.cs:4:111 Result -> generic-vs-nongeneric-type/A.cs:1:7
+  generic-vs-nongeneric-type/A.cs:4:118 Ok -> generic-vs-nongeneric-type/A.cs:1:76
+  generic-vs-nongeneric-type/A.cs:4:125 Cat -> generic-vs-nongeneric-type/A.cs:3:7
+  generic-vs-nongeneric-type/A.cs:4:132 Value -> generic-vs-nongeneric-type/A.cs:2:37
+  generic-vs-nongeneric-type/A.cs:4:138 Speak -> generic-vs-nongeneric-type/A.cs:3:25
+  generic-vs-nongeneric-type/A.cs:4:162 Result -> generic-vs-nongeneric-type/A.cs:2:7
+  generic-vs-nongeneric-type/A.cs:4:173 Result -> generic-vs-nongeneric-type/A.cs:2:7
+  generic-vs-nongeneric-type/A.cs:4:180 Cat -> generic-vs-nongeneric-type/A.cs:3:7
+  generic-vs-nongeneric-type/A.cs:4:185 Ok -> generic-vs-nongeneric-type/A.cs:1:37
+generics-constraints
+  generics-constraints/A.cs:1:49 IAnimal -> generics-constraints/A.cs:1:11
+  generics-constraints/A.cs:2:25 IAnimal -> generics-constraints/A.cs:1:11
+  generics-constraints/A.cs:2:98 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:2:104 Speak -> generics-constraints/A.cs:1:26
+  generics-constraints/A.cs:2:115 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:2:160 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:3:17 Repo -> generics-constraints/A.cs:2:7
+  generics-constraints/A.cs:3:22 Cat -> generics-constraints/A.cs:1:43
+  generics-constraints/A.cs:3:40 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:3:46 Purr -> generics-constraints/A.cs:1:95
+  generics-constraints/A.cs:3:54 All -> generics-constraints/A.cs:2:79
+  generics-constraints/A.cs:3:65 Purr -> generics-constraints/A.cs:1:95
+  generics-constraints/A.cs:3:74 Map -> generics-constraints/A.cs:2:134
+  generics-constraints/A.cs:3:86 Purr -> generics-constraints/A.cs:1:95
+  generics-constraints/A.cs:3:94 Map -> generics-constraints/A.cs:2:134
+  generics-constraints/A.cs:3:112 Cat -> generics-constraints/A.cs:1:43
+  generics-constraints/A.cs:3:127 Purr -> generics-constraints/A.cs:1:95
+  generics-constraints/A.cs:4:62 CatRepo -> generics-constraints/A.cs:3:7
+  generics-constraints/A.cs:4:77 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:4:83 Purr -> generics-constraints/A.cs:1:95
+  generics-constraints/A.cs:4:91 Id -> generics-constraints/A.cs:4:22
+  generics-constraints/A.cs:4:97 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:4:103 Purr -> generics-constraints/A.cs:1:95
+  generics-constraints/A.cs:4:111 Id -> generics-constraints/A.cs:4:22
+  generics-constraints/A.cs:4:114 IAnimal -> generics-constraints/A.cs:1:11
+  generics-constraints/A.cs:4:125 Get -> generics-constraints/A.cs:2:51
+  generics-constraints/A.cs:4:132 Speak -> generics-constraints/A.cs:1:26
+getter-value
+  getter-value/A.cs:2:14 IThing -> getter-value/A.cs:1:11
+  getter-value/A.cs:3:11 Impl -> getter-value/A.cs:2:7
+  getter-value/A.cs:3:31 IThing -> getter-value/A.cs:1:11
+  getter-value/A.cs:3:58 Init -> getter-value/A.cs:2:35
+goto-labels
+  goto-labels/A.cs:1:143 Run -> goto-labels/A.cs:1:54
+group-arity
+  group-arity/A.cs:2:46 L -> group-arity/A.cs:1:7
+  group-arity/A.cs:2:106 L -> group-arity/A.cs:1:7
+  group-arity/A.cs:3:70 L -> group-arity/A.cs:1:7
+  group-arity/A.cs:3:79 Add -> group-arity/A.cs:2:37 -- drawn to group-arity/A.cs:1:23
+  group-arity/A.cs:3:83 Go -> group-arity/A.cs:3:18
+  group-arity/A.cs:4:4 Take -> group-arity/A.cs:3:32
+  group-arity/A.cs:4:11 Match -> group-arity/A.cs:2:95
+groupby-element
+  groupby-element/A.cs:1:40 Dog -> groupby-element/A.cs:1:115
+  groupby-element/A.cs:2:27 Cat -> groupby-element/A.cs:1:7
+  groupby-element/A.cs:3:17 Dog -> groupby-element/A.cs:1:115
+  groupby-element/A.cs:4:15 Cat -> groupby-element/A.cs:1:7
+  groupby-element/A.cs:4:26 F -> groupby-element/A.cs:3:15
+  groupby-element/A.cs:5:58 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:6:40 Dog -> groupby-element/A.cs:1:115
+  groupby-element/A.cs:6:55 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:7:54 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:8:59 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:9:21 Dog -> groupby-element/A.cs:1:115
+  groupby-element/A.cs:9:41 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:10:21 Cat -> groupby-element/A.cs:1:7
+  groupby-element/A.cs:10:57 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:11:28 Speak -> groupby-element/A.cs:1:133
+  groupby-element/A.cs:12:26 Cat -> groupby-element/A.cs:1:7
+  groupby-element/A.cs:12:41 Speak -> groupby-element/A.cs:1:95
+  groupby-element/A.cs:13:64 Dog -> groupby-element/A.cs:1:115
+  groupby-element/A.cs:13:82 Speak -> groupby-element/A.cs:1:133
+grouping-to-enumerable
+  grouping-to-enumerable/A.cs:5:74 F -> grouping-to-enumerable/A.cs:4:15
+  grouping-to-enumerable/A.cs:6:8 Dump -> grouping-to-enumerable/A.cs:2:22
+handler-log
+  handler-log/A.cs:3:19 H -> handler-log/A.cs:1:72
+  handler-log/A.cs:4:19 Log -> handler-log/A.cs:3:15
+  handler-log/A.cs:5:5 Log -> handler-log/A.cs:2:25
+hex-literal
+  hex-literal/A.cs:4:14 F -> hex-literal/A.cs:2:15
+  hex-literal/A.cs:5:5 F -> hex-literal/A.cs:2:15
+  hex-literal/A.cs:6:5 F -> hex-literal/A.cs:3:15
+hiding-new
+  hiding-new/A.cs:1:92 A -> hiding-new/A.cs:1:7
+  hiding-new/A.cs:2:11 A -> hiding-new/A.cs:1:7
+  hiding-new/A.cs:2:113 B -> hiding-new/A.cs:2:7
+  hiding-new/A.cs:3:11 B -> hiding-new/A.cs:2:7
+  hiding-new/A.cs:3:47 V -> hiding-new/A.cs:2:36
+  hiding-new/A.cs:3:57 F -> hiding-new/A.cs:2:60
+  hiding-new/A.cs:3:75 F -> hiding-new/A.cs:2:60
+  hiding-new/A.cs:3:85 F -> hiding-new/A.cs:2:60
+  hiding-new/A.cs:3:90 V -> hiding-new/A.cs:3:36
+  hiding-new/A.cs:3:95 C -> hiding-new/A.cs:3:7
+  hiding-new/A.cs:3:97 Make -> hiding-new/A.cs:2:115
+  hiding-new/A.cs:3:104 F -> hiding-new/A.cs:2:60
+  hiding-new/A.cs:3:111 A -> hiding-new/A.cs:1:7
+  hiding-new/A.cs:3:119 F -> hiding-new/A.cs:1:51
+  hiding-new/A.cs:3:132 P -> hiding-new/A.cs:2:86
+  hiding-new/A.cs:3:135 A -> hiding-new/A.cs:1:7
+  hiding-new/A.cs:3:149 F -> hiding-new/A.cs:1:51
+  hiding-new/A.cs:3:156 V -> hiding-new/A.cs:1:31
+how-parameters-of-a-lambda-are-given
+  how-parameters-of-a-lambda-are-given/A.cs:2:29 Row -> how-parameters-of-a-lambda-are-given/A.cs:3:15
+  how-parameters-of-a-lambda-are-given/A.cs:5:12 ByRef -> how-parameters-of-a-lambda-are-given/A.cs:1:21
+  how-parameters-of-a-lambda-are-given/A.cs:6:12 ByIn -> how-parameters-of-a-lambda-are-given/A.cs:2:21
+  how-parameters-of-a-lambda-are-given/A.cs:7:14 One -> how-parameters-of-a-lambda-are-given/A.cs:5:8
+  how-parameters-of-a-lambda-are-given/A.cs:7:33 Two -> how-parameters-of-a-lambda-are-given/A.cs:6:8
+  how-parameters-of-a-lambda-are-given/A.cs:7:41 Row -> how-parameters-of-a-lambda-are-given/A.cs:3:15
+  how-parameters-of-a-lambda-are-given/A.cs:7:58 Two -> how-parameters-of-a-lambda-are-given/A.cs:6:8
+  how-parameters-of-a-lambda-are-given/A.cs:8:19 M -> how-parameters-of-a-lambda-are-given/A.cs:7:8
+if-symbols
+  if-symbols/A.cs:10:15 Go -> if-symbols/A.cs:6:15
+iface-diamond-new
+  iface-diamond-new/A.cs:2:16 IRoot -> iface-diamond-new/A.cs:1:11
+  iface-diamond-new/A.cs:3:16 IRoot -> iface-diamond-new/A.cs:1:11
+  iface-diamond-new/A.cs:4:16 IB -> iface-diamond-new/A.cs:2:11
+  iface-diamond-new/A.cs:4:20 IC -> iface-diamond-new/A.cs:3:11
+  iface-diamond-new/A.cs:5:20 ID -> iface-diamond-new/A.cs:4:11
+  iface-diamond-new/A.cs:5:30 Run -> iface-diamond-new/A.cs:3:33
+iface-nested-type
+  iface-nested-type/A.cs:4:11 IFoo -> iface-nested-type/A.cs:3:11
+  iface-nested-type/A.cs:4:18 Kind -> iface-nested-type/A.cs:2:7
+iface-overload-siblings
+  iface-overload-siblings/A.cs:2:17 IReader -> iface-overload-siblings/A.cs:1:11
+  iface-overload-siblings/A.cs:2:26 IWriter -> iface-overload-siblings/A.cs:1:52
+  iface-overload-siblings/A.cs:3:20 IRw -> iface-overload-siblings/A.cs:2:11
+  iface-overload-siblings/A.cs:3:39 Read -> iface-overload-siblings/A.cs:1:67
+  iface-overload-siblings/A.cs:4:5 Read -> iface-overload-siblings/A.cs:1:26
+iface-prop-hides
+  iface-prop-hides/A.cs:1:58 IBase -> iface-prop-hides/A.cs:1:11
+  iface-prop-hides/A.cs:1:87 IBase -> iface-prop-hides/A.cs:1:11
+  iface-prop-hides/A.cs:2:18 ILeft -> iface-prop-hides/A.cs:1:50
+  iface-prop-hides/A.cs:2:25 IRight -> iface-prop-hides/A.cs:1:78
+  iface-prop-hides/A.cs:3:20 IAll -> iface-prop-hides/A.cs:2:11
+  iface-prop-hides/A.cs:3:33 Count -> iface-prop-hides/A.cs:1:104
+iface-two-paths
+  iface-two-paths/A.cs:1:46 IA -> iface-two-paths/A.cs:1:11
+  iface-two-paths/A.cs:1:55 IA -> iface-two-paths/A.cs:1:11
+  iface-two-paths/A.cs:2:19 IA -> iface-two-paths/A.cs:1:11
+  iface-two-paths/A.cs:2:28 IA -> iface-two-paths/A.cs:1:11
+  iface-two-paths/A.cs:3:20 IBoth -> iface-two-paths/A.cs:2:11
+  iface-two-paths/A.cs:3:29 S -> iface-two-paths/A.cs:1:42
+  iface-two-paths/A.cs:3:38 Put -> iface-two-paths/A.cs:1:24 -- not drawn
+  iface-two-paths/A.cs:3:50 Put -> iface-two-paths/A.cs:1:80
+  iface-two-paths/A.cs:3:60 Put -> iface-two-paths/A.cs:1:107
+ifelse-leak
+  ifelse-leak/A.cs:2:13 Dog -> ifelse-leak/A.cs:1:45
+  ifelse-leak/A.cs:2:84 Cat -> ifelse-leak/A.cs:1:7
+  ifelse-leak/A.cs:2:99 Speak -> ifelse-leak/A.cs:1:25
+  ifelse-leak/A.cs:3:8 Speak -> ifelse-leak/A.cs:1:63
+immutablearray-to-enumerable
+  immutablearray-to-enumerable/A.cs:3:67 F -> immutablearray-to-enumerable/A.cs:2:15
+implicit-dto
+  implicit-dto/A.cs:3:14 F -> implicit-dto/A.cs:2:15
+implicit-generic
+  implicit-generic/A.cs:3:17 Maybe -> implicit-generic/A.cs:1:8
+  implicit-generic/A.cs:4:14 F -> implicit-generic/A.cs:3:15
+implicit-rom
+  implicit-rom/A.cs:3:38 F -> implicit-rom/A.cs:2:15
+  implicit-rom/A.cs:4:5 F -> implicit-rom/A.cs:2:15
+indexers
+  indexers/A.cs:2:20 Cat -> indexers/A.cs:1:7
+  indexers/A.cs:2:53 Dog -> indexers/A.cs:1:45
+  indexers/A.cs:2:107 Dog -> indexers/A.cs:1:45
+  indexers/A.cs:2:136 Cat -> indexers/A.cs:1:7
+  indexers/A.cs:3:20 Zoo -> indexers/A.cs:2:7
+  indexers/A.cs:3:27 Zoo -> indexers/A.cs:2:7
+  indexers/A.cs:3:61 Dog -> indexers/A.cs:1:45
+  indexers/A.cs:3:77 Speak -> indexers/A.cs:1:25
+  indexers/A.cs:3:93 Speak -> indexers/A.cs:1:63
+  indexers/A.cs:3:115 Speak -> indexers/A.cs:1:63
+  indexers/A.cs:3:133 Speak -> indexers/A.cs:1:25
+  indexers/A.cs:3:153 Speak -> indexers/A.cs:1:63
+  indexers/A.cs:3:172 Speak -> indexers/A.cs:1:25
+  indexers/A.cs:3:191 Speak -> indexers/A.cs:1:63
+  indexers/A.cs:3:218 Speak -> indexers/A.cs:1:25
+  indexers/A.cs:3:242 Speak -> indexers/A.cs:1:63
+infer-lambda-return-first
+  infer-lambda-return-first/A.cs:1:51 Cat -> infer-lambda-return-first/A.cs:1:7
+  infer-lambda-return-first/A.cs:2:28 Kit -> infer-lambda-return-first/A.cs:1:45
+  infer-lambda-return-first/A.cs:2:35 Cat -> infer-lambda-return-first/A.cs:1:7
+  infer-lambda-return-first/A.cs:2:90 Speak -> infer-lambda-return-first/A.cs:1:25
+  infer-lambda-return-first/A.cs:3:61 Speak -> infer-lambda-return-first/A.cs:1:25
+  infer-lambda-return-first/A.cs:4:53 Speak -> infer-lambda-return-first/A.cs:1:25
+  infer-lambda-return-first/A.cs:5:11 Cat -> infer-lambda-return-first/A.cs:1:7 -- not drawn
+  infer-lambda-return-first/A.cs:5:34 Speak -> infer-lambda-return-first/A.cs:1:25 -- drawn to infer-lambda-return-first/A.cs:1:73
+inherited-nested-vs-namespace-type
+  inherited-nested-vs-namespace-type/A.cs:2:69 Base -> inherited-nested-vs-namespace-type/A.cs:2:25
+  inherited-nested-vs-namespace-type/A.cs:2:76 Options -> inherited-nested-vs-namespace-type/A.cs:2:45
+  inherited-nested-vs-namespace-type/A.cs:2:111 Options -> inherited-nested-vs-namespace-type/A.cs:2:45
+  inherited-nested-vs-namespace-type/A.cs:2:136 Options -> inherited-nested-vs-namespace-type/A.cs:2:7
+inner-access
+  inner-access/A.cs:1:118 Tick -> inner-access/A.cs:1:50
+  inner-access/A.cs:1:134 Max -> inner-access/A.cs:1:87
+  inner-access/A.cs:1:143 Outer -> inner-access/A.cs:1:7
+  inner-access/A.cs:1:151 Inst -> inner-access/A.cs:1:66
+  inner-access/A.cs:1:159 In2 -> inner-access/A.cs:1:184
+  inner-access/A.cs:1:163 Go -> inner-access/A.cs:1:209
+  inner-access/A.cs:1:216 Tick -> inner-access/A.cs:1:50
+  inner-access/A.cs:2:13 Outer2 -> inner-access/A.cs:2:84
+  inner-access/A.cs:2:22 Nested -> inner-access/A.cs:2:106
+  inner-access/A.cs:2:53 Go -> inner-access/A.cs:2:127
+  inner-access/A.cs:2:59 Nested -> inner-access/A.cs:2:106
+  inner-access/A.cs:2:66 Stat -> inner-access/A.cs:2:155
+int-overload-params-char
+  int-overload-params-char/A.cs:2:54 W -> int-overload-params-char/A.cs:1:51
+  int-overload-params-char/A.cs:3:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:4:5 W -> int-overload-params-char/A.cs:1:197
+  int-overload-params-char/A.cs:5:5 W -> int-overload-params-char/A.cs:1:25
+  int-overload-params-char/A.cs:6:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:7:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:8:5 W -> int-overload-params-char/A.cs:1:197
+  int-overload-params-char/A.cs:9:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:10:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:11:5 W -> int-overload-params-char/A.cs:1:51
+  int-overload-params-char/A.cs:12:5 W -> int-overload-params-char/A.cs:1:25
+  int-overload-params-char/A.cs:13:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:14:5 W -> int-overload-params-char/A.cs:1:107
+  int-overload-params-char/A.cs:15:5 W -> int-overload-params-char/A.cs:1:25
+  int-overload-params-char/A.cs:16:5 W -> int-overload-params-char/A.cs:1:79
+  int-overload-params-char/A.cs:17:5 W -> int-overload-params-char/A.cs:1:25
+  int-overload-params-char/A.cs:18:5 W -> int-overload-params-char/A.cs:1:197
+is-pattern-neg-scope
+  is-pattern-neg-scope/A.cs:2:45 Cat -> is-pattern-neg-scope/A.cs:1:7
+  is-pattern-neg-scope/A.cs:2:62 Speak -> is-pattern-neg-scope/A.cs:1:25
+  is-pattern-neg-scope/A.cs:2:80 Dog -> is-pattern-neg-scope/A.cs:1:63
+  is-pattern-neg-scope/A.cs:2:106 Speak -> is-pattern-neg-scope/A.cs:1:81
+  is-pattern-neg-scope/A.cs:2:127 Cat -> is-pattern-neg-scope/A.cs:1:7
+  is-pattern-neg-scope/A.cs:2:150 Speak -> is-pattern-neg-scope/A.cs:1:25
+  is-pattern-neg-scope/A.cs:2:173 Cat -> is-pattern-neg-scope/A.cs:1:7
+  is-pattern-neg-scope/A.cs:2:191 Cat -> is-pattern-neg-scope/A.cs:1:7
+  is-pattern-neg-scope/A.cs:2:200 Speak -> is-pattern-neg-scope/A.cs:1:25
+lambda-fails-inside-lambda
+  lambda-fails-inside-lambda/A.cs:5:30 Opt -> lambda-fails-inside-lambda/A.cs:5:14
+  lambda-fails-inside-lambda/A.cs:5:75 Opt -> lambda-fails-inside-lambda/A.cs:5:14
+  lambda-fails-inside-lambda/A.cs:6:65 Opt -> lambda-fails-inside-lambda/A.cs:5:14
+  lambda-fails-inside-lambda/A.cs:6:73 Opt -> lambda-fails-inside-lambda/A.cs:5:14
+  lambda-fails-inside-lambda/A.cs:7:24 Coll -> lambda-fails-inside-lambda/A.cs:6:14
+  lambda-fails-inside-lambda/A.cs:7:62 Opt -> lambda-fails-inside-lambda/A.cs:5:14
+  lambda-fails-inside-lambda/A.cs:7:70 Opt -> lambda-fails-inside-lambda/A.cs:5:14
+  lambda-fails-inside-lambda/A.cs:10:10 Dict -> lambda-fails-inside-lambda/A.cs:7:14
+  lambda-fails-inside-lambda/A.cs:12:7 Be -> lambda-fails-inside-lambda/A.cs:6:36
+  lambda-fails-inside-lambda/A.cs:12:23 Ex -> lambda-fails-inside-lambda/A.cs:5:37
+  lambda-fails-inside-lambda/A.cs:12:38 By -> lambda-fails-inside-lambda/A.cs:5:82
+  lambda-fails-inside-lambda/A.cs:13:7 Be -> lambda-fails-inside-lambda/A.cs:7:46
+  lambda-fails-inside-lambda/A.cs:13:23 Ex -> lambda-fails-inside-lambda/A.cs:5:37
+  lambda-fails-inside-lambda/A.cs:13:41 By -> lambda-fails-inside-lambda/A.cs:5:82
+  lambda-fails-inside-lambda/A.cs:15:7 AppendLine -> lambda-fails-inside-lambda/A.cs:8:55
+lambda-on-anonymous-type
+  lambda-on-anonymous-type/A.cs:9:64 IInfo -> lambda-on-anonymous-type/A.cs:8:20
+  lambda-on-anonymous-type/A.cs:10:72 IInfo -> lambda-on-anonymous-type/A.cs:8:20
+  lambda-on-anonymous-type/A.cs:11:29 Base -> lambda-on-anonymous-type/A.cs:10:16
+  lambda-on-anonymous-type/A.cs:11:58 Options -> lambda-on-anonymous-type/A.cs:11:16
+  lambda-on-anonymous-type/A.cs:13:33 Options -> lambda-on-anonymous-type/A.cs:11:16
+  lambda-on-anonymous-type/A.cs:13:45 Options -> lambda-on-anonymous-type/A.cs:11:16
+  lambda-on-anonymous-type/A.cs:16:7 Be -> lambda-on-anonymous-type/A.cs:13:17
+  lambda-on-anonymous-type/A.cs:16:20 Including -> lambda-on-anonymous-type/A.cs:10:46
+  lambda-on-anonymous-type/A.cs:16:37 Path -> lambda-on-anonymous-type/A.cs:8:35
+  lambda-on-anonymous-type/A.cs:17:7 Be -> lambda-on-anonymous-type/A.cs:13:17
+  lambda-on-anonymous-type/A.cs:17:20 Including -> lambda-on-anonymous-type/A.cs:11:69
+  lambda-on-anonymous-type/A.cs:18:7 Be -> lambda-on-anonymous-type/A.cs:13:17
+  lambda-on-anonymous-type/A.cs:18:20 Including -> lambda-on-anonymous-type/A.cs:10:46
+  lambda-on-anonymous-type/A.cs:18:37 IsDeep -> lambda-on-anonymous-type/A.cs:9:52
+  lambda-on-anonymous-type/A.cs:18:52 IsDeep -> lambda-on-anonymous-type/A.cs:9:52
+  lambda-on-anonymous-type/A.cs:20:18 Renderer -> lambda-on-anonymous-type/A.cs:5:16
+  lambda-on-anonymous-type/A.cs:21:27 Renderer -> lambda-on-anonymous-type/A.cs:4:16
+  lambda-on-anonymous-type/A.cs:22:15 Renderer -> lambda-on-anonymous-type/A.cs:4:16
+  lambda-on-anonymous-type/A.cs:23:40 Renderer -> lambda-on-anonymous-type/A.cs:4:16
+  lambda-on-anonymous-type/A.cs:26:12 C -> lambda-on-anonymous-type/A.cs:12:16
+  lambda-on-anonymous-type/A.cs:27:30 C -> lambda-on-anonymous-type/A.cs:12:16
+lambda-overload
+  lambda-overload/A.cs:8:14 Run -> lambda-overload/A.cs:1:25
+  lambda-overload/A.cs:8:24 V -> lambda-overload/A.cs:7:8
+  lambda-overload/A.cs:9:5 Run -> lambda-overload/A.cs:3:15
+  lambda-overload/A.cs:9:15 I -> lambda-overload/A.cs:7:20
+  lambda-overload/A.cs:10:5 Run -> lambda-overload/A.cs:2:15
+  lambda-overload/A.cs:10:15 T -> lambda-overload/A.cs:7:35
+  lambda-overload/A.cs:11:5 Run -> lambda-overload/A.cs:4:15
+  lambda-overload/A.cs:11:15 TI -> lambda-overload/A.cs:7:72
+  lambda-overload/A.cs:12:5 Run -> lambda-overload/A.cs:2:15
+  lambda-overload/A.cs:12:27 T -> lambda-overload/A.cs:7:35
+  lambda-overload/A.cs:13:5 Run -> lambda-overload/A.cs:4:15
+  lambda-overload/A.cs:13:27 TI -> lambda-overload/A.cs:7:72
+  lambda-overload/A.cs:14:5 Run -> lambda-overload/A.cs:2:15
+  lambda-overload/A.cs:14:29 T -> lambda-overload/A.cs:7:35
+  lambda-overload/A.cs:15:5 Run -> lambda-overload/A.cs:2:15
+  lambda-overload/A.cs:16:5 Run -> lambda-overload/A.cs:1:25
+  lambda-overload/A.cs:16:9 V -> lambda-overload/A.cs:7:8
+  lambda-overload/A.cs:17:5 Run -> lambda-overload/A.cs:2:15
+  lambda-overload/A.cs:17:9 T -> lambda-overload/A.cs:7:35
+  lambda-overload/A.cs:18:5 Do -> lambda-overload/A.cs:6:15
+lambda-return-first
+  lambda-return-first/A.cs:1:44 A -> lambda-return-first/A.cs:1:7
+  lambda-return-first/A.cs:3:30 E -> lambda-return-first/A.cs:2:14
+  lambda-return-first/A.cs:3:32 Run -> lambda-return-first/A.cs:2:34
+  lambda-return-first/A.cs:3:62 B -> lambda-return-first/A.cs:1:40
+  lambda-return-first/A.cs:3:78 A -> lambda-return-first/A.cs:1:7
+  lambda-return-first/A.cs:3:86 Go -> lambda-return-first/A.cs:1:23
+  lambda-return-first/A.cs:4:3 E -> lambda-return-first/A.cs:2:14
+  lambda-return-first/A.cs:4:5 Two -> lambda-return-first/A.cs:2:116
+  lambda-return-first/A.cs:5:3 E -> lambda-return-first/A.cs:2:14
+  lambda-return-first/A.cs:5:5 Two -> lambda-return-first/A.cs:2:116
+  lambda-return-first/A.cs:6:3 E -> lambda-return-first/A.cs:2:14
+  lambda-return-first/A.cs:6:5 Two -> lambda-return-first/A.cs:2:116
+  lambda-return-first/A.cs:7:3 E -> lambda-return-first/A.cs:2:14
+  lambda-return-first/A.cs:7:5 Two -> lambda-return-first/A.cs:2:116
+lambda-shadow
+  lambda-shadow/A.cs:2:92 Size -> lambda-shadow/A.cs:1:24
+  lambda-shadow/A.cs:2:108 Total -> lambda-shadow/A.cs:1:41
+large-literal
+  large-literal/A.cs:3:14 F -> large-literal/A.cs:2:15
+leak-embedded
+  leak-embedded/A.cs:3:13 Dog -> leak-embedded/A.cs:2:7
+  leak-embedded/A.cs:4:17 Cat -> leak-embedded/A.cs:1:7
+  leak-embedded/A.cs:5:27 Next -> leak-embedded/A.cs:4:8
+  leak-embedded/A.cs:6:9 Speak -> leak-embedded/A.cs:2:25
+leak-while
+  leak-while/A.cs:3:13 Dog -> leak-while/A.cs:2:7
+  leak-while/A.cs:4:17 Cat -> leak-while/A.cs:1:7
+  leak-while/A.cs:5:21 Next -> leak-while/A.cs:4:8
+  leak-while/A.cs:5:44 Speak -> leak-while/A.cs:1:25
+  leak-while/A.cs:6:14 Speak -> leak-while/A.cs:2:25
+  leak-while/A.cs:7:9 Speak -> leak-while/A.cs:2:25
+learnt-the-other-way-round
+  learnt-the-other-way-round/A.cs:3:24 IM -> learnt-the-other-way-round/A.cs:2:18
+  learnt-the-other-way-round/A.cs:5:32 M -> learnt-the-other-way-round/A.cs:3:14
+  learnt-the-other-way-round/A.cs:7:18 IM -> learnt-the-other-way-round/A.cs:2:18
+  learnt-the-other-way-round/A.cs:7:38 For -> learnt-the-other-way-round/A.cs:5:8
+limits-nested-param
+  limits-nested-param/A.cs:1:39 IA -> limits-nested-param/A.cs:1:11
+  limits-nested-param/A.cs:2:24 IA -> limits-nested-param/A.cs:1:11
+  limits-nested-param/A.cs:2:107 Go -> limits-nested-param/A.cs:1:21
+  limits-nested-param/A.cs:3:37 B -> limits-nested-param/A.cs:1:35
+  limits-nested-param/A.cs:3:57 Go -> limits-nested-param/A.cs:1:56
+limits-of-given-types
+  limits-of-given-types/A.cs:5:10 Conf -> limits-of-given-types/A.cs:6:24
+  limits-of-given-types/A.cs:7:12 Conf -> limits-of-given-types/A.cs:6:24
+  limits-of-given-types/A.cs:8:12 Conf -> limits-of-given-types/A.cs:6:24
+  limits-of-given-types/A.cs:9:12 Conf -> limits-of-given-types/A.cs:6:24
+  limits-of-given-types/A.cs:10:12 Conf -> limits-of-given-types/A.cs:6:24
+  limits-of-given-types/A.cs:11:12 Conf -> limits-of-given-types/A.cs:6:24
+  limits-of-given-types/A.cs:16:3 M -> limits-of-given-types/A.cs:4:14
+  limits-of-given-types/A.cs:16:5 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:16:8 T -> limits-of-given-types/A.cs:14:33
+  limits-of-given-types/A.cs:18:11 Y -> limits-of-given-types/A.cs:3:14
+  limits-of-given-types/A.cs:18:13 YAttribute -> limits-of-given-types/A.cs:3:14
+  limits-of-given-types/A.cs:18:24 All -> limits-of-given-types/A.cs:3:56
+  limits-of-given-types/A.cs:19:7 Configure -> limits-of-given-types/A.cs:5:15
+  limits-of-given-types/A.cs:19:17 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:19:19 X -> limits-of-given-types/A.cs:14:17
+  limits-of-given-types/A.cs:19:22 Permit -> limits-of-given-types/A.cs:7:17
+  limits-of-given-types/A.cs:19:29 T -> limits-of-given-types/A.cs:14:33
+  limits-of-given-types/A.cs:19:31 Y -> limits-of-given-types/A.cs:14:37
+  limits-of-given-types/A.cs:19:34 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:19:36 X -> limits-of-given-types/A.cs:14:17
+  limits-of-given-types/A.cs:19:39 OnExit -> limits-of-given-types/A.cs:10:17
+  limits-of-given-types/A.cs:19:63 Permit -> limits-of-given-types/A.cs:7:17
+  limits-of-given-types/A.cs:19:70 T -> limits-of-given-types/A.cs:14:33
+  limits-of-given-types/A.cs:19:72 Y -> limits-of-given-types/A.cs:14:37
+  limits-of-given-types/A.cs:19:75 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:19:77 X -> limits-of-given-types/A.cs:14:17
+  limits-of-given-types/A.cs:20:7 Configure -> limits-of-given-types/A.cs:5:15
+  limits-of-given-types/A.cs:20:17 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:20:19 X -> limits-of-given-types/A.cs:14:17
+  limits-of-given-types/A.cs:20:22 Permit2 -> limits-of-given-types/A.cs:8:17
+  limits-of-given-types/A.cs:20:30 T -> limits-of-given-types/A.cs:14:33
+  limits-of-given-types/A.cs:20:32 Y -> limits-of-given-types/A.cs:14:37
+  limits-of-given-types/A.cs:20:35 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:20:37 X -> limits-of-given-types/A.cs:14:17
+  limits-of-given-types/A.cs:20:40 Permit -> limits-of-given-types/A.cs:7:17
+  limits-of-given-types/A.cs:20:47 T -> limits-of-given-types/A.cs:14:33
+  limits-of-given-types/A.cs:20:49 Y -> limits-of-given-types/A.cs:14:37
+  limits-of-given-types/A.cs:20:52 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:20:54 X -> limits-of-given-types/A.cs:14:17
+  limits-of-given-types/A.cs:23:55 Bas -> limits-of-given-types/A.cs:23:15
+  limits-of-given-types/A.cs:24:28 Bas -> limits-of-given-types/A.cs:23:15
+  limits-of-given-types/A.cs:25:55 R -> limits-of-given-types/A.cs:26:14
+  limits-of-given-types/A.cs:28:10 Der -> limits-of-given-types/A.cs:24:15
+  limits-of-given-types/A.cs:28:17 Der -> limits-of-given-types/A.cs:24:15
+  limits-of-given-types/A.cs:28:24 R -> limits-of-given-types/A.cs:26:14
+  limits-of-given-types/A.cs:28:33 Equals -> limits-of-given-types/A.cs:24:15
+  limits-of-given-types/A.cs:28:46 Parse -> limits-of-given-types/A.cs:25:41
+  limits-of-given-types/A.cs:28:52 S -> limits-of-given-types/A.cs:14:13
+  limits-of-given-types/A.cs:28:61 Parse -> limits-of-given-types/A.cs:26:27
+  limits-of-given-types/A.cs:29:13 R -> limits-of-given-types/A.cs:26:14
+  limits-of-given-types/A.cs:29:45 Parse -> limits-of-given-types/A.cs:25:41
+linq-types
+  linq-types/A.cs:1:95 Dog -> linq-types/A.cs:1:122
+  linq-types/A.cs:2:25 Cat -> linq-types/A.cs:1:7
+  linq-types/A.cs:2:39 Dog -> linq-types/A.cs:1:122
+  linq-types/A.cs:3:39 Name -> linq-types/A.cs:1:47
+  linq-types/A.cs:3:58 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:3:90 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:4:40 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:4:51 Id -> linq-types/A.cs:1:139
+  linq-types/A.cs:4:86 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:4:99 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:5:37 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:5:50 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:5:93 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:5:122 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:6:33 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:6:75 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:7:38 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:7:95 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:7:152 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:8:29 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:8:70 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:8:105 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:8:130 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:8:135 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:9:41 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:9:73 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:9:92 Dog -> linq-types/A.cs:1:122
+  linq-types/A.cs:9:107 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:9:124 Dog -> linq-types/A.cs:1:122
+  linq-types/A.cs:9:139 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:10:59 Id -> linq-types/A.cs:1:139
+  linq-types/A.cs:10:71 Id -> linq-types/A.cs:1:139
+  linq-types/A.cs:10:84 Name -> linq-types/A.cs:1:47
+  linq-types/A.cs:10:97 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:10:140 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:10:161 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:11:38 Name -> linq-types/A.cs:1:47
+  linq-types/A.cs:11:63 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:12:26 Name -> linq-types/A.cs:1:47
+  linq-types/A.cs:12:53 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:12:81 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:12:96 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:12:123 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:12:159 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:13:21 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:13:54 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:13:77 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:13:138 Speak -> linq-types/A.cs:1:160
+  linq-types/A.cs:13:162 Id -> linq-types/A.cs:1:24
+  linq-types/A.cs:13:172 Speak -> linq-types/A.cs:1:71
+  linq-types/A.cs:13:214 Speak -> linq-types/A.cs:1:160
+list-patterns
+  list-patterns/A.cs:4:14 Is -> list-patterns/A.cs:2:8
+  list-patterns/A.cs:4:17 Cut -> list-patterns/A.cs:3:10
+lists-as-arguments
+  lists-as-arguments/A.cs:6:19 F -> lists-as-arguments/A.cs:2:8
+  lists-as-arguments/A.cs:6:32 F -> lists-as-arguments/A.cs:2:8
+  lists-as-arguments/A.cs:6:48 G -> lists-as-arguments/A.cs:4:8
+  lists-as-arguments/A.cs:6:56 G -> lists-as-arguments/A.cs:4:8
+  lists-as-arguments/A.cs:6:65 F -> lists-as-arguments/A.cs:3:8
+local-fn-overrides
+  local-fn-overrides/A.cs:2:31 Cat -> local-fn-overrides/A.cs:1:7
+  local-fn-overrides/A.cs:2:98 Get -> local-fn-overrides/A.cs:2:35
+  local-fn-overrides/A.cs:2:104 Speak -> local-fn-overrides/A.cs:1:25
+  local-fn-overrides/A.cs:2:113 Cat -> local-fn-overrides/A.cs:1:7
+  local-fn-overrides/A.cs:2:141 Cat -> local-fn-overrides/A.cs:1:7
+  local-fn-overrides/A.cs:2:149 Speak -> local-fn-overrides/A.cs:1:25
+  local-fn-overrides/A.cs:2:180 Cat -> local-fn-overrides/A.cs:1:7
+  local-fn-overrides/A.cs:2:187 Speak -> local-fn-overrides/A.cs:1:25
+local-fn-shadow
+  local-fn-shadow/A.cs:2:38 Go -> local-fn-shadow/A.cs:1:33
+  local-fn-shadow/A.cs:4:36 Go2 -> local-fn-shadow/A.cs:4:7
+local-type-names
+  local-type-names/A.cs:2:13 Store -> local-type-names/A.cs:1:7
+  local-type-names/A.cs:2:38 Store -> local-type-names/A.cs:1:7
+  local-type-names/A.cs:2:44 Open -> local-type-names/A.cs:1:34
+  local-type-names/A.cs:2:58 Save -> local-type-names/A.cs:1:57
+  local-type-names/A.cs:2:75 Store -> local-type-names/A.cs:1:7
+  local-type-names/A.cs:2:96 Save -> local-type-names/A.cs:1:57
+  local-type-names/A.cs:2:104 Store -> local-type-names/A.cs:1:7
+  local-type-names/A.cs:2:110 Open -> local-type-names/A.cs:1:34
+  local-type-names/A.cs:2:131 Store -> local-type-names/A.cs:1:7
+  local-type-names/A.cs:2:158 Save -> local-type-names/A.cs:1:57
+may-be-a-ref-struct
+  may-be-a-ref-struct/A.cs:3:48 ISource -> may-be-a-ref-struct/A.cs:1:18
+  may-be-a-ref-struct/A.cs:3:80 Go -> may-be-a-ref-struct/A.cs:1:33
+  may-be-a-ref-struct/A.cs:5:17 ISource -> may-be-a-ref-struct/A.cs:1:18
+  may-be-a-ref-struct/A.cs:5:30 Run -> may-be-a-ref-struct/A.cs:3:22
+  may-be-a-ref-struct/A.cs:5:42 Any -> may-be-a-ref-struct/A.cs:4:22
+  may-be-a-ref-struct/A.cs:5:52 Go -> may-be-a-ref-struct/A.cs:1:33
+member-kinds
+  member-kinds/A.cs:2:47 A -> member-kinds/A.cs:1:7
+  member-kinds/A.cs:3:11 A -> member-kinds/A.cs:1:7
+  member-kinds/A.cs:4:19 B -> member-kinds/A.cs:3:7
+  member-kinds/A.cs:4:29 Count -> member-kinds/A.cs:2:36
+  member-kinds/A.cs:4:41 Count -> member-kinds/A.cs:1:22
+memory-span
+  memory-span/A.cs:3:36 F -> memory-span/A.cs:2:15
+misparse-new-variants
+  misparse-new-variants/A.cs:4:17 Mock -> misparse-new-variants/A.cs:3:7
+  misparse-new-variants/A.cs:4:36 Beh -> misparse-new-variants/A.cs:2:6
+  misparse-new-variants/A.cs:6:32 Beh -> misparse-new-variants/A.cs:2:6
+  misparse-new-variants/A.cs:9:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:9:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:9:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:9:19 Beh -> misparse-new-variants/A.cs:2:6
+  misparse-new-variants/A.cs:9:23 Loose -> misparse-new-variants/A.cs:2:12
+  misparse-new-variants/A.cs:9:32 P -> misparse-new-variants/A.cs:4:107
+  misparse-new-variants/A.cs:10:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:10:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:10:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:10:24 P -> misparse-new-variants/A.cs:4:107
+  misparse-new-variants/A.cs:11:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:11:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:11:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:11:20 Beh -> misparse-new-variants/A.cs:2:6
+  misparse-new-variants/A.cs:11:29 P -> misparse-new-variants/A.cs:4:107
+  misparse-new-variants/A.cs:12:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:12:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:12:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:12:27 P -> misparse-new-variants/A.cs:4:107
+  misparse-new-variants/A.cs:13:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:13:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:13:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:13:23 P -> misparse-new-variants/A.cs:4:107
+  misparse-new-variants/A.cs:14:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:14:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:14:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:14:21 P -> misparse-new-variants/A.cs:4:107
+  misparse-new-variants/A.cs:15:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:15:9 Pair -> misparse-new-variants/A.cs:6:7
+  misparse-new-variants/A.cs:15:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:15:19 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:15:24 Beh -> misparse-new-variants/A.cs:2:6
+  misparse-new-variants/A.cs:15:28 Loose -> misparse-new-variants/A.cs:2:12
+  misparse-new-variants/A.cs:15:37 P -> misparse-new-variants/A.cs:6:55
+  misparse-new-variants/A.cs:16:3 F -> misparse-new-variants/A.cs:7:18
+  misparse-new-variants/A.cs:16:9 Mock -> misparse-new-variants/A.cs:4:7
+  misparse-new-variants/A.cs:16:14 App -> misparse-new-variants/A.cs:7:7
+  misparse-new-variants/A.cs:16:19 Beh -> misparse-new-variants/A.cs:2:6
+  misparse-new-variants/A.cs:16:23 Loose -> misparse-new-variants/A.cs:2:12
+miss-constraint-static
+  miss-constraint-static/A.cs:3:37 IP -> miss-constraint-static/A.cs:1:11
+  miss-constraint-static/A.cs:3:48 Parse -> miss-constraint-static/A.cs:1:53
+miss-discard-generic
+  miss-discard-generic/A.cs:2:40 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:2:56 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:2:79 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:27 F -> miss-discard-generic/A.cs:1:50
+  miss-discard-generic/A.cs:3:45 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:69 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:84 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:96 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:112 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:134 F -> miss-discard-generic/A.cs:1:50
+  miss-discard-generic/A.cs:3:161 F -> miss-discard-generic/A.cs:1:24
+  miss-discard-generic/A.cs:3:180 F -> miss-discard-generic/A.cs:1:50
+  miss-discard-generic/A.cs:3:225 F -> miss-discard-generic/A.cs:1:50
+  miss-discard-generic/A.cs:3:248 F -> miss-discard-generic/A.cs:1:24
+miss-expression-overloads
+  miss-expression-overloads/A.cs:1:24 Mock -> miss-expression-overloads/A.cs:1:7
+  miss-expression-overloads/A.cs:2:10 Mock -> miss-expression-overloads/A.cs:1:7
+  miss-expression-overloads/A.cs:5:20 Mock -> miss-expression-overloads/A.cs:1:7
+  miss-expression-overloads/A.cs:5:25 IFoo -> miss-expression-overloads/A.cs:3:11
+  miss-expression-overloads/A.cs:5:38 Setup -> miss-expression-overloads/A.cs:2:18
+  miss-expression-overloads/A.cs:5:51 Run -> miss-expression-overloads/A.cs:3:25
+  miss-expression-overloads/A.cs:6:6 Setup -> miss-expression-overloads/A.cs:1:32
+  miss-expression-overloads/A.cs:6:19 Go -> miss-expression-overloads/A.cs:4:8
+miss-global-alias
+  miss-global-alias/A.cs:3:21 W -> miss-global-alias/A.cs:1:28
+  miss-global-alias/A.cs:3:38 W -> miss-global-alias/A.cs:1:28
+  miss-global-alias/A.cs:3:40 Go -> miss-global-alias/A.cs:1:51
+miss-linked-files
+  miss-linked-files/Src/A/A.cs:1:32 W -> miss-linked-files/Src/Shared/W.cs:1:28
+  miss-linked-files/Src/A/A.cs:1:41 Go -> miss-linked-files/Src/Shared/W.cs:1:44
+miss-nullable-exceptions
+  miss-nullable-exceptions/A.cs:3:5 P -> miss-nullable-exceptions/A.cs:1:53
+  miss-nullable-exceptions/A.cs:4:5 P -> miss-nullable-exceptions/A.cs:1:53
+miss-numeric
+  miss-numeric/A.cs:2:64 F -> miss-numeric/A.cs:1:57
+  miss-numeric/A.cs:3:5 F -> miss-numeric/A.cs:1:91
+  miss-numeric/A.cs:4:5 F -> miss-numeric/A.cs:1:91
+  miss-numeric/A.cs:5:5 F -> miss-numeric/A.cs:1:25
+  miss-numeric/A.cs:6:5 F -> miss-numeric/A.cs:1:25
+  miss-numeric/A.cs:7:5 F -> miss-numeric/A.cs:1:125
+miss-own-collection-index
+  miss-own-collection-index/A.cs:3:35 Attr -> miss-own-collection-index/A.cs:1:7
+  miss-own-collection-index/A.cs:3:43 Attr -> miss-own-collection-index/A.cs:1:7
+  miss-own-collection-index/A.cs:4:20 Coll -> miss-own-collection-index/A.cs:2:7
+  miss-own-collection-index/A.cs:4:25 Attr -> miss-own-collection-index/A.cs:1:7
+  miss-own-collection-index/A.cs:4:34 INodeList -> miss-own-collection-index/A.cs:3:11
+  miss-own-collection-index/A.cs:4:62 Name -> miss-own-collection-index/A.cs:1:28
+  miss-own-collection-index/A.cs:5:18 Value -> miss-own-collection-index/A.cs:1:54
+  miss-own-collection-index/A.cs:6:37 Name -> miss-own-collection-index/A.cs:1:28
+  miss-own-collection-index/A.cs:7:17 Name -> miss-own-collection-index/A.cs:1:28
+  miss-own-collection-index/A.cs:7:34 Length -> miss-own-collection-index/A.cs:3:73
+  miss-own-collection-index/A.cs:8:20 Attr -> miss-own-collection-index/A.cs:1:7
+  miss-own-collection-index/A.cs:8:37 Name -> miss-own-collection-index/A.cs:1:28
+  miss-own-collection-index/A.cs:9:13 Attr -> miss-own-collection-index/A.cs:1:7
+  miss-own-collection-index/A.cs:9:35 Name -> miss-own-collection-index/A.cs:1:28
+miss-partial-hook
+  miss-partial-hook/A.cs:2:22 Hook -> miss-partial-hook/A.cs:1:32 or miss-partial-hook/A.cs:3:32
+miss-pattern-type-by-as
+  miss-pattern-type-by-as/A.cs:2:44 Cat -> miss-pattern-type-by-as/A.cs:1:7
+  miss-pattern-type-by-as/A.cs:2:69 Name -> miss-pattern-type-by-as/A.cs:1:27
+  miss-pattern-type-by-as/A.cs:2:95 Cat -> miss-pattern-type-by-as/A.cs:1:7
+  miss-pattern-type-by-as/A.cs:2:116 Name -> miss-pattern-type-by-as/A.cs:1:27
+  miss-pattern-type-by-as/A.cs:2:123 Cat -> miss-pattern-type-by-as/A.cs:1:7
+  miss-pattern-type-by-as/A.cs:2:174 Name -> miss-pattern-type-by-as/A.cs:1:27
+  miss-pattern-type-by-as/A.cs:2:196 Name -> miss-pattern-type-by-as/A.cs:1:27
+miss-type-ns-same-name
+  miss-type-ns-same-name/U.cs:3:15 Numerics -> miss-type-ns-same-name/N.cs:1:32
+  miss-type-ns-same-name/U.cs:3:24 Clamp -> miss-type-ns-same-name/N.cs:1:61
+mock-init
+  mock-init/A.cs:2:17 Mock -> mock-init/A.cs:1:7
+  mock-init/A.cs:3:39 Mock -> mock-init/A.cs:2:7
+  mock-init/A.cs:3:57 CallBase -> mock-init/A.cs:2:59
+  mock-init/A.cs:4:16 Mock -> mock-init/A.cs:2:7
+  mock-init/A.cs:5:3 Mock -> mock-init/A.cs:2:7
+  mock-init/A.cs:5:25 Mock -> mock-init/A.cs:2:7
+  mock-init/A.cs:5:43 CallBase -> mock-init/A.cs:2:59
+  mock-init/A.cs:6:18 Mock -> mock-init/A.cs:2:7
+  mock-init/A.cs:6:31 SetupAll -> ? -- drawn to mock-init/A.cs:2:94
+multi-project
+  multi-project/App/A.cs:3:34 Box -> multi-project/Lib/L.cs:1:30
+  multi-project/App/A.cs:3:45 Put -> multi-project/Lib/L.cs:1:48
+  multi-project/App/A.cs:4:5 Fill -> multi-project/Lib/L.cs:2:47
+  multi-project/App/A.cs:5:3 Node -> multi-project/App/Node.cs:1:33
+  multi-project/App/A.cs:5:8 Go -> multi-project/App/Node.cs:1:59
+  multi-project/Lib/L.cs:2:57 Box -> multi-project/Lib/L.cs:1:30
+  multi-project/Lib/L.cs:2:109 Box -> multi-project/Lib/L.cs:1:30
+named-optional-params
+  named-optional-params/A.cs:2:14 F -> named-optional-params/A.cs:1:61
+  named-optional-params/A.cs:2:20 F -> named-optional-params/A.cs:1:25
+  named-optional-params/A.cs:2:35 F -> named-optional-params/A.cs:1:86
+  named-optional-params/A.cs:2:43 F -> named-optional-params/A.cs:1:133
+  named-optional-params/A.cs:2:54 F -> named-optional-params/A.cs:1:86
+  named-optional-params/A.cs:2:68 F -> named-optional-params/A.cs:1:171
+  named-optional-params/A.cs:2:81 F -> named-optional-params/A.cs:1:171
+  named-optional-params/A.cs:2:97 F -> named-optional-params/A.cs:1:133
+  named-optional-params/A.cs:2:111 F -> named-optional-params/A.cs:1:86
+  named-optional-params/A.cs:2:139 F -> named-optional-params/A.cs:1:86
+  named-optional-params/A.cs:2:153 F -> named-optional-params/A.cs:1:61
+nameof-attr
+  nameof-attr/A.cs:2:39 Note -> nameof-attr/A.cs:1:46
+  nameof-attr/A.cs:2:44 Name -> nameof-attr/A.cs:2:26
+  nameof-attr/A.cs:2:50 Kind -> nameof-attr/A.cs:1:122
+  nameof-attr/A.cs:2:64 App -> nameof-attr/A.cs:2:7
+  nameof-attr/A.cs:2:116 App -> nameof-attr/A.cs:2:7
+  nameof-attr/A.cs:2:120 Name -> nameof-attr/A.cs:2:26
+  nameof-attr/A.cs:2:142 NoteAttribute -> nameof-attr/A.cs:1:46
+  nameof-attr/A.cs:2:156 Level -> nameof-attr/A.cs:1:152
+  nameof-attr/A.cs:2:175 Note -> nameof-attr/A.cs:1:46
+  nameof-attr/A.cs:2:187 M -> ? -- drawn to nameof-attr/A.cs:2:76
+  nameof-attr/A.cs:2:199 Note -> nameof-attr/A.cs:1:46
+names-of-tuple-parts
+  names-of-tuple-parts/A.cs:1:40 Cat -> names-of-tuple-parts/A.cs:1:7
+  names-of-tuple-parts/A.cs:2:13 Cat -> names-of-tuple-parts/A.cs:1:7
+  names-of-tuple-parts/A.cs:2:41 Cat -> names-of-tuple-parts/A.cs:1:7
+  names-of-tuple-parts/A.cs:2:50 Cat -> names-of-tuple-parts/A.cs:1:7
+  names-of-tuple-parts/A.cs:3:22 Mate -> names-of-tuple-parts/A.cs:1:44
+  names-of-tuple-parts/A.cs:3:35 Mate -> names-of-tuple-parts/A.cs:1:44
+  names-of-tuple-parts/A.cs:3:60 Speak -> names-of-tuple-parts/A.cs:1:70
+  names-of-tuple-parts/A.cs:3:92 Speak -> names-of-tuple-parts/A.cs:1:70
+  names-of-tuple-parts/A.cs:4:57 Speak -> names-of-tuple-parts/A.cs:1:70
+  names-of-tuple-parts/A.cs:4:105 Speak -> names-of-tuple-parts/A.cs:1:70 -- not drawn
+  names-of-tuple-parts/A.cs:5:24 Mate -> names-of-tuple-parts/A.cs:1:44
+  names-of-tuple-parts/A.cs:5:44 Speak -> names-of-tuple-parts/A.cs:1:70
+  names-of-tuple-parts/A.cs:5:79 Speak -> names-of-tuple-parts/A.cs:1:70
+  names-of-tuple-parts/A.cs:5:117 Speak -> names-of-tuple-parts/A.cs:1:70
+names-that-are-words-elsewhere
+  names-that-are-words-elsewhere/A.cs:3:18 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:4:26 Go -> names-that-are-words-elsewhere/A.cs:1:32
+  names-that-are-words-elsewhere/A.cs:5:15 Go -> names-that-are-words-elsewhere/A.cs:1:32
+  names-that-are-words-elsewhere/A.cs:9:3 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:9:12 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:9:22 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:10:3 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:10:13 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:11:14 Job -> names-that-are-words-elsewhere/A.cs:1:14
+  names-that-are-words-elsewhere/A.cs:11:29 Go -> names-that-are-words-elsewhere/A.cs:1:32
+namespace-vs-type-2
+  namespace-vs-type-2/B.cs:2:56 Fix -> namespace-vs-type-2/A.cs:2:43
+  namespace-vs-type-2/B.cs:2:60 Tests -> namespace-vs-type-2/A.cs:2:66
+namespace-vs-using-type
+  namespace-vs-using-type/B.cs:2:37 Order -> namespace-vs-using-type/A.cs:1:31
+  namespace-vs-using-type/B.cs:3:23 Order -> namespace-vs-using-type/A.cs:1:31
+  namespace-vs-using-type/B.cs:3:29 Go -> namespace-vs-using-type/A.cs:1:58
+negative-literal
+  negative-literal/A.cs:3:14 F -> negative-literal/A.cs:2:15
+nested-generic-inherit
+  nested-generic-inherit/A.cs:2:130 In -> nested-generic-inherit/A.cs:2:88
+  nested-generic-inherit/A.cs:3:20 Base -> nested-generic-inherit/A.cs:2:7
+  nested-generic-inherit/A.cs:4:20 Flip -> nested-generic-inherit/A.cs:3:7
+  nested-generic-inherit/A.cs:4:25 Cat -> nested-generic-inherit/A.cs:1:7
+  nested-generic-inherit/A.cs:4:30 Dog -> nested-generic-inherit/A.cs:1:45
+  nested-generic-inherit/A.cs:4:48 Speak -> nested-generic-inherit/A.cs:1:63
+  nested-generic-inherit/A.cs:4:66 Speak -> nested-generic-inherit/A.cs:1:25
+  nested-generic-inherit/A.cs:4:77 Make -> nested-generic-inherit/A.cs:2:133
+  nested-generic-inherit/A.cs:4:84 Get -> nested-generic-inherit/A.cs:2:102
+  nested-generic-inherit/A.cs:4:90 Speak -> nested-generic-inherit/A.cs:1:63
+  nested-generic-inherit/A.cs:5:13 Flip -> nested-generic-inherit/A.cs:3:7
+  nested-generic-inherit/A.cs:5:18 Cat -> nested-generic-inherit/A.cs:1:7
+  nested-generic-inherit/A.cs:5:23 Dog -> nested-generic-inherit/A.cs:1:45
+  nested-generic-inherit/A.cs:5:41 Cat -> nested-generic-inherit/A.cs:1:7
+  nested-generic-inherit/A.cs:5:49 Make -> nested-generic-inherit/A.cs:2:133
+  nested-generic-inherit/A.cs:5:56 Get -> nested-generic-inherit/A.cs:2:102
+  nested-generic-inherit/A.cs:5:62 Speak -> nested-generic-inherit/A.cs:1:63
+nested-generic-leak
+  nested-generic-leak/A.cs:4:25 Cat -> nested-generic-leak/A.cs:1:7
+  nested-generic-leak/A.cs:4:38 Box -> nested-generic-leak/A.cs:3:7
+  nested-generic-leak/A.cs:4:42 Dog -> nested-generic-leak/A.cs:2:7
+  nested-generic-leak/A.cs:4:47 Slot -> nested-generic-leak/A.cs:3:29
+  nested-generic-leak/A.cs:4:59 Get -> nested-generic-leak/A.cs:3:45
+  nested-generic-leak/A.cs:4:65 Speak -> nested-generic-leak/A.cs:2:25
+nested-same-name-in-generic-outer
+  nested-same-name-in-generic-outer/A.cs:3:66 Node -> nested-same-name-in-generic-outer/A.cs:3:23
+  nested-same-name-in-generic-outer/A.cs:3:109 Node -> nested-same-name-in-generic-outer/A.cs:2:7
+  nested-same-name-in-generic-outer/A.cs:3:140 Speak -> nested-same-name-in-generic-outer/A.cs:2:26
+nested-type-vs-outer-member
+  nested-type-vs-outer-member/A.cs:1:48 Kind -> nested-type-vs-outer-member/A.cs:1:26
+  nested-type-vs-outer-member/A.cs:3:23 Kind -> nested-type-vs-outer-member/A.cs:2:22
+  nested-type-vs-outer-member/A.cs:3:28 A -> nested-type-vs-outer-member/A.cs:2:29
+ns-prop-static
+  ns-prop-static/A.cs:1:58 User -> ns-prop-static/A.cs:1:37
+  ns-prop-static/A.cs:2:96 User -> ns-prop-static/A.cs:1:37
+  ns-prop-static/A.cs:2:101 New -> ns-prop-static/A.cs:1:63
+  ns-prop-static/A.cs:2:149 User -> ns-prop-static/A.cs:1:37
+  ns-prop-static/A.cs:2:154 New -> ns-prop-static/A.cs:1:63
+null-cond-type
+  null-cond-type/A.cs:7:37 G -> null-cond-type/A.cs:3:15
+  null-cond-type/A.cs:8:5 H -> null-cond-type/A.cs:5:15
+  null-cond-type/A.cs:9:5 H -> null-cond-type/A.cs:5:15
+  null-cond-type/A.cs:10:5 H -> null-cond-type/A.cs:5:15
+  null-cond-type/A.cs:11:5 H -> null-cond-type/A.cs:6:15
+null-overloads
+  null-overloads/A.cs:2:11 V -> null-overloads/A.cs:1:7
+  null-overloads/A.cs:3:20 R -> null-overloads/A.cs:2:7
+  null-overloads/A.cs:3:29 W -> null-overloads/A.cs:2:31
+nullable-overload
+  nullable-overload/A.cs:4:17 P -> nullable-overload/A.cs:1:8
+  nullable-overload/A.cs:6:25 P -> nullable-overload/A.cs:1:8
+  nullable-overload/A.cs:6:30 P -> nullable-overload/A.cs:1:8
+  nullable-overload/A.cs:6:49 F -> nullable-overload/A.cs:2:25
+  nullable-overload/A.cs:7:4 F -> nullable-overload/A.cs:3:15
+  nullable-overload/A.cs:8:4 F -> nullable-overload/A.cs:4:15
+  nullable-overload/A.cs:9:4 F -> nullable-overload/A.cs:4:15
+  nullable-overload/A.cs:10:4 F -> nullable-overload/A.cs:3:15
+  nullable-overload/A.cs:11:4 F -> nullable-overload/A.cs:2:25
+  nullable-overload/A.cs:12:4 F -> nullable-overload/A.cs:2:25
+  nullable-overload/A.cs:13:4 F -> nullable-overload/A.cs:5:15
+  nullable-overload/A.cs:14:4 F -> nullable-overload/A.cs:2:25
+  nullable-overload/A.cs:15:4 F -> nullable-overload/A.cs:3:15
+  nullable-overload/A.cs:16:4 F -> nullable-overload/A.cs:4:15
+num-widening
+  num-widening/A.cs:5:53 F -> num-widening/A.cs:2:15
+  num-widening/A.cs:6:5 F -> num-widening/A.cs:2:15
+  num-widening/A.cs:7:5 F -> num-widening/A.cs:3:15
+  num-widening/A.cs:8:5 F -> num-widening/A.cs:2:15
+  num-widening/A.cs:9:5 F -> num-widening/A.cs:2:15
+  num-widening/A.cs:10:5 F -> num-widening/A.cs:3:15
+  num-widening/A.cs:11:5 F -> num-widening/A.cs:4:15
+  num-widening/A.cs:12:5 F -> num-widening/A.cs:1:25
+  num-widening/A.cs:13:5 F -> num-widening/A.cs:2:15
+  num-widening/A.cs:14:5 F -> num-widening/A.cs:2:15
+  num-widening/A.cs:15:5 F -> num-widening/A.cs:1:25
+  num-widening/A.cs:16:5 F -> num-widening/A.cs:1:25
+  num-widening/A.cs:17:5 F -> num-widening/A.cs:3:15
+  num-widening/A.cs:18:5 F -> num-widening/A.cs:1:25
+numbers-that-are-known
+  numbers-that-are-known/A.cs:6:14 F -> numbers-that-are-known/A.cs:2:8
+  numbers-that-are-known/A.cs:6:20 F -> numbers-that-are-known/A.cs:3:8
+  numbers-that-are-known/A.cs:6:28 F -> numbers-that-are-known/A.cs:3:8
+  numbers-that-are-known/A.cs:6:62 F -> numbers-that-are-known/A.cs:2:8
+  numbers-that-are-known/A.cs:6:68 G -> numbers-that-are-known/A.cs:4:8
+  numbers-that-are-known/A.cs:6:74 G -> numbers-that-are-known/A.cs:5:8
+  numbers-that-are-known/A.cs:6:81 G -> numbers-that-are-known/A.cs:4:8
+one-plus-var
+  one-plus-var/A.cs:3:19 F -> one-plus-var/A.cs:2:15
+operators
+  operators/A.cs:2:69 Cat -> operators/A.cs:1:7
+  operators/A.cs:2:138 Cat -> operators/A.cs:1:7
+  operators/A.cs:3:20 V -> operators/A.cs:2:8
+  operators/A.cs:3:25 V -> operators/A.cs:2:8
+  operators/A.cs:3:41 Go -> operators/A.cs:2:322
+  operators/A.cs:3:55 Speak -> operators/A.cs:1:25
+  operators/A.cs:3:66 Cat -> operators/A.cs:1:7
+  operators/A.cs:3:73 Speak -> operators/A.cs:1:25
+  operators/A.cs:3:87 Go -> operators/A.cs:2:322
+  operators/A.cs:3:101 Go -> operators/A.cs:2:322
+  operators/A.cs:3:110 Go -> operators/A.cs:2:322
+  operators/A.cs:3:125 Go -> operators/A.cs:2:322
+  operators/A.cs:3:140 Go -> operators/A.cs:2:322
+  operators/A.cs:3:155 Go -> operators/A.cs:2:322
+optional-hidden
+  optional-hidden/A.cs:2:20 A -> optional-hidden/A.cs:1:7
+  optional-hidden/A.cs:2:29 Go -> optional-hidden/A.cs:1:71
+  optional-hidden/A.cs:2:40 Two -> optional-hidden/A.cs:1:100
+  optional-hidden/A.cs:2:50 Two -> optional-hidden/A.cs:1:142
+  optional-hidden/A.cs:2:63 Go -> optional-hidden/A.cs:1:31
+out-overload
+  out-overload/A.cs:1:162 T -> out-overload/A.cs:1:25
+  out-overload/A.cs:3:14 T -> out-overload/A.cs:1:84
+  out-overload/A.cs:3:36 T -> out-overload/A.cs:1:147
+  out-overload/A.cs:3:51 T -> out-overload/A.cs:1:25
+override-overload
+  override-overload/A.cs:2:11 A -> override-overload/A.cs:1:7
+  override-overload/A.cs:3:20 B -> override-overload/A.cs:2:7
+  override-overload/A.cs:3:25 A -> override-overload/A.cs:1:7
+  override-overload/A.cs:3:34 Set -> override-overload/A.cs:2:93
+  override-overload/A.cs:3:44 Set -> override-overload/A.cs:1:31
+override-vs-new-overload
+  override-vs-new-overload/A.cs:2:11 A -> override-vs-new-overload/A.cs:1:7
+  override-vs-new-overload/A.cs:3:11 B -> override-vs-new-overload/A.cs:2:7
+  override-vs-new-overload/A.cs:4:20 C -> override-vs-new-overload/A.cs:3:7
+  override-vs-new-overload/A.cs:4:29 Go -> override-vs-new-overload/A.cs:2:65
+  override-vs-new-overload/A.cs:4:38 Go -> override-vs-new-overload/A.cs:3:36
+own-enumerable-to-list
+  own-enumerable-to-list/A.cs:2:25 Cat -> own-enumerable-to-list/A.cs:1:7
+  own-enumerable-to-list/A.cs:2:51 Cat -> own-enumerable-to-list/A.cs:1:7
+  own-enumerable-to-list/A.cs:4:22 Cat -> own-enumerable-to-list/A.cs:1:7
+  own-enumerable-to-list/A.cs:5:29 Cat -> own-enumerable-to-list/A.cs:1:7
+  own-enumerable-to-list/A.cs:6:29 Cat -> own-enumerable-to-list/A.cs:1:7
+  own-enumerable-to-list/A.cs:7:10 Bag -> own-enumerable-to-list/A.cs:2:7
+  own-enumerable-to-list/A.cs:7:19 F -> own-enumerable-to-list/A.cs:3:25
+  own-enumerable-to-list/A.cs:8:5 G -> own-enumerable-to-list/A.cs:5:15
+own-member-named-as-linq
+  own-member-named-as-linq/A.cs:1:33 Set -> own-member-named-as-linq/A.cs:1:7
+  own-member-named-as-linq/A.cs:4:20 Set -> own-member-named-as-linq/A.cs:1:7
+  own-member-named-as-linq/A.cs:4:24 Cat -> own-member-named-as-linq/A.cs:3:7
+  own-member-named-as-linq/A.cs:4:37 Cat -> own-member-named-as-linq/A.cs:3:7
+  own-member-named-as-linq/A.cs:4:49 Where -> own-member-named-as-linq/A.cs:1:40
+  own-member-named-as-linq/A.cs:4:66 First -> own-member-named-as-linq/A.cs:1:121
+  own-member-named-as-linq/A.cs:4:74 Speak -> own-member-named-as-linq/A.cs:3:25
+  own-member-named-as-linq/A.cs:4:85 Count -> own-member-named-as-linq/A.cs:1:83
+  own-member-named-as-linq/A.cs:4:113 Count -> own-member-named-as-linq/A.cs:1:83
+  own-member-named-as-linq/A.cs:4:122 Where -> own-member-named-as-linq/A.cs:2:47
+  own-member-named-as-linq/A.cs:4:141 Speak -> own-member-named-as-linq/A.cs:3:25
+  own-member-named-as-linq/A.cs:5:5 First -> own-member-named-as-linq/A.cs:2:111
+  own-member-named-as-linq/A.cs:5:13 Speak -> own-member-named-as-linq/A.cs:3:25
+own-plus
+  own-plus/A.cs:2:17 Name -> own-plus/A.cs:5:14
+  own-plus/A.cs:2:33 Space -> own-plus/A.cs:1:14
+  own-plus/A.cs:3:35 Space -> own-plus/A.cs:1:14
+  own-plus/A.cs:6:27 Space -> own-plus/A.cs:1:14
+  own-plus/A.cs:6:48 Use -> own-plus/A.cs:5:33
+own-writer
+  own-writer/A.cs:2:44 Foo -> own-writer/A.cs:1:7
+  own-writer/A.cs:3:20 W -> own-writer/A.cs:2:7
+params-of-a-type-parameter
+  params-of-a-type-parameter/A.cs:2:29 In -> params-of-a-type-parameter/A.cs:3:8
+params-overload
+  params-overload/A.cs:5:49 F -> params-overload/A.cs:2:15
+  params-overload/A.cs:6:5 F -> params-overload/A.cs:1:25
+  params-overload/A.cs:7:5 F -> params-overload/A.cs:2:15
+  params-overload/A.cs:8:5 F -> params-overload/A.cs:1:25
+  params-overload/A.cs:9:5 F -> params-overload/A.cs:3:15
+  params-overload/A.cs:10:5 F -> params-overload/A.cs:3:15
+  params-overload/A.cs:11:5 F -> params-overload/A.cs:4:15
+  params-overload/A.cs:12:5 F -> params-overload/A.cs:1:25
+partial-all
+  partial-all/A.cs:2:64 Hook -> partial-all/A.cs:2:32 or partial-all/A.cs:3:32
+  partial-all/A.cs:5:38 Twice -> partial-all/A.cs:4:38
+  partial-all/A.cs:6:69 A -> partial-all/A.cs:6:28
+places-to-write-to
+  places-to-write-to/A.cs:4:13 Buffer -> places-to-write-to/A.cs:1:14
+  places-to-write-to/A.cs:5:7 At -> places-to-write-to/A.cs:3:11
+  places-to-write-to/A.cs:6:7 At -> places-to-write-to/A.cs:3:11
+  places-to-write-to/A.cs:6:18 At -> places-to-write-to/A.cs:3:11
+  places-to-write-to/A.cs:7:21 At -> places-to-write-to/A.cs:3:11
+  places-to-write-to/A.cs:10:19 At -> places-to-write-to/A.cs:3:11
+pointers
+  pointers/A.cs:3:29 Pixels -> pointers/A.cs:1:21
+  pointers/A.cs:4:20 Size -> pointers/A.cs:2:14
+  pointers/A.cs:5:26 Size -> pointers/A.cs:2:14
+  pointers/A.cs:8:27 Size -> pointers/A.cs:2:14
+  pointers/A.cs:10:19 Size -> pointers/A.cs:2:14
+primary-param-vs-member
+  primary-param-vs-member/A.cs:2:13 Pet -> primary-param-vs-member/A.cs:1:7
+  primary-param-vs-member/A.cs:3:9 Pet -> primary-param-vs-member/A.cs:1:7
+  primary-param-vs-member/A.cs:3:20 Cat -> primary-param-vs-member/A.cs:2:7
+  primary-param-vs-member/A.cs:3:31 Cat -> primary-param-vs-member/A.cs:2:7
+  primary-param-vs-member/A.cs:4:19 Speak -> primary-param-vs-member/A.cs:2:35
+  primary-param-vs-member/A.cs:5:13 Pet -> primary-param-vs-member/A.cs:1:7
+  primary-param-vs-member/A.cs:5:24 Pet -> primary-param-vs-member/A.cs:1:7
+  primary-param-vs-member/A.cs:6:17 Cat -> primary-param-vs-member/A.cs:2:7
+  primary-param-vs-member/A.cs:6:50 Speak -> primary-param-vs-member/A.cs:2:35
+private-base-outer
+  private-base-outer/A.cs:2:17 Base -> private-base-outer/A.cs:3:7
+  private-base-outer/A.cs:2:35 Log -> private-base-outer/A.cs:1:27
+  private-base-outer/A.cs:4:15 Log -> private-base-outer/A.cs:3:27
+private-nested-in-base
+  private-nested-in-base/A.cs:4:18 Node -> private-nested-in-base/A.cs:3:28
+  private-nested-in-base/A.cs:5:11 Base -> private-nested-in-base/A.cs:3:7
+  private-nested-in-base/A.cs:5:18 Node -> private-nested-in-base/A.cs:2:7
+private-overload-base
+  private-overload-base/A.cs:3:11 Base -> private-overload-base/A.cs:1:7
+  private-overload-base/A.cs:3:29 Run -> private-overload-base/A.cs:2:18
+private-overload
+  private-overload/A.cs:4:20 Log -> private-overload/A.cs:1:7
+  private-overload/A.cs:4:31 Write -> private-overload/A.cs:2:15
+private-prop-base
+  private-prop-base/A.cs:2:12 Size -> private-prop-base/A.cs:1:26
+  private-prop-base/A.cs:4:13 Base -> private-prop-base/A.cs:1:7
+  private-prop-base/A.cs:4:31 Size -> private-prop-base/A.cs:3:26
+private-vs-ext
+  private-vs-ext/A.cs:2:22 Run -> private-vs-ext/A.cs:1:26
+  private-vs-ext/A.cs:3:48 Job -> private-vs-ext/A.cs:1:7
+  private-vs-ext/A.cs:4:20 Job -> private-vs-ext/A.cs:1:7
+  private-vs-ext/A.cs:4:31 Run -> private-vs-ext/A.cs:3:39
+property-shadow-outer-method
+  property-shadow-outer-method/A.cs:2:38 Size -> property-shadow-outer-method/A.cs:2:18
+  property-shadow-outer-method/A.cs:2:72 Total -> property-shadow-outer-method/A.cs:1:49
+property-type-members-static-using
+  property-type-members-static-using/A.cs:1:16 Kind -> property-type-members-static-using/A.cs:2:20
+  property-type-members-static-using/A.cs:3:29 Kind -> property-type-members-static-using/A.cs:2:20
+  property-type-members-static-using/A.cs:3:38 Lo -> property-type-members-static-using/A.cs:2:27
+  property-type-members-static-using/A.cs:3:51 Kind -> property-type-members-static-using/A.cs:2:20
+  property-type-members-static-using/A.cs:3:67 Hi -> property-type-members-static-using/A.cs:2:31
+  property-type-members-static-using/A.cs:3:78 Lo -> property-type-members-static-using/A.cs:2:27
+query-into
+  query-into/A.cs:3:25 Dog -> query-into/A.cs:2:7
+  query-into/A.cs:3:74 g -> query-into/A.cs:3:17
+  query-into/A.cs:3:78 total -> query-into/A.cs:3:51
+  query-into/A.cs:4:15 Cat -> query-into/A.cs:1:7
+  query-into/A.cs:8:6 Speak -> query-into/A.cs:2:25
+queryable-chain
+  queryable-chain/A.cs:3:66 Page -> queryable-chain/A.cs:2:21
+  queryable-chain/A.cs:4:6 Page -> queryable-chain/A.cs:2:21
+  queryable-chain/A.cs:5:22 Page -> queryable-chain/A.cs:2:21
+records
+  records/A.cs:1:105 Animal -> records/A.cs:1:8
+  records/A.cs:1:158 Loud -> records/A.cs:1:52
+  records/A.cs:1:173 Cat -> records/A.cs:1:77
+  records/A.cs:1:231 Cat -> records/A.cs:1:77
+  records/A.cs:2:49 P -> records/A.cs:2:24
+  records/A.cs:3:20 Animal -> records/A.cs:1:8
+  records/A.cs:3:41 Cat -> records/A.cs:1:77
+  records/A.cs:3:63 Older -> records/A.cs:1:177
+  records/A.cs:3:71 Loud -> records/A.cs:1:143
+  records/A.cs:3:98 Cat -> records/A.cs:1:77
+  records/A.cs:3:119 Older -> records/A.cs:1:177
+  records/A.cs:3:140 Loud -> records/A.cs:1:52
+  records/A.cs:3:154 P -> records/A.cs:2:24
+  records/A.cs:3:162 Flip -> records/A.cs:2:51
+  records/A.cs:3:169 Flip -> records/A.cs:2:51
+  records/A.cs:3:194 P -> records/A.cs:2:24
+  records/A.cs:3:216 P -> records/A.cs:2:24
+  records/A.cs:3:240 Sum -> records/A.cs:2:83
+ref-mismatch
+  ref-mismatch/A.cs:2:40 V -> ref-mismatch/A.cs:1:7
+  ref-mismatch/A.cs:3:29 V -> ref-mismatch/A.cs:1:7
+  ref-mismatch/A.cs:4:3 V -> ref-mismatch/A.cs:1:7
+  ref-mismatch/A.cs:4:27 Eq -> ref-mismatch/A.cs:2:23
+  ref-mismatch/A.cs:5:5 Eq -> ref-mismatch/A.cs:3:15
+ref-overload-2
+  ref-overload-2/A.cs:1:66 V -> ref-overload-2/A.cs:1:7
+  ref-overload-2/A.cs:1:119 V -> ref-overload-2/A.cs:1:7
+  ref-overload-2/A.cs:1:172 V -> ref-overload-2/A.cs:1:7
+  ref-overload-2/A.cs:2:10 V -> ref-overload-2/A.cs:1:7
+  ref-overload-2/A.cs:2:34 Eq -> ref-overload-2/A.cs:1:37
+  ref-overload-2/A.cs:2:53 Eq -> ref-overload-2/A.cs:1:145
+ref-overload
+  ref-overload/A.cs:3:25 F -> ref-overload/A.cs:1:25
+  ref-overload/A.cs:4:4 F -> ref-overload/A.cs:2:15
+ref-reassign-call
+  ref-reassign-call/A.cs:5:14 Lib -> ref-reassign-call/A.cs:2:7
+  ref-reassign-call/A.cs:5:18 Go -> ref-reassign-call/A.cs:2:31
+ref-reassign-while
+  ref-reassign-while/A.cs:4:14 Lib -> ref-reassign-while/A.cs:1:7
+  ref-reassign-while/A.cs:4:18 Go -> ref-reassign-while/A.cs:1:31
+ref-reassign
+  ref-reassign/A.cs:4:14 Lib -> ref-reassign/A.cs:1:7
+  ref-reassign/A.cs:4:18 Go -> ref-reassign/A.cs:1:31
+ref-struct-in
+  ref-struct-in/A.cs:2:30 V -> ref-struct-in/A.cs:1:8
+  ref-struct-in/A.cs:2:53 V -> ref-struct-in/A.cs:1:8
+  ref-struct-in/A.cs:2:90 V -> ref-struct-in/A.cs:1:8
+  ref-struct-in/A.cs:3:10 V -> ref-struct-in/A.cs:1:8
+  ref-struct-in/A.cs:3:17 G -> ref-struct-in/A.cs:2:85
+  ref-struct-in/A.cs:4:5 F -> ref-struct-in/A.cs:2:25
+ref-ternary
+  ref-ternary/A.cs:4:14 Lib -> ref-ternary/A.cs:1:7
+  ref-ternary/A.cs:4:18 Go -> ref-ternary/A.cs:1:31
+sb-constraint
+  sb-constraint/A.cs:2:96 INode -> sb-constraint/A.cs:1:11
+static-abstract
+  static-abstract/A.cs:2:14 IParse -> static-abstract/A.cs:1:11
+  static-abstract/A.cs:2:42 Num -> static-abstract/A.cs:2:8
+  static-abstract/A.cs:3:47 IParse -> static-abstract/A.cs:1:11
+  static-abstract/A.cs:3:62 Parse -> static-abstract/A.cs:1:61
+  static-abstract/A.cs:3:83 P -> static-abstract/A.cs:3:22
+  static-abstract/A.cs:3:85 Num -> static-abstract/A.cs:2:8
+  static-abstract/A.cs:3:95 Go -> static-abstract/A.cs:2:86
+  static-abstract/A.cs:3:101 Num -> static-abstract/A.cs:2:8
+  static-abstract/A.cs:3:105 Parse -> static-abstract/A.cs:2:46
+  static-abstract/A.cs:3:116 Go -> static-abstract/A.cs:2:86
+static-ctx-overload
+  static-ctx-overload/A.cs:2:29 A -> static-ctx-overload/A.cs:1:7
+  static-ctx-overload/A.cs:2:44 Go -> static-ctx-overload/A.cs:1:59
+  static-ctx-overload/A.cs:3:5 A -> static-ctx-overload/A.cs:1:7
+  static-ctx-overload/A.cs:3:7 Go -> static-ctx-overload/A.cs:1:30
+static-instance-same-name
+  static-instance-same-name/A.cs:1:29 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:1:63 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:1:99 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:1:140 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:1:152 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:2:33 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:2:50 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:2:59 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:3:13 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:3:45 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:3:51 Mix -> static-instance-same-name/A.cs:1:35
+  static-instance-same-name/A.cs:4:9 Mix -> static-instance-same-name/A.cs:1:69
+  static-instance-same-name/A.cs:5:3 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:5:9 Blend -> static-instance-same-name/A.cs:1:146
+  static-instance-same-name/A.cs:6:7 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:6:15 Mix -> static-instance-same-name/A.cs:1:105
+  static-instance-same-name/A.cs:7:3 Color -> static-instance-same-name/A.cs:1:7
+  static-instance-same-name/A.cs:7:22 Blend -> static-instance-same-name/A.cs:2:39
+stream-length
+  stream-length/A.cs:3:34 F -> stream-length/A.cs:2:15
+  stream-length/A.cs:4:5 F -> stream-length/A.cs:2:15
+string-remove
+  string-remove/A.cs:3:22 F -> string-remove/A.cs:2:15
+  string-remove/A.cs:4:6 F -> string-remove/A.cs:2:15
+string-to-enumerable
+  string-to-enumerable/A.cs:3:14 F -> string-to-enumerable/A.cs:1:25
+strings-in-strings
+  strings-in-strings/A.cs:4:10 Row -> strings-in-strings/A.cs:1:14
+  strings-in-strings/A.cs:4:24 Row -> strings-in-strings/A.cs:1:14
+  strings-in-strings/A.cs:5:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:6:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:7:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:8:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:9:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:9:28 Text -> strings-in-strings/A.cs:1:59
+  strings-in-strings/A.cs:9:58 Text -> strings-in-strings/A.cs:1:59
+  strings-in-strings/A.cs:10:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:10:64 Text -> strings-in-strings/A.cs:1:59
+  strings-in-strings/A.cs:11:5 Say -> strings-in-strings/A.cs:3:8
+  strings-in-strings/A.cs:11:34 Text -> strings-in-strings/A.cs:1:59
+  strings-in-strings/A.cs:13:14 Row -> strings-in-strings/A.cs:1:14
+  strings-in-strings/A.cs:13:26 Say -> strings-in-strings/A.cs:3:8
+structs-in-parts
+  structs-in-parts/A.cs:3:43 Reader -> structs-in-parts/A.cs:1:27
+  structs-in-parts/A.cs:3:57 Writer -> structs-in-parts/A.cs:2:36
+  structs-in-parts/A.cs:3:66 Put -> structs-in-parts/A.cs:2:57
+  structs-in-parts/A.cs:3:72 Next -> structs-in-parts/A.cs:1:47
+switch-section-locals
+  switch-section-locals/A.cs:3:13 Dog -> switch-section-locals/A.cs:2:7
+  switch-section-locals/A.cs:4:40 Cat -> switch-section-locals/A.cs:1:7
+  switch-section-locals/A.cs:4:61 Speak -> switch-section-locals/A.cs:1:25
+  switch-section-locals/A.cs:5:24 Cat -> switch-section-locals/A.cs:1:7
+  switch-section-locals/A.cs:6:12 Speak -> switch-section-locals/A.cs:1:25
+switch-tuple
+  switch-tuple/A.cs:2:20 Cat -> switch-tuple/A.cs:1:7
+  switch-tuple/A.cs:2:27 Dog -> switch-tuple/A.cs:1:45
+  switch-tuple/A.cs:2:118 Speak -> switch-tuple/A.cs:1:63
+  switch-tuple/A.cs:2:151 Dog -> switch-tuple/A.cs:1:45
+  switch-tuple/A.cs:2:168 Speak -> switch-tuple/A.cs:1:63
+  switch-tuple/A.cs:2:179 Speak -> switch-tuple/A.cs:1:25
+  switch-tuple/A.cs:2:212 Cat -> switch-tuple/A.cs:1:7
+  switch-tuple/A.cs:2:220 Cat -> switch-tuple/A.cs:1:7
+  switch-tuple/A.cs:2:232 Speak -> switch-tuple/A.cs:1:25
+  switch-tuple/A.cs:2:251 Cat -> switch-tuple/A.cs:1:7
+  switch-tuple/A.cs:2:278 Cat -> switch-tuple/A.cs:1:7
+  switch-tuple/A.cs:2:312 Speak -> switch-tuple/A.cs:1:25
+  switch-tuple/A.cs:2:335 Cat -> switch-tuple/A.cs:1:7
+target-new-args
+  target-new-args/A.cs:1:86 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:1:120 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:2:27 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:2:66 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:2:91 In -> target-new-args/A.cs:1:91
+  target-new-args/A.cs:2:104 N -> target-new-args/A.cs:1:63
+  target-new-args/A.cs:2:113 All -> target-new-args/A.cs:1:125
+  target-new-args/A.cs:2:151 F -> target-new-args/A.cs:2:25
+  target-new-args/A.cs:2:157 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:2:176 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:2:192 Opt -> target-new-args/A.cs:1:7
+  target-new-args/A.cs:2:219 Opt -> target-new-args/A.cs:1:7
+ternary-iface
+  ternary-iface/A.cs:1:42 IT -> ternary-iface/A.cs:1:11
+  ternary-iface/A.cs:1:86 IT -> ternary-iface/A.cs:1:11
+  ternary-iface/A.cs:2:46 T1 -> ternary-iface/A.cs:1:37
+  ternary-iface/A.cs:2:54 IT -> ternary-iface/A.cs:1:11
+  ternary-iface/A.cs:2:61 T2 -> ternary-iface/A.cs:1:81
+  ternary-iface/A.cs:2:69 Go -> ternary-iface/A.cs:1:23
+  ternary-iface/A.cs:3:3 IT -> ternary-iface/A.cs:1:11
+  ternary-iface/A.cs:3:18 T1 -> ternary-iface/A.cs:1:37
+  ternary-iface/A.cs:3:29 T2 -> ternary-iface/A.cs:1:81
+  ternary-iface/A.cs:3:37 Go -> ternary-iface/A.cs:1:23
+  ternary-iface/A.cs:4:23 T1 -> ternary-iface/A.cs:1:37
+  ternary-iface/A.cs:4:30 IT -> ternary-iface/A.cs:1:11
+  ternary-iface/A.cs:4:37 T2 -> ternary-iface/A.cs:1:81
+  ternary-iface/A.cs:4:50 Go -> ternary-iface/A.cs:1:23
+  ternary-iface/A.cs:5:31 IT -> ternary-iface/A.cs:1:11
+  ternary-iface/A.cs:5:38 T1 -> ternary-iface/A.cs:1:37
+  ternary-iface/A.cs:5:53 T2 -> ternary-iface/A.cs:1:81
+  ternary-iface/A.cs:5:63 Go -> ternary-iface/A.cs:1:23
+ternary-types
+  ternary-types/A.cs:2:13 Animal -> ternary-types/A.cs:1:7
+  ternary-types/A.cs:3:27 Animal -> ternary-types/A.cs:1:7
+  ternary-types/A.cs:4:17 Dog -> ternary-types/A.cs:2:7
+  ternary-types/A.cs:7:18 Dog -> ternary-types/A.cs:2:7
+  ternary-types/A.cs:7:25 Animal -> ternary-types/A.cs:1:7
+  ternary-types/A.cs:7:47 F -> ternary-types/A.cs:3:25
+  ternary-types/A.cs:8:5 F -> ternary-types/A.cs:6:15
+  ternary-types/A.cs:9:5 F -> ternary-types/A.cs:3:25
+  ternary-types/A.cs:10:5 F -> ternary-types/A.cs:6:15
+text-handlers
+  text-handlers/A.cs:6:25 Handler -> text-handlers/A.cs:3:19
+  text-handlers/A.cs:11:19 Write -> text-handlers/A.cs:5:15
+  text-handlers/A.cs:11:31 Write -> text-handlers/A.cs:6:15
+  text-handlers/A.cs:11:47 Write -> text-handlers/A.cs:5:15
+  text-handlers/A.cs:11:60 Other -> text-handlers/A.cs:8:15
+  text-handlers/A.cs:11:76 Third -> text-handlers/A.cs:9:15
+  text-handlers/A.cs:11:92 Other -> text-handlers/A.cs:7:15
+the-other-side-of-a-choice
+  the-other-side-of-a-choice/A.cs:2:13 Cat -> the-other-side-of-a-choice/A.cs:1:7
+  the-other-side-of-a-choice/A.cs:3:38 Speak -> the-other-side-of-a-choice/A.cs:1:25
+  the-other-side-of-a-choice/A.cs:3:60 Cat -> the-other-side-of-a-choice/A.cs:1:7
+  the-other-side-of-a-choice/A.cs:3:81 Speak -> the-other-side-of-a-choice/A.cs:1:25
+  the-other-side-of-a-choice/A.cs:4:41 Speak -> the-other-side-of-a-choice/A.cs:1:25
+  the-other-side-of-a-choice/A.cs:4:67 Cat -> the-other-side-of-a-choice/A.cs:1:7
+  the-other-side-of-a-choice/A.cs:4:88 Speak -> the-other-side-of-a-choice/A.cs:1:25
+timespan-div
+  timespan-div/A.cs:3:36 F -> timespan-div/A.cs:2:15
+top-level-leak
+  top-level-leak/Top.cs:1:17 Store -> top-level-leak/Top.cs:3:7
+  top-level-leak/Top.cs:2:7 Save -> top-level-leak/Top.cs:3:27
+  top-level-leak/Top.cs:5:11 Shelf -> top-level-leak/Top.cs:4:7
+  top-level-leak/Top.cs:5:50 Save -> top-level-leak/Top.cs:4:27
+tuples
+  tuples/A.cs:2:18 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:2:40 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:2:83 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:2:94 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:3:68 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:3:79 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:4:14 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:4:23 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:5:10 P -> tuples/A.cs:2:7
+  tuples/A.cs:5:26 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:5:31 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:5:54 Pair -> tuples/A.cs:4:32
+  tuples/A.cs:5:64 Speak -> tuples/A.cs:1:25
+  tuples/A.cs:5:75 Speak -> tuples/A.cs:1:63
+  tuples/A.cs:5:84 Pair -> tuples/A.cs:4:32
+  tuples/A.cs:5:95 Speak -> tuples/A.cs:1:63
+  tuples/A.cs:5:104 Pair -> tuples/A.cs:4:32
+  tuples/A.cs:5:117 Speak -> tuples/A.cs:1:25
+  tuples/A.cs:6:22 Speak -> tuples/A.cs:1:25
+  tuples/A.cs:6:33 Speak -> tuples/A.cs:1:63
+  tuples/A.cs:6:72 Speak -> tuples/A.cs:1:25
+  tuples/A.cs:6:83 Speak -> tuples/A.cs:1:63
+  tuples/A.cs:6:95 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:6:102 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:6:118 Speak -> tuples/A.cs:1:63
+  tuples/A.cs:6:129 Speak -> tuples/A.cs:1:25
+  tuples/A.cs:7:5 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:7:11 Dog -> tuples/A.cs:1:45
+  tuples/A.cs:7:16 Cat -> tuples/A.cs:1:7
+  tuples/A.cs:7:65 Speak -> tuples/A.cs:1:25
+  tuples/A.cs:7:97 Speak -> tuples/A.cs:1:63
+two-limits
+  two-limits/A.cs:3:38 IA -> two-limits/A.cs:1:11
+  two-limits/A.cs:3:42 IB -> two-limits/A.cs:2:11
+  two-limits/A.cs:3:49 Run -> two-limits/A.cs:2:21
+  two-limits/A.cs:4:6 Run -> two-limits/A.cs:2:21
+  two-limits/A.cs:5:6 Run -> two-limits/A.cs:1:21
+two-using-static-one-outside
+  two-using-static-one-outside/B.cs:1:45 Fake -> two-using-static-one-outside/A.cs:1:92
+type-named-as-method
+  type-named-as-method/A.cs:3:41 Rate -> type-named-as-method/A.cs:3:17
+  type-named-as-method/A.cs:3:59 Rate -> type-named-as-method/A.cs:2:7
+  type-named-as-method/A.cs:3:64 Of -> type-named-as-method/A.cs:2:32
+  type-named-as-method/A.cs:3:70 Rate -> type-named-as-method/A.cs:2:7
+type-pattern-vs-property
+  type-pattern-vs-property/A.cs:2:13 Cat -> type-pattern-vs-property/A.cs:1:7
+  type-pattern-vs-property/A.cs:3:28 Cat -> type-pattern-vs-property/A.cs:1:7
+type-vs-object
+  type-vs-object/A.cs:2:103 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:3:4 P -> type-vs-object/A.cs:1:106
+  type-vs-object/A.cs:4:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:5:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:6:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:7:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:8:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:9:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:10:4 P -> type-vs-object/A.cs:1:137
+  type-vs-object/A.cs:11:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:12:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:13:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:14:4 P -> type-vs-object/A.cs:1:106
+  type-vs-object/A.cs:15:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:16:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:17:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:18:4 P -> type-vs-object/A.cs:1:106
+  type-vs-object/A.cs:19:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:19:13 M -> ? -- drawn to type-vs-object/A.cs:2:8
+  type-vs-object/A.cs:20:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:21:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:22:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:23:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:24:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:25:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:26:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:27:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:28:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:29:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:30:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:31:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:32:4 P -> type-vs-object/A.cs:1:137
+  type-vs-object/A.cs:33:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:34:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:35:4 P -> type-vs-object/A.cs:1:25
+  type-vs-object/A.cs:36:4 P -> type-vs-object/A.cs:1:81
+  type-vs-object/A.cs:37:4 P -> type-vs-object/A.cs:1:53
+  type-vs-object/A.cs:38:4 P -> type-vs-object/A.cs:1:53
+unreferenced-project
+  unreferenced-project/App/A.cs:1:114 Fill -> unreferenced-project/App/A.cs:1:57
+using-alias-shadows-nested
+  using-alias-shadows-nested/A.cs:1:17 Row -> using-alias-shadows-nested/A.cs:2:21
+  using-alias-shadows-nested/A.cs:2:57 Entry -> using-alias-shadows-nested/A.cs:2:47
+  using-alias-shadows-nested/A.cs:2:82 Entry -> using-alias-shadows-nested/A.cs:2:21
+using-order
+  using-order/A.cs:1:22 Bar -> using-order/A.cs:2:21
+  using-order/A.cs:3:79 Foo -> using-order/A.cs:3:21
+  using-order/A.cs:3:83 Go -> using-order/A.cs:3:46
+  using-order/A.cs:4:37 Foo -> using-order/A.cs:2:21
+  using-order/A.cs:4:41 Go -> using-order/A.cs:2:46
+  using-order/A.cs:5:29 Foo -> using-order/A.cs:3:21
+  using-order/A.cs:5:56 Foo -> using-order/A.cs:3:21
+  using-order/A.cs:5:60 Go -> using-order/A.cs:3:46
+usingstatic
+  usingstatic/A.cs:1:23 Tools -> usingstatic/A.cs:2:28
+  usingstatic/A.cs:3:30 T2 -> usingstatic/A.cs:2:201
+  usingstatic/A.cs:3:49 Tone -> usingstatic/A.cs:2:286
+  usingstatic/A.cs:3:105 Rate -> usingstatic/A.cs:2:258
+  usingstatic/A.cs:3:124 Max -> usingstatic/A.cs:2:89
+  usingstatic/A.cs:3:129 Say -> usingstatic/A.cs:3:70
+  usingstatic/A.cs:3:140 Inner -> usingstatic/A.cs:2:148
+  usingstatic/A.cs:3:146 Go -> usingstatic/A.cs:2:175
+  usingstatic/A.cs:3:160 Lo -> usingstatic/A.cs:2:293
+  usingstatic/A.cs:4:23 Say -> usingstatic/A.cs:2:225
+utf8-literal
+  utf8-literal/A.cs:3:14 F -> utf8-literal/A.cs:2:15
+variables-that-hold-functions
+  variables-that-hold-functions/A.cs:9:9 Should -> variables-that-hold-functions/A.cs:2:21
+  variables-that-hold-functions/A.cs:11:9 Should -> variables-that-hold-functions/A.cs:3:24
+  variables-that-hold-functions/A.cs:13:9 Should -> variables-that-hold-functions/A.cs:4:22
+  variables-that-hold-functions/A.cs:14:7 Should -> variables-that-hold-functions/A.cs:4:22
+what-stands-before-a-question-mark
+  what-stands-before-a-question-mark/A.cs:4:36 C -> what-stands-before-a-question-mark/A.cs:12:14
+  what-stands-before-a-question-mark/A.cs:5:55 IGlobal -> what-stands-before-a-question-mark/A.cs:4:18
+  what-stands-before-a-question-mark/A.cs:11:26 IProfile -> what-stands-before-a-question-mark/A.cs:10:18
+  what-stands-before-a-question-mark/A.cs:14:18 Fs -> what-stands-before-a-question-mark/A.cs:5:14
+  what-stands-before-a-question-mark/A.cs:14:21 IGlobal -> what-stands-before-a-question-mark/A.cs:4:18
+  what-stands-before-a-question-mark/A.cs:14:34 C -> what-stands-before-a-question-mark/A.cs:12:14
+  what-stands-before-a-question-mark/A.cs:14:67 Go -> what-stands-before-a-question-mark/A.cs:4:33
+  what-stands-before-a-question-mark/A.cs:15:5 IProfile -> what-stands-before-a-question-mark/A.cs:10:18
+  what-stands-before-a-question-mark/A.cs:15:17 IConf -> what-stands-before-a-question-mark/A.cs:11:18
+  what-stands-before-a-question-mark/A.cs:16:12 Allow -> what-stands-before-a-question-mark/A.cs:10:35
+  what-stands-before-a-question-mark/A.cs:16:27 Allow -> what-stands-before-a-question-mark/A.cs:10:35
+  what-stands-before-a-question-mark/A.cs:17:27 Map -> what-stands-before-a-question-mark/A.cs:10:66
+  what-stands-before-a-question-mark/A.cs:17:40 Map -> what-stands-before-a-question-mark/A.cs:10:66
+  what-stands-before-a-question-mark/A.cs:18:20 Allow -> what-stands-before-a-question-mark/A.cs:10:35
+  what-stands-before-a-question-mark/A.cs:19:14 Allow -> what-stands-before-a-question-mark/A.cs:10:35
+  what-stands-before-a-question-mark/A.cs:20:23 Allow -> what-stands-before-a-question-mark/A.cs:10:35

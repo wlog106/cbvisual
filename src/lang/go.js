@@ -791,7 +791,6 @@ export function analyseGo(table) {
             env,
           );
         case 'ERROR': // the grammar lost its way here, so whatever it saw may not be there
-        case 'comment':
         case 'interpreted_string_literal':
         case 'raw_string_literal':
         case 'label_name':
@@ -813,7 +812,7 @@ export function analyseGo(table) {
       };
       for (const c of body.k) {
         if (c.t === 'keyed_element') {
-          const [key, val] = c.k.filter((x) => x.t !== 'comment');
+          const [key, val] = c.k;
           const kid = key?.t === 'literal_element' ? key.k[0] : key;
           const name = kid?.t === 'identifier' ? text(kid) : null;
           // Of a type from outside we do not know whether it is a struct or a map. But a struct's
@@ -821,7 +820,7 @@ export function analyseGo(table) {
           const isField = name !== null && (u ? u.k === STRUCT : !(t?.k === 'q' && /^\p{Ll}/u.test(name)));
           if (key && !isField) item(key, u?.key || null);
           if (val) item(val, isField && u ? u.fields.get(name) : et);
-        } else if (c.t !== 'comment') item(c, et);
+        } else item(c, et);
       }
     };
 

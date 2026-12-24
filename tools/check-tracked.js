@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const MAX = 400_000; // bytes; larger files here have always been generated ones
+const MADE = new Set(['src/lang/csharp-library.txt']); // what .NET itself has, written by tools/csharp-library/make.js
 const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'])
   .toString()
   .split('\0')
@@ -13,7 +14,7 @@ for (const f of files) {
   if (!fs.existsSync(f)) continue;
   const { size } = fs.statSync(f);
   if (/(^|\/)data\.json$|\.map\.html$/.test(f)) bad.push(`${f}: looks like a generated map`);
-  else if (size > MAX) bad.push(`${f}: ${size} bytes is too large to be written by hand`);
+  else if (size > MAX && !MADE.has(f)) bad.push(`${f}: ${size} bytes is too large to be written by hand`);
   else if (/\.html?$/.test(f) && /id="cbv-data"[^>]*>[\w+/=]{100}/.test(fs.readFileSync(f, 'utf8')))
     bad.push(`${f}: contains map data`);
 }

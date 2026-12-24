@@ -28,7 +28,8 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.
 - C# goes by namespace and not by file, so it has two passes of its own: `csharp-declare.js` reads what there is,
   `csharp.js` what the code says, with `csharp-calls.js` for overloads, `csharp-types.js` for what can be given for what,
-  `csharp-names.js` for what a name means, `csharp-library.js` for .NET's own types, `csharp-if.js` for project files.
+  `csharp-names.js` for what a name means, `csharp-library.js` for .NET's own types (`csharp-library.txt`, made by
+  `tools/csharp-library/make.js`), `csharp-if.js` for project files, `csharp-mend.js` for what the grammar misreads.
 - `src/git.js` is the only file that runs git, with everything switched off that could run other programs. `src/diff.js`
   finds changed lines, `src/history.js` when and how often files changed, `src/serve.js` serves the live map.
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.
@@ -49,7 +50,8 @@ npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed,
 ```
 
 A wrong or missing arrow becomes a case in `test/resolution.test.js`; `check()` there also reads the files in reverse,
-for their order must not matter. How right the arrows are is measured against the
+for their order must not matter. For C# it becomes a small program in `test/csharp/cases.txt`: where its arrows go is
+written into `arrows.txt` by the compiler (`tools/accuracy/csharp-cases.js`). How right the arrows are is measured against the
 compilers: `tools/compare-go.js` for Go, `tools/accuracy/run.js` for the others. The commands are at the
 top of each. CI fails below their limits; raise the limits when the numbers go up.
 
