@@ -556,6 +556,10 @@ test('c#: half a file is no reason to stop', async () => {
   assert.ok(sources.length > 10);
   for (const [file, src] of programs())
     if (file.endsWith('.cs')) sources.push({ path: file, dir: file.slice(0, file.lastIndexOf('/')), lang: 'csharp', cls: CLASS.code, src }); // prettier-ignore
+  // Names that belong to a method and to a field at once.
+  const twice =
+    'partial class A { partial void Go(); int Go; object GetEnumerator; void M() { foreach (var a in this) a.Go(); } }';
+  await arrowsOf([{ path: 'a.cs', dir: '', lang: 'csharp', cls: CLASS.code, src: twice }], []);
   const at = (src) => Math.floor(rnd() * src.length);
   const damaged = (src) => {
     const cut = at(src);

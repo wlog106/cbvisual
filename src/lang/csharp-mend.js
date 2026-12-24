@@ -115,6 +115,15 @@ function opening(src, end) {
 /** What ends with a whole expression, which goes before `?.` in the grammar and after it in the language. */
 const LOOSE = new Set(['binary_expression', 'cast_expression', 'prefix_unary_expression', 'await_expression']);
 const lastOf = (n) => field(n, 'right') || field(n, 'value') || n.k.at(-1);
+/** The last part of what goes before: b in a ?? b, and in x is a or b. null where a pattern ends with something else. */
+function endOf(n) {
+  let last = lastOf(n);
+  while (LOOSE.has(last.t) || (/_pattern$/.test(last.t) && last.k.length)) {
+    if (/^(declaration|recursive|type|var|list)_pattern$/.test(last.t)) return null;
+    last = lastOf(last);
+  }
+  return /_pattern$/.test(last.t) ? null : last;
+}
 /** What a chain of dots and brackets starts with, one step down: a.b() -> a.b -> a. */
 const headOf = (n) => {
   if (n.t === 'conditional_access_expression') return field(n, 'condition');
@@ -132,6 +141,12 @@ function asValue(n) {
   if (n.t !== 'qualified_name') return n;
   const [on, name] = [asValue(field(n, 'qualifier')), field(n, 'name')];
   return Object.assign(n, { t: 'member_access_expression', k: [Object.assign(on, { f: 'expression', p: n }), name] });
+}
+/** And the other way round. */
+function asType(n) {
+  if (n.t !== 'member_access_expression') return n;
+  const [on, name] = [asType(field(n, 'expression')), field(n, 'name')];
+  return Object.assign(n, { t: 'qualified_name', k: [Object.assign(on, { f: 'qualifier', p: n }), name] });
 }
 const sum = (n, left, right) =>
   Object.assign(n, { t: 'binary_expression', k: [Object.assign(left, { f: 'left', p: n }), Object.assign(right, { f: 'right', p: n })] }); // prettier-ignore
@@ -152,31 +167,105 @@ function summed(n, src) {
   sum(n, left, lastOf(value));
 }
 
+/** In `all?[0].Name` the brackets ask for one of many. The grammar has the same for `[a, b]`, which makes a list. */
+function isMaking(n) {
+  let c = n;
+  while (c.p && headOf(c.p) === c) c = c.p;
+  const isAsked = c.p?.t === 'conditional_access_expression';
+  const isKey = c === n && c.p?.t === 'assignment_expression' && c.f === 'left' && c.p.p?.t === 'initializer_expression';
+  return !isAsked && !isKey;
+}
+/** `x is not Shop<int> && y`: a pattern ends before `&&`, and what is written with < > in one is a type. */
+function matched(n) {
+  const [first] = n.k;
+  if (first?.t === 'binary_expression') {
+    let leaf = first;
+    while (leaf.t === 'binary_expression' && field(leaf, 'left')) leaf = field(leaf, 'left');
+    let whole = n;
+    while (whole.p && whole.t !== 'is_pattern_expression') whole = whole.p;
+    const isEnd = whole.t === 'is_pattern_expression' && whole.p && whole.e === n.e;
+    if (!isEnd || leaf === first) return;
+    const [isIn, f] = [leaf.p, leaf.f];
+    put(first, whole, whole.p, whole.f);
+    put(leaf, first, n, null);
+    put(whole, leaf, isIn, f);
+    for (let x = n; x !== isIn; x = x.p) x.e = leaf.e;
+    for (let x = isIn; x !== first.p; x = x.p) x.s = whole.s;
+  }
+  const [said] = n.k;
+  if (said?.t === 'generic_name' || (said?.t === 'member_access_expression' && field(said, 'name')?.t === 'generic_name'))
+    Object.assign(n, { t: 'type_pattern', k: [asType(said)] });
+}
+/** Shop < T as the type Shop<T> that it is, put in the place of the name. null if it is something else. */
+function generic(name, of, src) {
+  if (!/^(qualified_name|member_access_expression|identifier)$/.test(name?.t)) return null;
+  const last = name.t === 'identifier' ? name : field(name, 'name');
+  if (last?.t !== 'identifier' || src.slice(last.e, of.s).trim() !== '<') return null;
+  const e = src.indexOf('>', of.e) + 1;
+  const whole = { t: 'generic_name', s: last.s, e };
+  put(whole, last, last.p, last.f);
+  const list = { t: 'type_argument_list', s: src.indexOf('<', last.e), e, f: null, p: whole, k: [asType(of)] };
+  Object.assign(of, { p: list, f: null });
+  whole.k = [Object.assign(last, { p: whole, f: null }), list];
+  return whole;
+}
+/** `x is Shop<T> && y` is no `((x is Shop) < T) > &&y`. */
+function compared(n, src) {
+  const [less, both] = [field(n, 'left'), field(n, 'right')];
+  if (both?.t !== 'prefix_unary_expression' || both.k[0]?.t !== 'prefix_unary_expression' || src.slice(both.s, both.s + 2) !== '&&') return; // prettier-ignore
+  const [whole, of] = less?.t === 'binary_expression' ? [field(less, 'left'), field(less, 'right')] : [];
+  if (!of || !/^is_(pattern_)?expression$/.test(whole.t)) return;
+  const type = generic(whole.t === 'is_expression' ? field(whole, 'right') : endOf(whole), of, src);
+  if (!type) return;
+  for (let x = type.p; x !== less; x = x.p) x.e = type.e;
+  sum(n, whole, both.k[0].k[0]);
+}
+/** And in `foreach (Shop<T> shop in all)` nothing is compared. */
+function looped(n, src) {
+  const both = field(n, 'left');
+  const [less, name] = both.t === 'binary_expression' ? [field(both, 'left'), field(both, 'right')] : [];
+  if (less?.t !== 'binary_expression' || name?.t !== 'identifier') return;
+  const [on, of] = [field(less, 'left'), field(less, 'right')];
+  const type = generic(on, of, src);
+  if (!type) return;
+  // Of A.Shop<T> all is the type, and not only its last name.
+  const whole = on === type.k[0] ? type : asType(Object.assign(on, { e: type.e }));
+  n.k.splice(n.k.indexOf(both), 1, Object.assign(whole, { p: n, f: 'type' }), Object.assign(name, { p: n, f: 'left' }));
+}
+
 /**
  * The grammar reads `a ?? b?.C()` as `(a ?? b)?.C()`, and `!b?.C` as `(!b)?.C`. Here all goes where it belongs. A whole
  * chain with a question mark in it may give null: that is what `isMaybe` says.
  */
 export function regroup(root, src) {
   const sums = [];
+  const signs = [];
+  const loops = [];
+  const patterns = [];
+  const lists = [];
   const next = [root]; // a list, for long sums are deep trees
   while (next.length) {
-    let n = next.pop();
+    const n = next.pop();
     if (n.t === 'declaration_expression' || n.t === 'cast_expression') sums.push(n);
+    if (n.t === 'binary_expression') signs.push(n);
+    if (n.t === 'foreach_statement' && !field(n, 'type')) loops.push(n);
+    if (n.t === 'constant_pattern') patterns.push(n);
+    if (n.t === 'element_binding_expression') lists.push(n);
     let c = n;
     let head = headOf(c);
-    // *a.b is *(a.b) as well.
-    const isAhead = () => (c.t === 'conditional_access_expression' ? LOOSE.has(head.t) : head.t === 'prefix_unary_expression' && src[head.s] === '*'); // prettier-ignore
+    // *a.b is *(a.b) as well, and `x is Kind.A or Kind.B` is no B of something.
+    const isAhead = () => head.t === 'is_pattern_expression' || (c.t === 'conditional_access_expression' ? LOOSE.has(head.t) : head.t === 'prefix_unary_expression' && src[head.s] === '*'); // prettier-ignore
     while (head && !isAhead()) head = headOf((c = head));
-    if (head && n.p) {
-      let last = lastOf(head);
-      while (LOOSE.has(last.t)) last = lastOf(last);
+    const last = head && n.p && endOf(head);
+    if (last) {
       const [isIn, f, headF] = [last.p, last.f, head.f];
       put(head, n, n.p, n.f);
       put(n, last, isIn, f);
       put(last, head, c, headF);
       for (let x = c; x !== isIn; x = x.p) x.s = last.s;
       for (let x = isIn; x !== head.p; x = x.p) x.e = n.e;
-      n = head;
+      next.push(head); // and once more from there
+      continue;
     }
     if (n.t === 'conditional_access_expression') {
       let top = n;
@@ -186,5 +275,9 @@ export function regroup(root, src) {
     next.push(...n.k);
   }
   for (const n of sums) summed(n, src);
+  for (const n of signs) compared(n, src);
+  for (const n of loops) looped(n, src);
+  for (const n of patterns) matched(n);
+  for (const n of lists) if (isMaking(n)) n.t = 'collection_expression';
   return root;
 }

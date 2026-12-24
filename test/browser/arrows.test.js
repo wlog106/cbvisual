@@ -19,7 +19,14 @@ for (const repo of ['own', 'big']) {
             const inside = (r) => Math.min(r.x + r.w, cam.w - cam.inset.r) > Math.max(r.x, 0) && r.y + r.h > 0 && r.y < cam.h;
             const box = cam.rect(area);
             const closer = cam.k / cam.fit(cbv.root)[2] > 1.5;
-            const large = closer && Math.max(box.w / (cam.w - cam.inset.r), box.h / cam.h) > 0.75;
+            // Beside a narrow area there may be a larger one, and arrows in that are in nobody's way.
+            const visible = (n) => {
+              const r = cam.rect(n);
+              const along = (from, size, all) => Math.max(0, Math.min(from + size, all) - Math.max(from, 0));
+              return along(r.x, r.w, cam.w - cam.inset.r) * along(r.y, r.h, cam.h);
+            };
+            const isMain = cbv.root.regions.every((n) => visible(n) <= visible(area));
+            const large = closer && isMain && Math.max(box.w / (cam.w - cam.inset.r), box.h / cam.h) > 0.75;
             const inArea = (n) => {
               for (let p = n; p; p = p.parent) if (p === area) return true;
               return false;

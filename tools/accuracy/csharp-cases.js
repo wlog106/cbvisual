@@ -19,11 +19,19 @@ const ARROWS = path.join(here, '../../test/csharp/arrows.txt');
 const PROJECT =
   '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>\n';
 
-/** path -> text, for all programs: each has a folder of its own. `=== name` starts one, `--- file` a file in it. */
+/** The programs that an older compiler reads in another way: name -> the first C# that has it right. */
+const since = new Map();
+/**
+ * path -> text, for all programs: each has a folder of its own. `=== name` starts one, `=== name (C# 13)` one that needs
+ * a compiler of that year, and `--- file` a file in it.
+ */
 export function programs() {
   const files = new Map();
   for (const part of fs.readFileSync(CASES, 'utf8').split(/^=== /m).slice(1)) {
-    const [name, ...lines] = part.split('\n');
+    const [title, ...lines] = part.split('\n');
+    const [, name, version] = /^(\S+)(?: \(C# (\d+)\))?$/.exec(title) || [];
+    if (!name) throw new Error(`What is this program called? ${title}`);
+    if (version) since.set(name, Number(version));
     const [first, ...others] = lines.join('\n').split(/^--- /m);
     const list = first.trim() ? [['A.cs', first]] : [];
     for (const f of others) list.push([f.slice(0, f.indexOf('\n')).trim(), f.slice(f.indexOf('\n') + 1)]);
@@ -118,7 +126,9 @@ const asked = () =>
 function contradictions(said) {
   const kept = saidIn(fs.readFileSync(ARROWS, 'utf8'));
   const text = (to) => to?.join(' or ') || 'nothing';
+  const now = parseInt(execFileSync('dotnet', ['--version'], { encoding: 'utf8' })) + 4; // .NET 8 has C# 12
   return [...new Set([...kept.keys(), ...said.keys()])]
+    .filter((use) => !(since.get(use.split('/')[0]) > now))
     .filter((use) => ![kept, said].some((s) => s.get(use)?.[0] === '?') && text(kept.get(use)) !== text(said.get(use)))
     .map((use) => `  ${use} -> ${text(said.get(use))}, and not ${text(kept.get(use))}`);
 }

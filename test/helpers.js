@@ -30,8 +30,9 @@ export async function withProject(files, fn) {
   }
 }
 
+/** With files that are not tracked yet: a test must see today what CI sees after the commit. */
 export async function modelOf(dir, name = 'sample') {
-  return buildModel(await analyse(dir), { name });
+  return buildModel(await analyse(dir, { untracked: true }), { name });
 }
 
 /** All files that were given to check(), for tests that need text in every language. */

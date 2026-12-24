@@ -162,10 +162,9 @@ export class Caller extends Walker {
       const arg = { node, name: name && name !== node ? this.text(name) : null, type: null, how };
       if (!node) continue;
       if (canWait && /^(lambda_expression|anonymous_method_expression)$/.test(node.t)) arg.isFunction = arg.isWaiting = true;
-      // f(a, [b]) is read as if it were f(a, x?[b]).
-      else if (canWait && /^(collection_expression|element_binding_expression)$/.test(node.t)) arg.isList = arg.isWaiting = true;
+      else if (canWait && node.t === 'collection_expression') arg.isList = arg.isWaiting = true;
       else if (canWait && /^(implicit_object_creation_expression|default_expression)$/.test(node.t) && !field(node, 'type'))
-        arg.isWaiting = true; // prettier-ignore
+        arg.isAny = arg.isWaiting = true; // new() and default are of whatever type is wanted
       else if (canWait && node.t === 'declaration_expression' && field(node, 'type')?.t === 'implicit_type') arg.isWaiting = true;
       else if (node.t === 'null_literal') arg.type = simple('null');
       else {
@@ -185,7 +184,8 @@ export class Caller extends Walker {
     const typeFor = (a, i) => {
       const p = paramOf(a, i);
       const type = p?.type();
-      return p?.isOpen && i >= params.length - 1 && type?.x === '[]' && a.type?.x !== '[]' ? type.args[0] : type;
+      const one = p?.isOpen && i >= params.length - 1 ? oneOf(type) : null;
+      return one && a.type?.x !== type.x && !(a.isList && args.length <= params.length) ? one : type;
     };
     args.forEach((a, i) => a.type && infer(typeFor(a, i), a.type, known, generic, this));
     args.forEach((a, i) => {
@@ -238,7 +238,13 @@ export class Caller extends Walker {
       if (how) fit.push({ ...x, ...how });
     }
     this.isDoubtful = fit.length > 0;
-    if (fit.length > 1) fit = fit.filter((x) => args.every((a, i) => !a.isFunction || this.returnsFor(a, x, i) !== 0));
+    const suits = (x, isSure) => args.every((a, i) => !a.isFunction || (isSure && !this.returnsFor(a, x, i, true)) || this.returnsFor(a, x, i) !== 0); // prettier-ignore
+    if (fit.length > 1) fit = fit.filter((x) => suits(x, false));
+    // Of one alone it matters only where an extension of that name may be meant, and only what is known for sure.
+    else if (fit.length && this.program.extensions.has(fit[0].m.name) && !suits(fit[0], true)) {
+      fit = [];
+      this.isDoubtful = false;
+    }
     if (this.isDry && this.isDoubtful && !fit.length) this.hasFailed = true;
     // One of a class comes before all that are further up, if it suits at all.
     const sure = fit.filter((x) => !x.scores.includes(null));
@@ -260,7 +266,7 @@ export class Caller extends Walker {
       let gives = a.group ? hit && put(hit.m.type(), hit.known || bindings(hit.on)) : this.returnsFor(a, x, i, true);
       if (!gives) {
         // Of () => { throw e; } nothing can be learnt.
-        if (a.isFunction && isNeverDone(field(a.node, 'body') || a.node.k.at(-1)) && x.m.generic.some((g) => !x.known.get(g) && mentions(wanted, g) && !args.some((o) => o !== a && mayTell(o, x.raw[args.indexOf(o)], g)))) return false; // prettier-ignore
+        if (a.isFunction && isNeverDone(bodyOf(a.node)) && x.m.generic.some((g) => !x.known.get(g) && mentions(wanted, g) && !args.some((o) => o !== a && mayTell(o, x.raw[args.indexOf(o)], g)))) return false; // prettier-ignore
         continue;
       }
       if (a.isFunction && this.isAsync(a.node)) gives = simple(wanted.x || 'Task', gives.x === 'void' ? [] : [gives]);
@@ -285,6 +291,9 @@ export class Caller extends Walker {
       isAhead ||= c > 0;
     }
     if (isAhead) return true;
+    // f(params ReadOnlySpan<T>) before f(params T[])
+    const [open, other] = [a, b].map((x) => (x.isOpen ? x.m.params.at(-1).type() : null));
+    if (open && other && spanned(open) !== spanned(other)) return spanned(open) > spanned(other);
     // From here on it goes as the compiler does it, which is not quite as the language is described.
     const used = (x) => (x.isOpen ? Math.max(args.length, x.m.params.length - 1) : x.m.params.length);
     const [m, n] = [used(a), used(b)];
@@ -321,7 +330,7 @@ export class Caller extends Walker {
       const [isVoid, isOther] = [m?.x === 'void', n?.x === 'void'];
       if (isVoid !== isOther && m && n) {
         // What is called may give nothing, or something else than is asked for.
-        const isCall = arg.isFunction && /^(invocation|conditional_access|await)/.test(field(arg.node, 'body')?.t);
+        const isCall = arg.isFunction && /^(invocation|conditional_access|await)/.test(bodyOf(arg.node)?.t);
         const known = isCall ? this.returnsFor(arg, a, i, true) : null;
         const result = isVoid ? t : r;
         const isSure = !isCall || (known && (!result || known.x === 'void' || this.isAsync(arg.node) || conversion(known, result, this))); // prettier-ignore
@@ -336,10 +345,20 @@ export class Caller extends Walker {
       const [there, back] = [conversion(r, t, this), conversion(t, r, this)];
       return there === null || back === null ? null : there && !back ? 1 : back && !there ? -1 : 0;
     }
+    if ((arg.isList || arg.isAny) && x && y) {
+      if (arg.isList && spanned(x) !== spanned(y)) return spanned(x) > spanned(y) ? 1 : -1;
+      const [there, back] = [conversion(x, y, this), conversion(y, x, this)];
+      return there === null || back === null ? null : there && !back ? 1 : back && !there ? -1 : 0;
+    }
     if (!arg.type) {
       // f<T>(T) is made for it, whatever it is, and f(object) is not, unless it is no more than an object.
       if (isOwn(a, i) && !x && y?.x === 'object') return 1;
       return isOwn(b, i) && !y && x?.x === 'object' ? -1 : null;
+    }
+    // Nothing suits a number better than a number, whatever the other method takes.
+    if (x && y && !arg.type.isPattern && isWhole(arg.type) && isWhole(x) && isWhole(y)) {
+      if (same(arg.type, x)) return 1;
+      if (same(arg.type, y)) return -1;
     }
     if (!x || !y || a.scores[i] === null || b.scores[i] === null) return null;
     if (arg.type.isPattern) {
@@ -374,7 +393,7 @@ export class Caller extends Walker {
       const old = this.isDoubtful;
       const { hasFailed } = this;
       this.hasFailed = false;
-      const body = field(arg.node, 'body');
+      const body = bodyOf(arg.node);
       let gives;
       try {
         gives = this.dry(() => this.functionOf(arg.node, simple('Func', [...takes, null])));
@@ -391,7 +410,7 @@ export class Caller extends Walker {
     if (known.fails) return asType ? null : 0;
     if (asType || !gives) return gives;
     const result = this.isAsync(arg.node) ? awaited(resultOf(wanted)) : resultOf(wanted);
-    const isBlock = field(arg.node, 'body')?.t === 'block' || arg.node.t === 'anonymous_method_expression';
+    const isBlock = bodyOf(arg.node)?.t === 'block';
     if (gives.x === 'void' && this.isAsync(arg.node) && resultOf(x.raw[i])?.p) return null;
     if (gives.x === 'void') return isBlock || result?.x === 'void' || !(result || resultOf(x.raw[i])) ? null : 0;
     return result && result.x !== 'void' && conversion(gives, result, this) === 0 ? 0 : null;
@@ -421,7 +440,8 @@ export class Caller extends Walker {
     const unknown = new Map([...known, ...generic.map((g) => [g, null])]);
     const raw = at.map((k, i) => {
       const type = params[k].type();
-      if (!params[k].isOpen || type?.x !== '[]') return type;
+      const one = params[k].isOpen ? oneOf(type) : null;
+      if (!one) return type;
       const { type: own } = args[i];
       if (
         args.length === params.length &&
@@ -429,7 +449,7 @@ export class Caller extends Walker {
       )
         return type;
       isOpen = true;
-      return type.args[0];
+      return one;
     });
     if (given) {
       generic.forEach((g, i) => known.set(g, given[i]));
@@ -457,9 +477,10 @@ export class Caller extends Walker {
           ? null
           : elementOf(type, this.program) && type.x !== 'string'
             ? 2
-            : type.d
+            : type.d || type.args?.length === 1
               ? null
               : 0;
+    if (a.isAny && type) return 2;
     if (raw?.p && generic.includes(raw.p) && !known.get(raw.p)) return a.type ? 2 : null;
     if (!a.type) return null;
     // Task<T> is made for any Task<...>, also where it is not known of what.
@@ -492,6 +513,11 @@ export class Caller extends Walker {
       const all = [];
       const exact = []; // Task<T> given a Task<int> leaves no choice
       args.forEach((a, i) => a.type && learn(raw[i], a.type, (p, t, isExact) => p === g && (isExact ? exact : all).push(t), this)); // prettier-ignore
+      args.forEach((a, i) => {
+        if (!a.isList || !mentions(raw[i], g)) return;
+        const wanted = elementOf(raw[i], this.program);
+        for (const type of this.listed(a)) learn(wanted, type, (p, t) => p === g && all.push(t), this);
+      });
       // (string name) => ... tells by itself what it takes.
       args.forEach((a, i) => a.isFunction && hasTypes(a.node) && this.typesOf(a.node).forEach((t, k) => learn(parametersOf(raw[i])?.[k], t, (p, x) => p === g && exact.push(x), this))); // prettier-ignore
       if (exact.some((t) => !same(t, exact[0]) && isWhole(t) && isWhole(exact[0]))) return false;
@@ -508,6 +534,17 @@ export class Caller extends Walker {
       known.set(g, plain(best) || null);
     }
     return this.isWithin(m, known);
+  }
+  /** The types of what stands in [a, b, ..more], as far as they are known before it is known what is wanted. */
+  listed(arg) {
+    return (arg.parts ||= this.dry(() =>
+      arg.node.k.map((k) => {
+        const inner = /^(collection_element|argument)$/.test(k.t) ? k.k[0] : k;
+        if (/^(implicit_object_creation|default|lambda|collection|anonymous_method)_expression$/.test(inner?.t)) return null;
+        const isMore = inner?.t === 'range_expression' && !this.f.src.slice(inner.s).search(/\.\./);
+        return isMore ? elementOf(this.ex(inner.k[0]), this.program) : this.ex(inner);
+      }),
+    ).filter(Boolean));
   }
   /** Is what stands for the type parameters within their limits? */
   isWithin({ generic, limits }, known) {
@@ -536,7 +573,7 @@ export class Caller extends Walker {
     if (!list) return 2;
     const count = list.t === 'implicit_parameter' ? 1 : list.k.length;
     if (count !== params.length) return 0;
-    const body = field(node, 'body');
+    const body = bodyOf(node);
     // An async function that is done without a value gives a Task.
     const result = this.isAsync(node) ? awaited(resultOf(type)) : resultOf(type);
     const isAction = result?.x === 'void';
@@ -545,6 +582,12 @@ export class Caller extends Walker {
   }
 }
 
+const isFunction = (n) => n?.t === 'lambda_expression' || n?.t === 'anonymous_method_expression';
+/** What a function does: in `delegate (int a) { }` the block is not called its body. */
+export const bodyOf = (n) => field(n, 'body') || n.k.at(-1);
+/** What `params` takes one of: T for T[], ReadOnlySpan<T>, IEnumerable<T> and the like. */
+const oneOf = (type) => (type?.args?.length === 1 ? type.args[0] : null);
+const spanned = (type) => (type.x === 'ReadOnlySpan' ? 2 : type.x === 'Span' ? 1 : 0);
 /** Has a method as many parameters as a function that is asked for is given? */
 const isFor = (m, takes) => m.params.filter((p) => !p.isOpen).length <= takes.length && (m.params.length >= takes.length || Boolean(m.params.at(-1)?.isOpen)); // prettier-ignore
 /** Is the type of a function known by itself? (int a) => a, () => 1 */
@@ -583,7 +626,7 @@ function mayTell(arg, type, p) {
   return !isWhole(arg.type) && mentions(type, p);
 }
 /** (int a) => a */
-const hasTypes = (n) => n?.t === 'lambda_expression' && (field(n, 'parameters')?.k || []).some((k) => field(k, 'type'));
+const hasTypes = (n) => isFunction(n) && (field(n, 'parameters')?.k || []).some((k) => field(k, 'type'));
 /** 1 if the first of two types says more than the second, as List<int> does than List<T>; -1 if less. */
 function narrower(a, b) {
   if (!a || !b || (a.p && b.p)) return 0;

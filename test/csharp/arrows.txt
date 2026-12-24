@@ -1,3 +1,77 @@
+a-type-in-every-place
+  a-type-in-every-place/A.cs:2:65 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:4:27 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:4:82 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:4:109 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:5:41 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:6:14 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:6:26 All -> a-type-in-every-place/A.cs:4:117
+  a-type-in-every-place/A.cs:6:38 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:6:53 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:6:73 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:6:92 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:6:104 All -> a-type-in-every-place/A.cs:4:117
+  a-type-in-every-place/A.cs:6:116 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:7:10 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:7:50 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:7:63 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:7:79 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:7:91 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:7:114 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:7:134 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:8:42 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:8:71 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:8:89 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:10:14 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:10:26 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:10:50 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:10:62 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:10:90 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:10:111 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:11:19 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:11:42 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:11:75 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:11:105 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:12:24 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:12:64 Bad -> a-type-in-every-place/A.cs:3:7
+  a-type-in-every-place/A.cs:12:90 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:13:47 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:5 F -> a-type-in-every-place/A.cs:4:18
+  a-type-in-every-place/A.cs:14:11 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:24 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:14:30 F -> a-type-in-every-place/A.cs:4:18
+  a-type-in-every-place/A.cs:14:39 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:52 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:62 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:84 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:14:99 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:111 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:14:130 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:14:141 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:15:20 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:15:37 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:15:44 Size -> a-type-in-every-place/A.cs:2:104
+  a-type-in-every-place/A.cs:15:50 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:15:57 One -> a-type-in-every-place/A.cs:2:72
+  a-type-in-every-place/A.cs:15:61 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:15:67 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:15:84 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:15:100 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:15:123 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:15:133 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:16:18 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:16:60 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:16:69 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:16:95 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:17:5 G -> a-type-in-every-place/A.cs:4:70
+  a-type-in-every-place/A.cs:17:8 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:17:23 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:17:30 G -> a-type-in-every-place/A.cs:4:70
+  a-type-in-every-place/A.cs:17:45 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:17:61 Go -> a-type-in-every-place/A.cs:2:127
+  a-type-in-every-place/A.cs:17:71 G -> a-type-in-every-place/A.cs:4:70
+  a-type-in-every-place/A.cs:17:84 Foo -> a-type-in-every-place/A.cs:2:7
+  a-type-in-every-place/A.cs:17:101 Go -> a-type-in-every-place/A.cs:2:127
 aliases
   aliases/A.cs:1:44 Animal -> aliases/A.cs:2:36
   aliases/A.cs:1:107 Animal -> aliases/A.cs:2:36
@@ -707,6 +781,51 @@ friends-in-a-project-file
   friends-in-a-project-file/Lib.Tests/Tests.cs:1:64 Tick -> friends-in-a-project-file/Lib/Clock.cs:1:51
   friends-in-a-project-file/Other/App.cs:1:49 Clock -> friends-in-a-project-file/Lib/Clock.cs:1:31 -- not drawn
   friends-in-a-project-file/Other/App.cs:1:57 Tick -> friends-in-a-project-file/Lib/Clock.cs:1:51 -- not drawn
+functions-in-the-old-way
+  functions-in-the-old-way/A.cs:2:29 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:2:56 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:2:88 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:2:147 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:3:18 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:3:64 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:4:17 Run -> functions-in-the-old-way/A.cs:2:18
+  functions-in-the-old-way/A.cs:4:31 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:4:43 Go -> functions-in-the-old-way/A.cs:1:26
+  functions-in-the-old-way/A.cs:4:53 Run -> functions-in-the-old-way/A.cs:2:47
+  functions-in-the-old-way/A.cs:4:67 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:4:91 Get -> functions-in-the-old-way/A.cs:2:76
+  functions-in-the-old-way/A.cs:4:105 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:4:128 Go -> functions-in-the-old-way/A.cs:1:26
+  functions-in-the-old-way/A.cs:5:5 Take -> functions-in-the-old-way/A.cs:2:118
+  functions-in-the-old-way/A.cs:5:20 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:5:32 Go -> functions-in-the-old-way/A.cs:1:26
+  functions-in-the-old-way/A.cs:5:51 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:5:75 Any -> functions-in-the-old-way/A.cs:3:97
+  functions-in-the-old-way/A.cs:5:94 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:5:114 Go -> functions-in-the-old-way/A.cs:1:26
+  functions-in-the-old-way/A.cs:5:124 Any -> functions-in-the-old-way/A.cs:3:97
+  functions-in-the-old-way/A.cs:6:5 Late -> functions-in-the-old-way/A.cs:3:8
+  functions-in-the-old-way/A.cs:6:26 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:6:60 Late -> functions-in-the-old-way/A.cs:3:51
+  functions-in-the-old-way/A.cs:6:81 Shop -> functions-in-the-old-way/A.cs:1:7
+  functions-in-the-old-way/A.cs:6:131 Go -> functions-in-the-old-way/A.cs:1:26
+functions-with-marks
+  functions-with-marks/A.cs:4:14 Run -> functions-with-marks/A.cs:3:18
+  functions-with-marks/A.cs:4:19 Quiet -> functions-with-marks/A.cs:1:7
+  functions-with-marks/A.cs:4:44 Run -> functions-with-marks/A.cs:3:18
+  functions-with-marks/A.cs:4:49 QuietAttribute -> functions-with-marks/A.cs:1:7
+  functions-with-marks/A.cs:4:83 Quiet -> functions-with-marks/A.cs:1:7
+  functions-with-marks/A.cs:4:89 Cat -> functions-with-marks/A.cs:2:7
+  functions-with-marks/A.cs:4:93 One -> functions-with-marks/A.cs:2:30
+  functions-with-marks/A.cs:4:99 Cat -> functions-with-marks/A.cs:2:7
+  functions-with-marks/A.cs:4:105 Quiet -> functions-with-marks/A.cs:1:7
+  functions-with-marks/A.cs:4:120 Cat -> functions-with-marks/A.cs:2:7
+  functions-with-marks/A.cs:4:124 One -> functions-with-marks/A.cs:2:30
+  functions-with-marks/A.cs:4:136 Cat -> functions-with-marks/A.cs:2:7
+  functions-with-marks/A.cs:5:6 Quiet -> functions-with-marks/A.cs:1:7
+  functions-with-marks/A.cs:5:25 Quiet -> functions-with-marks/A.cs:1:7
+  functions-with-marks/A.cs:5:47 Cat -> functions-with-marks/A.cs:2:7
+  functions-with-marks/A.cs:5:51 One -> functions-with-marks/A.cs:2:30
 generic-infer-base
   generic-infer-base/A.cs:1:51 Cat -> generic-infer-base/A.cs:1:7
   generic-infer-base/A.cs:3:10 Kit -> generic-infer-base/A.cs:1:45
@@ -993,7 +1112,7 @@ infer-lambda-return-first
   infer-lambda-return-first/A.cs:2:90 Speak -> infer-lambda-return-first/A.cs:1:25
   infer-lambda-return-first/A.cs:3:61 Speak -> infer-lambda-return-first/A.cs:1:25
   infer-lambda-return-first/A.cs:4:53 Speak -> infer-lambda-return-first/A.cs:1:25
-  infer-lambda-return-first/A.cs:5:11 Cat -> infer-lambda-return-first/A.cs:1:7 -- not drawn
+  infer-lambda-return-first/A.cs:5:11 Cat -> infer-lambda-return-first/A.cs:1:7
   infer-lambda-return-first/A.cs:5:34 Speak -> infer-lambda-return-first/A.cs:1:25 -- drawn to infer-lambda-return-first/A.cs:1:73
 inherited-nested-vs-namespace-type
   inherited-nested-vs-namespace-type/A.cs:2:69 Base -> inherited-nested-vs-namespace-type/A.cs:2:25
@@ -1256,6 +1375,40 @@ lists-as-arguments
   lists-as-arguments/A.cs:6:48 G -> lists-as-arguments/A.cs:4:8
   lists-as-arguments/A.cs:6:56 G -> lists-as-arguments/A.cs:4:8
   lists-as-arguments/A.cs:6:65 F -> lists-as-arguments/A.cs:3:8
+lists-in-brackets
+  lists-in-brackets/A.cs:1:49 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:2:13 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:4:24 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:4:44 Age -> lists-in-brackets/A.cs:1:24
+  lists-in-brackets/A.cs:4:63 Age -> lists-in-brackets/A.cs:1:24
+  lists-in-brackets/A.cs:5:3 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:5:25 Mate -> lists-in-brackets/A.cs:1:54
+  lists-in-brackets/A.cs:5:40 Age -> lists-in-brackets/A.cs:1:24
+  lists-in-brackets/A.cs:7:13 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:8:26 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:9:3 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:9:11 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:9:18 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:9:34 Tom -> lists-in-brackets/A.cs:2:7
+  lists-in-brackets/A.cs:10:10 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:10:31 Age -> lists-in-brackets/A.cs:1:24
+  lists-in-brackets/A.cs:10:50 Speak -> lists-in-brackets/A.cs:1:85
+  lists-in-brackets/A.cs:10:66 Mate -> lists-in-brackets/A.cs:1:54
+  lists-in-brackets/A.cs:10:72 Speak -> lists-in-brackets/A.cs:1:85
+  lists-in-brackets/A.cs:11:5 First -> lists-in-brackets/A.cs:6:5
+  lists-in-brackets/A.cs:11:16 Tom -> lists-in-brackets/A.cs:2:7
+  lists-in-brackets/A.cs:11:27 Speak -> lists-in-brackets/A.cs:1:85
+  lists-in-brackets/A.cs:11:36 First -> lists-in-brackets/A.cs:6:5
+  lists-in-brackets/A.cs:11:47 Tom -> lists-in-brackets/A.cs:2:7
+  lists-in-brackets/A.cs:11:55 Purr -> lists-in-brackets/A.cs:2:31
+  lists-in-brackets/A.cs:11:63 First -> lists-in-brackets/A.cs:6:5
+  lists-in-brackets/A.cs:11:77 Purr -> lists-in-brackets/A.cs:2:31
+  lists-in-brackets/A.cs:11:85 First -> lists-in-brackets/A.cs:6:5
+  lists-in-brackets/A.cs:11:103 Speak -> lists-in-brackets/A.cs:1:85
+  lists-in-brackets/A.cs:11:112 Take -> lists-in-brackets/A.cs:8:8
+  lists-in-brackets/A.cs:12:41 Cat -> lists-in-brackets/A.cs:1:7
+  lists-in-brackets/A.cs:12:64 Age -> lists-in-brackets/A.cs:1:24
+  lists-in-brackets/A.cs:12:96 Age -> lists-in-brackets/A.cs:1:24
 local-fn-overrides
   local-fn-overrides/A.cs:2:31 Cat -> local-fn-overrides/A.cs:1:7
   local-fn-overrides/A.cs:2:98 Get -> local-fn-overrides/A.cs:2:35
@@ -1461,7 +1614,7 @@ names-of-tuple-parts
   names-of-tuple-parts/A.cs:3:60 Speak -> names-of-tuple-parts/A.cs:1:70
   names-of-tuple-parts/A.cs:3:92 Speak -> names-of-tuple-parts/A.cs:1:70
   names-of-tuple-parts/A.cs:4:57 Speak -> names-of-tuple-parts/A.cs:1:70
-  names-of-tuple-parts/A.cs:4:105 Speak -> names-of-tuple-parts/A.cs:1:70 -- not drawn
+  names-of-tuple-parts/A.cs:4:105 Speak -> names-of-tuple-parts/A.cs:1:70
   names-of-tuple-parts/A.cs:5:24 Mate -> names-of-tuple-parts/A.cs:1:44
   names-of-tuple-parts/A.cs:5:44 Speak -> names-of-tuple-parts/A.cs:1:70
   names-of-tuple-parts/A.cs:5:79 Speak -> names-of-tuple-parts/A.cs:1:70
@@ -1519,6 +1672,25 @@ nested-type-vs-outer-member
   nested-type-vs-outer-member/A.cs:1:48 Kind -> nested-type-vs-outer-member/A.cs:1:26
   nested-type-vs-outer-member/A.cs:3:23 Kind -> nested-type-vs-outer-member/A.cs:2:22
   nested-type-vs-outer-member/A.cs:3:28 A -> nested-type-vs-outer-member/A.cs:2:29
+new-of-what-is-wanted
+  new-of-what-is-wanted/A.cs:2:38 Param -> new-of-what-is-wanted/A.cs:1:7
+  new-of-what-is-wanted/A.cs:2:48 Param -> new-of-what-is-wanted/A.cs:1:7
+  new-of-what-is-wanted/A.cs:2:70 Param -> new-of-what-is-wanted/A.cs:1:7
+  new-of-what-is-wanted/A.cs:3:24 Params -> new-of-what-is-wanted/A.cs:2:7
+  new-of-what-is-wanted/A.cs:4:23 Param -> new-of-what-is-wanted/A.cs:1:7
+  new-of-what-is-wanted/A.cs:5:26 Command -> new-of-what-is-wanted/A.cs:3:7
+  new-of-what-is-wanted/A.cs:5:36 Params -> new-of-what-is-wanted/A.cs:3:31
+  new-of-what-is-wanted/A.cs:5:55 Value -> new-of-what-is-wanted/A.cs:1:30
+  new-of-what-is-wanted/A.cs:6:5 Params -> new-of-what-is-wanted/A.cs:3:31
+  new-of-what-is-wanted/A.cs:6:12 Add -> new-of-what-is-wanted/A.cs:2:44
+  new-of-what-is-wanted/A.cs:6:24 Value -> new-of-what-is-wanted/A.cs:1:30
+  new-of-what-is-wanted/A.cs:6:42 Params -> new-of-what-is-wanted/A.cs:3:31
+  new-of-what-is-wanted/A.cs:6:49 Add -> new-of-what-is-wanted/A.cs:2:44
+  new-of-what-is-wanted/A.cs:6:69 Params -> new-of-what-is-wanted/A.cs:3:31
+  new-of-what-is-wanted/A.cs:6:76 Add -> new-of-what-is-wanted/A.cs:2:44
+  new-of-what-is-wanted/A.cs:6:88 Param -> new-of-what-is-wanted/A.cs:1:7
+  new-of-what-is-wanted/A.cs:6:98 Take -> new-of-what-is-wanted/A.cs:4:18
+  new-of-what-is-wanted/A.cs:6:107 Param -> new-of-what-is-wanted/A.cs:1:7
 ns-prop-static
   ns-prop-static/A.cs:1:58 User -> ns-prop-static/A.cs:1:37
   ns-prop-static/A.cs:2:96 User -> ns-prop-static/A.cs:1:37
@@ -1647,6 +1819,20 @@ own-writer
   own-writer/A.cs:3:20 W -> own-writer/A.cs:2:7
 params-of-a-type-parameter
   params-of-a-type-parameter/A.cs:2:29 In -> params-of-a-type-parameter/A.cs:3:8
+params-of-all-kinds
+  params-of-all-kinds/A.cs:2:13 Cat -> params-of-all-kinds/A.cs:1:7
+  params-of-all-kinds/A.cs:7:39 Cat -> params-of-all-kinds/A.cs:1:7
+  params-of-all-kinds/A.cs:9:20 Writer -> params-of-all-kinds/A.cs:3:7
+  params-of-all-kinds/A.cs:9:30 Cat -> params-of-all-kinds/A.cs:1:7
+  params-of-all-kinds/A.cs:9:41 Record -> params-of-all-kinds/A.cs:4:15
+  params-of-all-kinds/A.cs:9:61 Record -> params-of-all-kinds/A.cs:6:15
+  params-of-all-kinds/A.cs:9:76 Record -> params-of-all-kinds/A.cs:4:15
+  params-of-all-kinds/A.cs:9:88 Record -> params-of-all-kinds/A.cs:5:15
+  params-of-all-kinds/A.cs:10:5 Each -> params-of-all-kinds/A.cs:7:15
+  params-of-all-kinds/A.cs:10:17 Tom -> params-of-all-kinds/A.cs:2:7
+  params-of-all-kinds/A.cs:10:27 Each -> params-of-all-kinds/A.cs:7:15
+  params-of-all-kinds/A.cs:10:40 Each -> params-of-all-kinds/A.cs:7:15
+  params-of-all-kinds/A.cs:10:53 Age -> params-of-all-kinds/A.cs:1:24
 params-overload
   params-overload/A.cs:5:49 F -> params-overload/A.cs:2:15
   params-overload/A.cs:6:5 F -> params-overload/A.cs:1:25
@@ -1660,6 +1846,49 @@ partial-all
   partial-all/A.cs:2:64 Hook -> partial-all/A.cs:2:32 or partial-all/A.cs:3:32
   partial-all/A.cs:5:38 Twice -> partial-all/A.cs:4:38
   partial-all/A.cs:6:69 A -> partial-all/A.cs:6:28
+patterns-end-before-and
+  patterns-end-before-and/A.cs:4:13 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:4:26 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:4:31 A -> patterns-end-before-and/A.cs:1:13
+  patterns-end-before-and/A.cs:4:34 App -> patterns-end-before-and/A.cs:4:7
+  patterns-end-before-and/A.cs:5:32 Shop -> patterns-end-before-and/A.cs:2:7
+  patterns-end-before-and/A.cs:6:32 Shop -> patterns-end-before-and/A.cs:2:7
+  patterns-end-before-and/A.cs:6:54 Shop -> patterns-end-before-and/A.cs:3:7
+  patterns-end-before-and/A.cs:6:62 Kind -> patterns-end-before-and/A.cs:4:18
+  patterns-end-before-and/A.cs:6:70 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:6:75 A -> patterns-end-before-and/A.cs:1:13
+  patterns-end-before-and/A.cs:6:80 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:6:85 B -> patterns-end-before-and/A.cs:1:16
+  patterns-end-before-and/A.cs:6:90 Other -> patterns-end-before-and/A.cs:4:38
+  patterns-end-before-and/A.cs:6:96 IsOn -> patterns-end-before-and/A.cs:4:58
+  patterns-end-before-and/A.cs:7:36 Kind -> patterns-end-before-and/A.cs:4:18
+  patterns-end-before-and/A.cs:7:44 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:7:49 A -> patterns-end-before-and/A.cs:1:13
+  patterns-end-before-and/A.cs:7:54 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:7:59 B -> patterns-end-before-and/A.cs:1:16
+  patterns-end-before-and/A.cs:7:64 Other -> patterns-end-before-and/A.cs:4:38
+  patterns-end-before-and/A.cs:7:70 IsOn -> patterns-end-before-and/A.cs:4:58
+  patterns-end-before-and/A.cs:8:37 Kind -> patterns-end-before-and/A.cs:4:18
+  patterns-end-before-and/A.cs:8:49 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:8:54 A -> patterns-end-before-and/A.cs:1:13
+  patterns-end-before-and/A.cs:8:64 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:8:69 B -> patterns-end-before-and/A.cs:1:16
+  patterns-end-before-and/A.cs:8:74 Other -> patterns-end-before-and/A.cs:4:38
+  patterns-end-before-and/A.cs:8:80 Kind -> patterns-end-before-and/A.cs:4:18
+  patterns-end-before-and/A.cs:8:88 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:8:93 B -> patterns-end-before-and/A.cs:1:16
+  patterns-end-before-and/A.cs:9:35 Shop -> patterns-end-before-and/A.cs:2:7
+  patterns-end-before-and/A.cs:9:46 Other -> patterns-end-before-and/A.cs:4:38
+  patterns-end-before-and/A.cs:9:52 IsOn -> patterns-end-before-and/A.cs:4:58
+  patterns-end-before-and/A.cs:10:31 Shop -> patterns-end-before-and/A.cs:2:7
+  patterns-end-before-and/A.cs:10:42 Other -> patterns-end-before-and/A.cs:4:38
+  patterns-end-before-and/A.cs:10:48 IsOn -> patterns-end-before-and/A.cs:4:58
+  patterns-end-before-and/A.cs:11:48 Shop -> patterns-end-before-and/A.cs:2:7
+  patterns-end-before-and/A.cs:11:59 Other -> patterns-end-before-and/A.cs:4:38
+  patterns-end-before-and/A.cs:11:65 Kind -> patterns-end-before-and/A.cs:4:18
+  patterns-end-before-and/A.cs:11:73 Kind -> patterns-end-before-and/A.cs:1:6
+  patterns-end-before-and/A.cs:11:78 B -> patterns-end-before-and/A.cs:1:16
+  patterns-end-before-and/A.cs:11:82 Other -> patterns-end-before-and/A.cs:4:38
 places-to-write-to
   places-to-write-to/A.cs:4:13 Buffer -> places-to-write-to/A.cs:1:14
   places-to-write-to/A.cs:5:7 At -> places-to-write-to/A.cs:3:11
@@ -1782,6 +2011,22 @@ ref-ternary
   ref-ternary/A.cs:4:18 Go -> ref-ternary/A.cs:1:31
 sb-constraint
   sb-constraint/A.cs:2:96 INode -> sb-constraint/A.cs:1:11
+services
+  services/A.cs:5:73 App -> services/A.cs:5:7
+  services/A.cs:6:26 Shop -> services/A.cs:3:7
+  services/A.cs:6:34 Open -> services/A.cs:3:26
+  services/A.cs:6:57 Shop -> services/A.cs:3:7
+  services/A.cs:6:66 Open -> services/A.cs:3:26
+  services/A.cs:6:90 Shop -> services/A.cs:3:7
+  services/A.cs:6:108 Clock -> services/A.cs:4:7
+  services/A.cs:7:28 Shop -> services/A.cs:3:7
+  services/A.cs:7:49 Clock -> services/A.cs:4:7
+  services/A.cs:7:56 Clock -> services/A.cs:4:7
+  services/A.cs:7:99 Shop -> services/A.cs:3:7
+  services/A.cs:8:90 Shop -> services/A.cs:3:7
+  services/A.cs:8:101 Open -> services/A.cs:3:26
+  services/A.cs:9:24 Shop -> services/A.cs:3:7
+  services/A.cs:9:73 Shop -> services/A.cs:3:7
 static-abstract
   static-abstract/A.cs:2:14 IParse -> static-abstract/A.cs:1:11
   static-abstract/A.cs:2:42 Num -> static-abstract/A.cs:2:8
@@ -1820,6 +2065,17 @@ static-instance-same-name
 stream-length
   stream-length/A.cs:3:34 F -> stream-length/A.cs:2:15
   stream-length/A.cs:4:5 F -> stream-length/A.cs:2:15
+streams-that-wait
+  streams-that-wait/A.cs:2:33 Msg -> streams-that-wait/A.cs:1:7
+  streams-that-wait/A.cs:2:64 Msg -> streams-that-wait/A.cs:1:7
+  streams-that-wait/A.cs:3:38 Msg -> streams-that-wait/A.cs:1:7
+  streams-that-wait/A.cs:4:26 Source -> streams-that-wait/A.cs:2:7
+  streams-that-wait/A.cs:4:53 Msg -> streams-that-wait/A.cs:1:7
+  streams-that-wait/A.cs:4:61 Bare -> streams-that-wait/A.cs:3:7
+  streams-that-wait/A.cs:5:54 Start -> streams-that-wait/A.cs:1:24
+  streams-that-wait/A.cs:5:101 Start -> streams-that-wait/A.cs:1:24
+  streams-that-wait/A.cs:6:58 Start -> streams-that-wait/A.cs:1:24
+  streams-that-wait/A.cs:6:105 Start -> streams-that-wait/A.cs:1:24
 string-remove
   string-remove/A.cs:3:22 F -> string-remove/A.cs:2:15
   string-remove/A.cs:4:6 F -> string-remove/A.cs:2:15
@@ -2051,6 +2307,20 @@ variables-that-hold-functions
   variables-that-hold-functions/A.cs:11:9 Should -> variables-that-hold-functions/A.cs:3:24
   variables-that-hold-functions/A.cs:13:9 Should -> variables-that-hold-functions/A.cs:4:22
   variables-that-hold-functions/A.cs:14:7 Should -> variables-that-hold-functions/A.cs:4:22
+what-a-function-gives-decides
+  what-a-function-gives-decides/A.cs:5:34 Table -> what-a-function-gives-decides/A.cs:2:7
+  what-a-function-gives-decides/A.cs:5:40 Row -> what-a-function-gives-decides/A.cs:1:7
+  what-a-function-gives-decides/A.cs:5:88 Row -> what-a-function-gives-decides/A.cs:1:7
+  what-a-function-gives-decides/A.cs:6:34 Table -> what-a-function-gives-decides/A.cs:2:7
+  what-a-function-gives-decides/A.cs:6:40 Row -> what-a-function-gives-decides/A.cs:1:7
+  what-a-function-gives-decides/A.cs:6:55 Row -> what-a-function-gives-decides/A.cs:1:7
+  what-a-function-gives-decides/A.cs:7:20 Table -> what-a-function-gives-decides/A.cs:2:7
+  what-a-function-gives-decides/A.cs:7:26 Row -> what-a-function-gives-decides/A.cs:1:7
+  what-a-function-gives-decides/A.cs:7:38 Update -> what-a-function-gives-decides/A.cs:5:22
+  what-a-function-gives-decides/A.cs:7:78 Update -> what-a-function-gives-decides/A.cs:2:30
+  what-a-function-gives-decides/A.cs:8:5 Change -> what-a-function-gives-decides/A.cs:6:22
+  what-a-function-gives-decides/A.cs:8:19 Name -> what-a-function-gives-decides/A.cs:1:86
+  what-a-function-gives-decides/A.cs:8:34 Change -> what-a-function-gives-decides/A.cs:3:15
 what-stands-before-a-question-mark
   what-stands-before-a-question-mark/A.cs:4:36 C -> what-stands-before-a-question-mark/A.cs:12:14
   what-stands-before-a-question-mark/A.cs:5:55 IGlobal -> what-stands-before-a-question-mark/A.cs:4:18

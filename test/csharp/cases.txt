@@ -1670,3 +1670,103 @@ class App { Cat _c = new(); void M(List<Cat> cs, Cat? maybe) {
   var t = (_c, cs[0].Mate, maybe?.Mate, last: cs[1]); t._c.Speak(); t.Mate.Speak(); t.last.Speak();
   foreach (var (a, i) in cs.Select((c, i) => (c, i))) a.Speak(); foreach (var it in cs.Index()) it.Item.Speak();
   cs.Select(c => (c, c.Mate)).First().Mate.Speak(); cs.Zip(cs).First().Second.Speak(); cs.Zip(cs, cs).First().Third.Speak(); } }
+=== lists-in-brackets
+class Cat { public int Age { get; set; } public Cat? Mate { get; set; } public void Speak() { } }
+class Tom : Cat { public void Purr() { } }
+class App {
+  static readonly List<Cat> Two = [new() { Age = 1 }, new() { Age = 2 },];
+  Cat[] One => [new() { Mate = new() { Age = 3 } }];
+  T First<T>(List<T> all) => all[0];
+  void Take(Cat[] all) { }
+  void Take(ReadOnlySpan<Cat> all) { }
+  Cat[] M(Cat c, Cat[]? cs, List<Tom> ts) {
+    List<Cat> more = [new() { Age = 4 }]; cs?[0].Speak(); cs?[0].Mate?.Speak();
+    First([new Tom(), c]).Speak(); First([new Tom()]).Purr(); First([..ts]).Purr(); First([..cs!, c]).Speak(); Take([c]);
+    var byName = new Dictionary<string, Cat> { ["a"] = new() { Age = 5 } }; return [c, new() { Age = 6 }]; } }
+=== params-of-all-kinds (C# 13)
+class Cat { public int Age { get; set; } }
+class Tom : Cat { }
+class Writer {
+  public void Record(params ReadOnlySpan<string?> all) { }
+  public void Record(params string?[] all) { }
+  public void Record(string? one) { }
+  public void Each(params IEnumerable<Cat> cats) { }
+}
+class App { void M(Writer w, Cat c) { w.Record("a", "b"); w.Record("a"); w.Record(); w.Record(new[] { "x" });
+  w.Each(c, new Tom()); w.Each([c]); w.Each(new() { Age = 1 }, c); } }
+=== patterns-end-before-and
+enum Kind { A, B }
+class Shop<T> { }
+class Shop { public int Id => 1; }
+class App { Kind Kind => Kind.A; App Other => this; bool IsOn => true;
+  bool A(object x) => x is not Shop<int> && x != null;
+  bool B(object x) => x is not Shop<int> && x is not Shop && Kind is Kind.A or Kind.B && Other.IsOn;
+  bool C(object x) => x != null && Kind is Kind.A or Kind.B && Other.IsOn;
+  bool D(object x) => x != null && (Kind is not Kind.A and not Kind.B || Other.Kind is Kind.B);
+  bool E<T>(object x) => x is not Shop<T> && Other.IsOn == true;
+  bool F<T>(object x) => x is Shop<T> && Other.IsOn == true;
+  object G<T>(object x) => x.ToString() is not Shop<T> && Other.Kind == Kind.B ? Other : x; }
+=== new-of-what-is-wanted
+class Param { public string? Value { get; set; } public Param() { } public Param(string name, int kind) { } }
+class Params : List<object> { public Param Add(Param p) => p; public Param Add(string name, int kind) => null!; }
+class Command { public Params Params { get; } = new(); }
+class App { void Take(Param p) { } void Take(IComparable p) { } void Take(object p) { }
+  void M() { var c = new Command { Params = { new() { Value = "a" }, new("b", 1) } };
+  c.Params.Add(new() { Value = "c" }); c.Params.Add(new("d", 2)); c.Params.Add(default(Param)!); Take(new Param()); } }
+=== streams-that-wait
+class Msg { public int Start => 1; }
+class Source : IAsyncEnumerable<Msg> { public IAsyncEnumerator<Msg> GetAsyncEnumerator(CancellationToken t = default) => null!; }
+class Bare { public IAsyncEnumerator<Msg> GetAsyncEnumerator() => null!; }
+class App { async Task M(Source s, IAsyncEnumerable<Msg> t, Bare b) {
+  await foreach (var a in s.ConfigureAwait(false)) a.Start.ToString(); await foreach (var c in s) c.Start.ToString();
+  await foreach (var d in t.WithCancellation(default)) d.Start.ToString(); await foreach (var e in b) e.Start.ToString(); } }
+=== what-a-function-gives-decides
+class Row { public object? this[string name] { get => null; set { } } public string? Name { get; set; } }
+class Table<T> { public long Update(System.Linq.Expressions.Expression<Func<T, bool>> where, Func<T, T> update) => 0;
+  public long Change(Func<T, T> change) => 0; }
+static class Tables {
+  public static long Update(this Table<Row> t, System.Linq.Expressions.Expression<Func<Row, bool>> where, Action<IDictionary<string, string?>> update) => 0;
+  public static long Change(this Table<Row> t, Action<Row> change) => 0; }
+class App { void M(Table<Row> t) { t.Update(r => true, r => r["a"] = "b"); t.Update(r => true, r => r);
+  t.Change(r => r.Name = "x"); t.Change(r => r); } }
+=== services
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+class Shop { public void Open() { } }
+class Clock { }
+class App { void M(IServiceProvider all, IServiceCollection to, ILogger<App> log, IServiceScopeFactory f) {
+  all.GetRequiredService<Shop>().Open(); all.GetService<Shop>()?.Open(); to.AddSingleton<Shop>().AddScoped<Clock>();
+  to.AddSingleton(p => new Shop()).AddTransient<Clock, Clock>(); log.LogInformation("{Shop}", new Shop());
+  using var scope = f.CreateScope(); foreach (var s in scope.ServiceProvider.GetServices<Shop>()) s.Open();
+  to.AddKeyedSingleton<Shop>("a", (p, key) => p.GetRequiredKeyedService<Shop>(key)); } }
+=== functions-with-marks
+class QuietAttribute : Attribute { public QuietAttribute(int n = 0) { } }
+class Cat { public const int One = 1; }
+class App { void Run(Func<int, int> f) { }
+  void M() { Run([Quiet] static (x) => x); Run([QuietAttribute] x => x); var f = [Quiet(Cat.One)] Cat ([Quiet] int x = Cat.One) => new Cat(); f(1);
+    [Quiet] void Local([Quiet] int a, int b = Cat.One) { } Local(1); } }
+=== a-type-in-every-place
+namespace N;
+class Foo<T> : IDisposable { public Foo<T>? Next; public static Foo<T> One => null!; public static int Size => 1; public void Go() { } public void Dispose() { } }
+class Bad<T> : Exception { }
+class App { bool F<T>(out Foo<T> f) { f = null!; return true; } void G<T>(Action<Foo<T>> a) { } IEnumerable<Foo<T>> All<T>() => null!;
+  void Loops<T>(IEnumerable<object> xs, Foo<T> a) {
+    foreach (Foo<T> b in All<T>()) b.Go(); foreach (Foo<T> c in xs) { c.Go(); } foreach (N.Foo<T> d in All<T>()) d.Go();
+    for (Foo<T>? n = a; n != null; n = n.Next) n.Go(); using (Foo<T> u = a) u.Go(); using Foo<T> v = a; foreach (Foo<T>? e in xs) e?.Go(); }
+  async Task Streams<T>(IAsyncEnumerable<Foo<T>> xs) { await foreach (Foo<T> a in xs) a.Go(); }
+  object Checks<T>(object x, bool b) {
+    if (x is Foo<T> y) y.Go(); switch (x) { case Foo<T> z: z.Go(); break; } if (x is not Foo<T>) { } if (x is Foo<T> || b) { }
+    if (b && x is Foo<T>) { } if (!(x is Foo<T> s) || b) { } var j = x is Foo<T> ? 1 : 2; var k = (x is Foo<T>) && b;
+    var l = x switch { Foo<T> m => 2, _ => 3 }; try { } catch (Bad<T> e) { } return x is Foo<T> && b; }
+  object Values<T>(object x, List<object> xs, Foo<T> a, bool b) {
+    F(out Foo<T> w); w.Go(); F<T>(out Foo<T> w2); (Foo<T> c, Foo<T> d) = (a, a); c.Go(); var g = (Foo<T>)x; g.Go(); var h = x as Foo<T>; h?.Go();
+    var i = typeof(Foo<T>); var p = Foo<T>.Size; Foo<T>.One.Go(); Foo<T>[] r = new Foo<T>[1]; r[0].Go(); var t = b ? x as Foo<T> : (Foo<T>)x;
+    var o = from Foo<T> q in xs select q; var dd = default(Foo<T>); Foo<T> ee = a, ff = a; ee.Go();
+    G((Foo<T> k) => k.Go()); G<T>(delegate (Foo<T> kk) { kk.Go(); }); G<T>(static (Foo<T> ll) => ll.Go()); return x; } }
+=== functions-in-the-old-way
+class Shop { public void Go() { } }
+class App { void Run(Action<Shop> a) { } void Run(Func<Shop, int> a) { } T Get<T>(Func<Shop, T> f) => default!; void Take<T>(Action<T> a, Func<T, Shop> b) { }
+  Task Late(Func<Shop, Task> f) => null!; Task<T> Late<T>(Func<Shop, Task<T>> f) => null!; void Any<T>(Action<List<T>> a) { }
+  void M<T>() { Run(delegate (Shop s) { s.Go(); }); Run(delegate (Shop s) { return 1; }); Get(delegate (Shop s) { return s; }).Go();
+    Take(delegate (Shop s) { s.Go(); }, delegate (Shop s) { return s; }); Any(delegate (List<Shop> all) { all[0].Go(); }); Any<T>(delegate { });
+    Late(async delegate (Shop s) { await Task.Yield(); }); Late(async delegate (Shop s) { await Task.Yield(); return s; }).Result.Go(); } }

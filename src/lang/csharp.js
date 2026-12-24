@@ -518,8 +518,7 @@ export class Reader extends Caller {
   member_binding_expression(n) {
     return this.settled(this.access(this.bound, field(n, 'name')));
   }
-  element_binding_expression(n, wanted) {
-    if (n.p.t === 'argument') return this.collection_expression(n, wanted);
+  element_binding_expression(n) {
     return this.element(this.bound, n);
   }
   element_access_expression(n) {
@@ -704,6 +703,10 @@ export class Reader extends Caller {
     return this[n.t](n, wanted);
   }
   lambda_expression(n, wanted) {
+    // [Quiet] static async Task<Shop> ([Named] int id = Shop.First) => ...
+    const marked = (x) => each(x, (k) => k.t === 'attribute_list' && this.go(k));
+    marked(n);
+    if (field(n, 'type')) this.type_(field(n, 'type'));
     return this.scoped(() => {
       const params = parametersOf(wanted) || [];
       const list = field(n, 'parameters');
@@ -711,7 +714,10 @@ export class Reader extends Caller {
         this.scope.v.set(this.text(list), params[0] || null); // _ is a name here
       else
         (list?.k || []).forEach((p, i) => {
+          marked(p);
           const type = field(p, 'type') ? this.type_(field(p, 'type')) : params[i];
+          const last = p.k.at(-1);
+          if (p.k.length > 1 && last !== field(p, 'name') && last !== field(p, 'type')) this.ex(last, type);
           const id = field(p, 'name') || (p.t === 'identifier' || p.t === 'implicit_parameter' ? p : null);
           if (id) this.let(this.text(id), type);
         });
