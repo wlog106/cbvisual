@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { analyse } from './analyse.js';
-import { changesSince, headOf, listTracked } from './git.js';
+import { changesSince, headOf } from './git.js';
 import { buildModel } from './model.js';
 import { page } from './emit.js';
 import { listFiles } from './scan.js';
@@ -15,7 +15,7 @@ const PAUSE = 700; // ms between two looks at the files, at least
 /** Changes when any file does. Asking the file system beats watching it: no limits, no missed events. */
 function fingerprint(root) {
   let out = headOf(root);
-  for (const f of listTracked(root) || listFiles(root)) {
+  for (const f of listFiles(root, { untracked: true })) {
     try {
       const s = fs.statSync(path.join(root, f));
       out += `\n${f} ${s.size} ${s.mtimeMs}`;
@@ -33,16 +33,19 @@ function pack(model) {
 }
 const news = (version) => `event: version\ndata: ${version}\n\n`;
 
-export async function build(root, { name, since }) {
-  const result = await analyse(root);
-  return { result, model: buildModel(result, { name, changes: since ? changesSince(result.root, since) : null }) };
+/** options: name and since, and what scan() takes. */
+export async function build(root, { name, since, ...options }) {
+  const result = await analyse(root, options);
+  const changes = since ? changesSince(result.root, since, listFiles(result.root, options)) : null;
+  return { result, model: buildModel(result, { name, changes }) };
 }
 
 /**
  * @param {{ port: number, name?: string, since?: string, log: (line: string) => void }} options
  * @returns {Promise<{ url: string, close: () => void }>}
  */
-export async function serve(root, { port, log, ...options }) {
+export async function serve(root, { port, log, ...rest }) {
+  const options = { ...rest, untracked: true }; // stays on this machine, and new files are what one works on
   let seen = fingerprint(root);
   let { model } = await build(root, options);
   let [data, version] = pack(model);

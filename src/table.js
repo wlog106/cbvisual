@@ -9,6 +9,7 @@ export class Table {
 
   constructor(files) {
     this.files = files;
+    this.manifests = files; // where package.json and the like are found, also those that are not on the map
     files.forEach((f, i) => {
       f.id = i;
       f.refs = [];

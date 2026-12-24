@@ -89,9 +89,24 @@ cbvisual <folder>
       --port <n>     port for --serve (default: 4170)
       --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
       --name <name>  title of the map (default: the folder's name)
+      --include <p>  only these files, e.g. src/ or '*.go'; may be given more than once
+      --exclude <p>  not these files; a file .cbvisualignore can list them too
+      --untracked    also files that git does not track yet (--serve always shows them)
       --force        replace files that are not maps
-    -v, --verbose      list the files that were left out
+  -v, --verbose      list the files that were left out
       --version      show the version
+  -h, --help         show this text
 ```
+
+### What ends up in a map
+
+A map carries the text of the files on it, so think of it as a copy of the code before you pass it on.
+
+- In a git checkout it holds the files that git tracks. New ones count with `--untracked`, and in the live map of
+  `--serve`, which only this machine can open. In a plain folder it holds everything a `.gitignore` there does not name.
+- Files that look like passwords or keys (`.env`, `*.pem`, `secrets.yaml`, …) are always left out, and so is any text
+  file with a private key in it. A password written into the code itself is not noticed.
+- `--include`, `--exclude` and a file called `.cbvisualignore` take patterns as in `.gitignore`. `-v` lists what was left
+  out, and why.
 
 Fonts: Barlow Semi Condensed and JetBrains Mono, both under the SIL Open Font License (see `viewer/fonts`).

@@ -53,3 +53,34 @@ test('says what is wrong with the arguments', () =>
     for (const name of ['--out', '--site', '--name']) assert.match(run(dir, 'code', name, '').out, /needs a value/);
     assert.ok(!fs.existsSync(path.join(dir, 'code.map.html')));
   }));
+
+test('files are chosen by patterns, and the README lists every option', () =>
+  withProject(
+    {
+      'code/package.json': '{ "name": "app", "imports": { "#lib/*": "./lib/*.js" } }',
+      'code/lib/a.js': 'export function a() {}\n',
+      'code/lib/old/b.js': 'export function b() {}\n',
+      'code/lib/draft.js': 'draft();\n',
+      'code/src/main.js': "import { a } from '#lib/a';\na();\n",
+      'code/.cbvisualignore': '# not ready\ndraft.js\n',
+    },
+    (dir) => {
+      const files = (...args) => {
+        const { status, out } = run(dir, 'code', '--site', 'site', ...args);
+        assert.equal(status, 0, out);
+        const { files: all, syms } = JSON.parse(fs.readFileSync(path.join(dir, 'site', 'data.json'), 'utf8'));
+        return [all.map((f) => f.p).join(' '), all.reduce((n, f) => n + f.r.length / 4, 0) > 0, syms.n.length];
+      };
+      assert.deepEqual(files(), ['lib/a.js lib/old/b.js package.json src/main.js', true, 2]);
+      assert.deepEqual(
+        files('--exclude', 'old/', '--exclude', '*.json'),
+        ['lib/a.js src/main.js', true, 1],
+        'imports still work',
+      );
+      assert.deepEqual(files('--include', 'lib', '--include', '/src'), ['lib/a.js lib/old/b.js src/main.js', true, 2]);
+      assert.match(run(dir, 'code', '--include', 'nothing').out, /No readable source files/);
+      const readme = fs.readFileSync(path.join(import.meta.dirname, '..', 'README.md'), 'utf8');
+      const help = run(dir, '--help').out;
+      assert.ok(readme.includes(help.slice(help.indexOf('  -o, --out')).trimEnd()), 'copy the options of --help to the README');
+    },
+  ));

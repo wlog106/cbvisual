@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { changesSince, listTracked } from '../src/git.js';
+import { changesSince as changesAmong, listNew, listTracked } from '../src/git.js';
 import { changedLines } from '../src/diff.js';
 import { build, serve } from '../src/serve.js';
 import { random, withProject } from './helpers.js';
@@ -16,6 +16,8 @@ const commit = (dir, message) => {
   run(dir, 'add', '-A');
   run(dir, 'commit', '-qm', message);
 };
+/** With the files that git does not know yet, as in the live map. */
+const changesSince = (dir, since) => changesAmong(dir, since, [...listTracked(dir), ...listNew(dir)]);
 const lines = (n) => Array.from({ length: n }, (_, i) => `x${i} = ${i}`).join('\n');
 
 test('changed lines are found in files with any name, and new and removed files are told apart', () =>
@@ -42,7 +44,7 @@ test('changed lines are found in files with any name, and new and removed files 
       ]);
       assert.deepEqual(c.files.get('with blank "and" ü.py'), [[0, 0]]);
       assert.deepEqual(c.removed, ['gone.py']);
-      const { model } = await build(dir, { since: 'main' });
+      const { model } = await build(dir, { since: 'main', untracked: true });
       const id = (p) => model.files.findIndex((f) => f.p === p);
       assert.deepEqual(model.changes.lines[id('new.py')], [[0, 1]]);
       assert.equal(model.changes.lines[id('same.py')], undefined);
@@ -63,6 +65,18 @@ test('changed lines are found in files with any name, and new and removed files 
       ]);
     },
   ));
+
+test('what git does not track is neither on a written map nor among its changes', () =>
+  withProject({ 'a.py': 'x = 1\n' }, async (dir) => {
+    run(dir, 'init', '-qb', 'main');
+    commit(dir, 'one');
+    fs.writeFileSync(path.join(dir, 'a.py'), 'x = 2\n');
+    fs.writeFileSync(path.join(dir, 'mine.txt'), 'remember the milk\n');
+    const { model, result } = await build(dir, { since: 'main' });
+    assert.doesNotMatch(JSON.stringify(model), /mine|milk/);
+    assert.deepEqual(Object.keys(model.changes.lines), ['0']);
+    assert.deepEqual(result.skipped, [['mine.txt', 'not tracked by git']]);
+  }));
 
 test('a file that was renamed is not all new', () =>
   withProject(

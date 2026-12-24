@@ -1,7 +1,9 @@
 // Find the files worth mapping and put each one in a class.
 import fs from 'node:fs';
 import path from 'node:path';
-import { listTracked } from './git.js';
+import { ignoredAmong, isCheckout, isIgnored, listNew, listTracked } from './git.js';
+import { matcher, patternsIn } from './patterns.js';
+import { holdsKey, isSecretPath } from './secrets.js';
 
 export const CLASS = { code: 0, test: 1, generated: 2, docs: 3 };
 
@@ -82,12 +84,38 @@ const HEAD_LINE = /^\s*($|\/\/|\/\*|\*|#|--|;|<!--|"""|'''|package\b|['"]use str
 const MAX_CODE = 2_000_000,
   MAX_TEXT = 200_000;
 
-/** Paths of all files, relative to root: what git knows of, or else whatever is there. `left` gets the folders passed over. */
-export function listFiles(root, left = []) {
+export const UNTRACKED = 'not tracked by git';
+const SECRET = 'may hold passwords or keys';
+
+/**
+ * Paths of all files, relative to root: what git tracks, or else whatever is there and not ignored.
+ * New files count only when asked for: somebody's notes and passwords lie about in many a checkout.
+ * `left` gets what was passed over.
+ */
+export function listFiles(root, { untracked = false, left = [] } = {}) {
   const tracked = listTracked(root);
-  if (tracked?.length) return tracked; // none: a folder that git ignores, yet somebody asks for it
+  if (tracked?.length || (tracked && !isIgnored(root))) {
+    const fresh = listNew(root).filter((p) => !p.endsWith('/') || !left.push([p, 'a repository of its own']));
+    if (untracked) return [...tracked, ...fresh];
+    for (const p of fresh) left.push([p, isSecretPath(p) ? SECRET : UNTRACKED]);
+    return tracked;
+  }
+  // Not to be taken for a plain folder: git may be missing, or refuse because of who owns the files.
+  if (!tracked && !untracked && isCheckout(root))
+    throw new Error(
+      `git does not say which files of ${root} it tracks. Try \`git status\` there, or take all files with --untracked.`,
+    );
+  // No checkout, or a folder that git ignores, yet somebody asks for it.
   const out = [];
   const walk = (rel) => {
+    if (rel && fs.existsSync(path.join(root, rel, '.git'))) {
+      if (!untracked && !listTracked(path.join(root, rel)))
+        return void left.push([`${rel}/`, 'a repository that git cannot read']);
+      const more = [];
+      for (const p of listFiles(path.join(root, rel), { untracked, left: more })) out.push(`${rel}/${p}`);
+      for (const [p, why] of more) left.push([`${rel}/${p}`, why]);
+      return;
+    }
     let entries;
     try {
       entries = fs.readdirSync(path.join(root, rel), { withFileTypes: true });
@@ -103,7 +131,29 @@ export function listFiles(root, left = []) {
     }
   };
   walk('');
-  return out;
+  if (!out.some((p) => /(^|\/)\.gitignore$/.test(p))) return out;
+  const ignored = ignoredAmong(root, out);
+  for (const p of ignored) left.push([p, 'named in .gitignore']);
+  return out.filter((p) => !ignored.has(p));
+}
+
+const LIST = '.cbvisualignore';
+const SAYS_IMPORTS = /(^|\/)(package\.json|Cargo\.toml)$/;
+
+/** Why a file is not wanted on the map, going by --include, --exclude and .cbvisualignore; '' if it is. */
+function unwanted(root, { include = [], exclude = [] }) {
+  let listed = '';
+  try {
+    listed = fs.readFileSync(path.join(root, LIST), 'utf8');
+  } catch {
+    // Most have none.
+  }
+  const tests = [
+    [matcher(patternsIn(listed)), `named in ${LIST}`],
+    [matcher(exclude), 'left out by --exclude'],
+  ];
+  const isIncluded = matcher(include);
+  return (p) => (include.length && !isIncluded(p) ? 'not in --include' : tests.find(([test]) => test(p))?.[1] || '');
 }
 
 const PROSE = /\.(md|markdown|rst|txt|adoc)$/i; // a changelog may mention generated files
@@ -179,15 +229,22 @@ function langOfScript(file) {
   return RUNS[name?.replace(/[\d.]+$/, '')] || null;
 }
 
-export function scan(root) {
+/** @param {{ untracked?: boolean, include?: string[], exclude?: string[] }} options patterns as in .gitignore */
+export function scan(root, options = {}) {
   const files = [],
-    skipped = [];
-  const paths = [...new Set(listFiles(root, skipped))].sort();
+    skipped = [],
+    aside = []; // not on the map, but they say what an import means
+  const paths = [...new Set(listFiles(root, { untracked: options.untracked, left: skipped }))].sort();
+  const why = unwanted(root, options);
   const homes = new Set(paths.filter((p) => MANIFEST.test(p)).map((p) => path.posix.dirname(p).replace(/^\.$/, '')));
   for (const p of paths) {
     const base = path.posix.basename(p),
       ext = base.includes('.') ? base.split('.').pop() : '';
     let lang = langOf(ext);
+    const reason = isSecretPath(p) ? SECRET : why(p);
+    const isAside = reason && SAYS_IMPORTS.test(p);
+    if (reason) skipped.push([p, reason]);
+    if (reason && !isAside) continue;
     if (isFolder(path.join(root, p))) {
       skipped.push([p, 'a repository of its own']);
       continue;
@@ -234,7 +291,11 @@ export function scan(root) {
       skipped.push([p, 'empty']);
       continue;
     }
-    files.push({
+    if (!lang && holdsKey(src)) {
+      skipped.push([p, 'holds a private key']);
+      continue;
+    }
+    (isAside ? aside : files).push({
       path: p,
       dir: p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '',
       lang,
@@ -250,5 +311,5 @@ export function scan(root) {
   const packages = new Set();
   for (const p of [...files.map((f) => f.path), ...skipped.map((s) => s[0])])
     if (/(^|\/)__init__\.pyi?$/.test(p)) packages.add(path.posix.dirname(p).replace(/^\.$/, ''));
-  return { files, skipped, packages };
+  return { files, skipped, packages, aside };
 }

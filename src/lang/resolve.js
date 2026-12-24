@@ -57,7 +57,7 @@ export class World {
     this.pkgJson = new Map();
     this.pkgMain = new Map(); // folder -> the files its package.json opens with
     this.privateImports = []; // [folder, entries of "imports" in its package.json]
-    for (const f of table.files) {
+    for (const f of table.manifests) {
       if (!f.path.endsWith('package.json')) continue;
       try {
         const { name, imports, source, types, module, main } = JSON.parse(f.src) || {};
@@ -330,7 +330,7 @@ export class World {
   crates() {
     if (this._crates) return this._crates;
     this._crates = new Map();
-    for (const f of this.table.files) {
+    for (const f of this.table.manifests) {
       if (!f.path.endsWith('Cargo.toml')) continue;
       const m = /\[package\][^[]*?\bname\s*=\s*"([^"]+)"/.exec(f.src);
       if (m) this._crates.set(m[1].replace(/-/g, '_'), f.dir ? `${f.dir}/src` : 'src');

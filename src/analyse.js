@@ -5,19 +5,21 @@ import { Table } from './table.js';
 import { analyseGo } from './lang/go.js';
 import { analyseGeneric } from './lang/generic.js';
 
-export async function analyse(root) {
+/** options: see scan(). */
+export async function analyse(root, options) {
   root = path.resolve(root);
-  const { files, skipped, packages } = scan(root);
-  const table = await arrowsOf(files, packages);
+  const { files, skipped, packages, aside } = scan(root, options);
+  const table = await arrowsOf(files, packages, aside);
   for (const [f, why] of table.partly) skipped.push([f.path, `shown without all of its arrows: ${why}`]);
   return { root, table, skipped };
 }
 
 /** The symbols and arrows of files that were read already. */
-export async function arrowsOf(files, packages) {
+export async function arrowsOf(files, packages, aside = []) {
   await initParser(new Set(files.map((f) => f.lang).filter(Boolean)));
   const table = new Table(files);
   table.packages = packages;
+  table.manifests = [...files, ...aside];
   analyseGo(table);
   analyseGeneric(table);
   return table;

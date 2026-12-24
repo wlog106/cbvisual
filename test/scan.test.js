@@ -7,6 +7,7 @@ import path from 'node:path';
 import { CLASS, classify } from '../src/scan.js';
 import { summarise } from '../src/docs.js';
 import { analyse } from '../src/analyse.js';
+import { matcher, patternsIn } from '../src/patterns.js';
 import { markEntries } from '../src/entries.js';
 import { limits } from '../src/parse.js';
 import { withProject } from './helpers.js';
@@ -208,6 +209,7 @@ test('a folder that git ignores, a repository inside, a file that cannot be read
     git('sub', 'add', '-A');
     git('sub', 'commit', '-qm', 'one');
     git('', 'init', '-q');
+    git('', 'add', '.gitignore', 'a.js');
     fs.symlinkSync('/nowhere/at/all.js', path.join(dir, 'broken.js'));
     const paths = async (at) => (await analyse(path.join(dir, at))).table.files.map((f) => f.path);
     assert.deepEqual(await paths(''), ['a.js']);
@@ -215,6 +217,76 @@ test('a folder that git ignores, a repository inside, a file that cannot be read
     assert.deepEqual(left, ['sub/', 'a repository of its own']);
     assert.deepEqual(await paths('build'), ['b.js']);
   }));
+
+test('a map holds what git tracks, and nothing that looks like a password', () =>
+  withProject(
+    {
+      '.gitignore': '*.log\n',
+      'a.js': 'a();\n',
+      '.env': 'TOKEN=SECRET-1\n',
+      'conf/prod.env': 'TOKEN=SECRET-2\n',
+      'conf/secrets.yaml': 'token: SECRET-3\n',
+      'conf/tls.yaml': 'key: |\n  -----BEGIN RSA PRIVATE KEY-----\n  SECRET-4\n',
+      '.ssh/notes.txt': 'SECRET-5\n',
+      'esp/secrets.h': '#define WIFI "SECRET-6"\n',
+      'infra/main.tfvars.json': '{"a": "SECRET-7"}\n',
+      '.env.example': 'TOKEN=put yours here\n',
+      'conf/env.md': 'where to put your TOKEN\n',
+      'docs/secrets.md': 'how we keep secrets\n',
+      'sub/key.test.js': "const pem = '-----BEGIN PRIVATE KEY-----';\n",
+    },
+    async (dir) => {
+      const git = (...args) =>
+        execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' });
+      const look = async (options) => {
+        const { table, skipped } = await analyse(dir, options);
+        assert.doesNotMatch(JSON.stringify(table.files.map((f) => f.src)), /SECRET-/);
+        return { paths: table.files.map((f) => f.path), why: Object.fromEntries(skipped) };
+      };
+      const fine = ['a.js', 'conf/env.md', 'docs/secrets.md', 'sub/key.test.js'];
+      fs.writeFileSync(path.join(dir, 'x.log'), 'x');
+      assert.deepEqual((await look()).paths, fine, 'without git');
+      git('init', '-q');
+      assert.deepEqual((await look()).paths, [], 'a checkout of nothing');
+      git('add', '-f', '.');
+      git('commit', '-qm', 'all of it');
+      const { paths, why } = await look();
+      assert.deepEqual(paths, fine, 'tracked');
+      assert.equal(why['.env'], 'may hold passwords or keys');
+      assert.equal(why['conf/tls.yaml'], 'holds a private key');
+      fs.writeFileSync(path.join(dir, 'mine.txt'), 'remember the milk\n');
+      fs.writeFileSync(path.join(dir, 'id_rsa.pem'), 'SECRET-8\n');
+      const now = await look();
+      assert.deepEqual([now.paths, now.why['mine.txt'], now.why['id_rsa.pem']], [fine, 'not tracked by git', why['.env']]);
+      assert.deepEqual((await look({ untracked: true })).paths, [...fine, 'mine.txt'].sort());
+    },
+  ));
+
+test('a repository in a plain folder, and one that git cannot read', () =>
+  withProject(
+    {
+      '.gitignore': 'out/\n',
+      'out/x.js': 'x();\n',
+      'b.js': 'b();\n',
+      'one/a.js': 'a();\n',
+      'bad/.git': 'gitdir: /nowhere\n',
+      'bad/c.js': 'c();\n',
+    },
+    async (dir) => {
+      execFileSync('git', ['-C', path.join(dir, 'one'), 'init', '-q']);
+      execFileSync('git', ['-C', path.join(dir, 'one'), 'add', 'a.js']);
+      fs.writeFileSync(path.join(dir, 'one', 'mine.js'), 'mine();\n');
+      const { table, skipped } = await analyse(dir);
+      assert.deepEqual(
+        table.files.map((f) => f.path),
+        ['b.js', 'one/a.js'],
+      );
+      const why = Object.fromEntries(skipped);
+      assert.deepEqual([why['bad/'], why['one/mine.js']], ['a repository that git cannot read', 'not tracked by git']);
+      await assert.rejects(analyse(path.join(dir, 'bad')), /git does not say/);
+      assert.equal((await analyse(path.join(dir, 'bad'), { untracked: true })).table.files.length, 1);
+    },
+  ));
 
 test('a licence is no summary, but a program about licences may have one', () => {
   const about = (name, src, lang = null) => summarise({ path: name, src, lang });
@@ -306,4 +378,33 @@ test('input that once took minutes, or for ever', async () => {
   } finally {
     limits.patience = patience;
   }
+});
+
+test('patterns mean what they do in .gitignore', () => {
+  const cases = [
+    ['*.js', 'a.js x/y/b.js', 'a.jsx js'],
+    ['build', 'build build/a x/build/b/c', 'builds a/rebuild'],
+    ['build/', 'build/a x/build/b', 'build x/build'],
+    ['/src', 'src/a src', 'x/src/a'],
+    ['src/api', 'src/api/x', 'y/src/api/x'],
+    ['src/*.go', 'src/a.go', 'src/x/a.go'],
+    ['src/**/*.go', 'src/a.go src/x/y/a.go', 'a.go'],
+    ['**/gen', 'gen/a x/gen/a', 'xgen/a'],
+    ['a/**', 'a/b a/b/c', 'b/a'],
+    ['v[0-9a].?', 'v1.x va.y', 'vb.x v1.xy v1.'],
+    ['v[!0-9]', 'vx', 'v1'],
+    ['a\\*b', 'a*b', 'axb'],
+    ['*.md\n!README.md', 'x.md', 'README.md x/README.md'],
+    ['# *\n\n  \n', '', 'a'],
+    ['a[b', 'a[b', 'ab'],
+    ['./x/y', 'x/y', 'y'],
+  ];
+  for (const [patterns, yes, no] of cases) {
+    const isMeant = matcher(patternsIn(patterns));
+    for (const p of yes.split(' ').filter(Boolean)) assert.equal(isMeant(p), true, `${patterns} means ${p}`);
+    for (const p of no.split(' ').filter(Boolean)) assert.equal(isMeant(p), false, `${patterns} does not mean ${p}`);
+  }
+  const started = Date.now();
+  assert.equal(matcher([`${'*a'.repeat(60)}*b`, `${'**/a/'.repeat(60)}b`])(`${'a'.repeat(5000)}/${'a/'.repeat(500)}c`), false);
+  assert.ok(Date.now() - started < 2000);
 });

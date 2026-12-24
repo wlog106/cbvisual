@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { changedLines, likeness, linesOf } from './diff.js';
 
@@ -24,10 +25,43 @@ function git(root, args, input = '') {
 }
 const word = (out) => out?.toString().trim() || null;
 
-/** Tracked files and new ones that are not ignored, or null outside a checkout. */
+const paths = (out) => [...new Set(out.toString().split('\0').filter(Boolean))];
+
+/** The files that git tracks, or null outside a checkout. */
 export function listTracked(root) {
-  const out = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
-  return out && [...new Set(out.toString().split('\0').filter(Boolean))];
+  const out = git(root, ['ls-files', '-z', '--cached']);
+  return out && paths(out);
+}
+
+/** Files that git does not know yet and was not told to ignore. */
+export function listNew(root) {
+  const out = git(root, ['ls-files', '-z', '--others', '--exclude-standard']);
+  return out ? paths(out) : [];
+}
+
+/** Whether root lies in a checkout that ignores all of it. */
+export const isIgnored = (root) => git(root, ['check-ignore', '-q', '.']) !== null;
+
+/** Whether root or a folder above it looks like a checkout, whatever git says. */
+export function isCheckout(root) {
+  for (let at = path.resolve(root); ; at = path.dirname(at)) {
+    if (fs.existsSync(path.join(at, '.git'))) return true;
+    if (at === path.dirname(at)) return false;
+  }
+}
+
+/** Those of the files below root that a .gitignore there names, although root is no checkout. */
+export function ignoredAmong(root, files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbvisual-'));
+  try {
+    // An empty repository somewhere else, looking at root: git reads the rules, nothing is written there.
+    git(dir, ['init', '-q', '--bare', dir]);
+    const at = [`--git-dir=${dir}`, `--work-tree=${path.resolve(root)}`];
+    const out = git(root, [...at, 'check-ignore', '--no-index', '--stdin', '-z'], files.join('\0'));
+    return new Set(out ? paths(out) : []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 export function headOf(root) {
@@ -70,11 +104,11 @@ export function baseOf(root, since) {
 }
 
 /**
- * Lines that differ between a revision and the files on disk.
+ * Lines that differ between a revision and the files on disk, of those that are listed.
  * @returns {{ since: string, base: string, files: Map<string, [number, number][]>, removed: string[] } | null}
  * ranges of 0-based lines, both ends included, in the files as they are now
  */
-export function changesSince(root, since) {
+export function changesSince(root, since, listed = listTracked(root) || []) {
   const base = baseOf(root, since);
   if (!base) return null;
   const before = treeOf(root, base);
@@ -82,7 +116,7 @@ export function changesSince(root, since) {
   const differ = new Map();
   const added = new Map();
   const present = new Set();
-  for (const file of listTracked(root) || []) {
+  for (const file of listed) {
     let now;
     try {
       const at = path.join(root, file);

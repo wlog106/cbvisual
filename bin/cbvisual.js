@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { baseOf } from '../src/git.js';
 import { build, serve } from '../src/serve.js';
 import { writeSingle, writeSite } from '../src/emit.js';
+import { UNTRACKED } from '../src/scan.js';
 
 const HELP = `cbvisual <folder> [options]
 
@@ -14,6 +15,9 @@ const HELP = `cbvisual <folder> [options]
       --port <n>     port for --serve (default: 4170)
       --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
       --name <name>  title of the map (default: the folder's name)
+      --include <p>  only these files, e.g. src/ or '*.go'; may be given more than once
+      --exclude <p>  not these files; a file .cbvisualignore can list them too
+      --untracked    also files that git does not track yet (--serve always shows them)
       --force        replace files that are not maps
   -v, --verbose      list the files that were left out
       --version      show the version
@@ -35,6 +39,9 @@ try {
       port: { type: 'string' },
       since: { type: 'string' },
       name: { type: 'string' },
+      include: { type: 'string', multiple: true },
+      exclude: { type: 'string', multiple: true },
+      untracked: { type: 'boolean' },
       force: { type: 'boolean' },
       verbose: { type: 'boolean', short: 'v' },
       version: { type: 'boolean' },
@@ -59,11 +66,14 @@ const dir = path.resolve(positionals[0]);
 if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) fail(`Not a folder: ${positionals[0]}`, 2);
 // An option that would do nothing is a mistake that is better named than ignored.
 for (const name of ['out', 'site', 'since', 'name']) if (o[name] === '') fail(`--${name} needs a value`, 2);
+for (const name of ['include', 'exclude']) if (o[name]?.some((p) => !p.trim())) fail(`--${name} needs a value`, 2);
 if (o.port !== undefined && !o.serve) fail('--port goes with --serve', 2);
 const outputs = ['out', 'site', 'serve'].filter((name) => o[name]);
 if (outputs.length > 1) fail(`Choose one of --${outputs.join(' and --')}`, 2);
 if (o.since !== undefined && !baseOf(dir, o.since)) fail(`Not a git revision in ${positionals[0]}: ${o.since}`, 2);
 
+const { name, since, include, exclude, untracked } = o;
+const options = { name, since, include, exclude, untracked };
 const summary = (model) => {
   const refs = model.files.reduce((t, f) => t + f.r.length / 4, 0);
   return `${model.files.length} files, ${model.syms.n.length} symbols, ${refs} references`;
@@ -73,7 +83,7 @@ if (o.serve) {
   const port = Number(o.port ?? 4170);
   if (!Number.isInteger(port) || port < 0 || port > 65535) fail(`Not a port: ${o.port}`, 2);
   try {
-    const { url, model } = await serve(dir, { port, name: o.name, since: o.since, log: console.log });
+    const { url, model } = await serve(dir, { ...options, port, log: console.log });
     console.log(summary(model));
     console.log(`Open ${url} (Ctrl C stops)`);
   } catch (e) {
@@ -81,10 +91,15 @@ if (o.serve) {
   }
 } else {
   const started = Date.now();
-  const { result, model } = await build(dir, { name: o.name, since: o.since });
-  if (!model.files.length) fail('No readable source files found.', 1);
-  console.log(`${summary(model)} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  const { result, model } = await build(dir, options).catch((e) => fail(e.message, 1));
   const { skipped } = result;
+  const fresh = skipped.filter(([, why]) => why === UNTRACKED).length;
+  const hint = fresh
+    ? ` ${fresh} new ${fresh === 1 ? 'file is' : 'files are'} not tracked by git: --untracked takes them too.`
+    : '';
+  if (!model.files.length) fail(`No readable source files found.${hint}`, 1);
+  console.log(`${summary(model)} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+  if (hint) console.log(hint.trim());
   if (skipped.length) console.log(`${skipped.length} files left out${o.verbose ? ':' : ' (-v lists them)'}`);
   if (o.verbose) for (const [file, why] of skipped) console.log(`  ${file}: ${why}`);
   try {
