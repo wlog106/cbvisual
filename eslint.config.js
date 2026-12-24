@@ -48,7 +48,7 @@ export default [
   },
   {
     // These hand functions to the page, where the app is a global.
-    files: ['test/browser/**'],
+    files: ['test/browser/**', 'tools/pictures.js'],
     languageOptions: { globals: { ...globals.browser, cbv: 'readonly', axe: 'readonly' } },
   },
   {

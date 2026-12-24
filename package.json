@@ -13,7 +13,7 @@
     "viewer"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "start": "node bin/cbvisual.js",

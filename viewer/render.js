@@ -836,7 +836,7 @@ export class View {
 }
 
 /** Folders inside an area take turns between two shades, so each can be told from what it lies on. */
-function shade(n) {
+export function shade(n) {
   let d = 0;
   for (let p = n; p !== n.region; p = p.parent) d++;
   return d;

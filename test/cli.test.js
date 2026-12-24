@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { sizeWarning } from '../src/emit.js';
 import { withProject } from './helpers.js';
 
 const BIN = path.join(import.meta.dirname, '..', 'bin', 'cbvisual.js');
@@ -36,6 +37,24 @@ test('leaves files alone that it did not write', () =>
     assert.equal(fs.readFileSync(path.join(dir, 'notes.html'), 'utf8'), 'mine');
     assert.equal(run(dir, 'code', '-o', 'notes.html', '--force').status, 0);
     assert.match(run(dir, 'code', '-o', 'page').out, /is a folder/);
+  }));
+
+test('a page runs nothing but its own script, and a very large one comes with advice', () =>
+  withProject(project, (dir) => {
+    run(dir, 'code');
+    run(dir, 'code', '--site', 'site');
+    const policyOf = (file) => /Security-Policy" content="([^"]+)"/.exec(fs.readFileSync(path.join(dir, file), 'utf8'))[1];
+    for (const [file, connect] of [
+      ['code.map.html', 'none'],
+      ['site/index.html', 'self'],
+    ]) {
+      const policy = policyOf(file);
+      assert.match(policy, /^default-src 'none'; script-src 'sha256-[\w+/]{43}='; style-src 'sha256-[\w+/]{43}=';/);
+      assert.ok(policy.includes(`connect-src '${connect}'`));
+      assert.doesNotMatch(policy, /unsafe|\*/);
+    }
+    assert.equal(sizeWarning(40e6), '');
+    assert.match(sizeWarning(63e6), /63 MB .*--exclude/);
   }));
 
 test('says what is wrong with the arguments', () =>

@@ -208,11 +208,6 @@ body.folded #find {
   position: absolute;
   right: 10px;
   top: 10px;
-  font: 12px/18px var(--mono);
-  padding: 0 6px;
-  border: 1px solid var(--rule);
-  border-radius: 3px;
-  color: var(--mute);
   pointer-events: none;
 }
 #find:focus-within #slash,
@@ -506,12 +501,21 @@ body.folded :is(#card, #prefs) {
   margin: 0;
   padding: 0;
 }
-#prefs legend {
+#prefs legend,
+.unseen {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
+}
+#help {
+  width: 30px;
+  height: 30px;
+  color: var(--mute);
+}
+#help:hover {
+  color: var(--ink);
 }
 #prefs label {
   position: relative;
@@ -588,6 +592,78 @@ body.folded :is(#card, #prefs) {
 }
 body.folded #zoom {
   right: var(--gap);
+}
+
+/* ---- the whole map in a corner ---- */
+#mini {
+  position: fixed;
+  right: calc(var(--side) + 2 * var(--gap));
+  bottom: calc(108px + 2 * var(--gap)); /* above #zoom */
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 2px 10px var(--shadow);
+  cursor: pointer;
+  touch-action: none;
+}
+body.folded #mini {
+  right: var(--gap);
+}
+
+/* ---- the list of keys ---- */
+#keys {
+  background: var(--panel);
+  color: var(--ink);
+  border: 0;
+  border-radius: 8px;
+  padding: 16px 20px 20px;
+  width: min(440px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  box-shadow:
+    0 0 0 1px var(--rule),
+    0 12px 40px var(--shadow);
+}
+#keys::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}
+#keys h2 {
+  font-size: 19px;
+  line-height: 1.2;
+  margin: 2px 40px 12px 0;
+}
+#keys .ico {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+#keys dl {
+  margin: 0;
+}
+#keys dl div {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 12px;
+  padding: 5px 0;
+  align-items: baseline;
+}
+#keys dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#keys dd {
+  margin: 0;
+}
+kbd {
+  font: 12px/18px var(--mono);
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  color: var(--mute);
+}
+#keys kbd {
+  color: var(--ink);
+  border-color: var(--edge);
 }
 
 /* ---- the map stopped following the code, or shows only a part of it ---- */
@@ -694,6 +770,8 @@ body.folded #zoom {
     padding-right: 12px;
   }
   #slash,
+  #mini,
+  #help,
   #zoom {
     display: none;
   }

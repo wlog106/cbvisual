@@ -58,7 +58,11 @@ export async function serve(root, { port, log, ...rest }) {
     if (!hosts.has(req.headers.host)) return void res.writeHead(403).end();
     const [pathname] = req.url.split('?'); // not new URL(): that throws on what any page may ask for
     if (req.method !== 'GET') return void res.writeHead(405).end();
-    const head = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+    const head = {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "frame-ancestors 'none'", // the rest stands in the page
+    };
     if (pathname === '/') {
       res.writeHead(200, { ...head, 'Content-Type': 'text/html; charset=utf-8' }).end(page(model, { inline: false, live: true }));
     } else if (pathname === '/data.json') {

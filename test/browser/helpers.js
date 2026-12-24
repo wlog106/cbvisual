@@ -17,6 +17,30 @@ export const SIZES = {
   small: [360, 640],
 };
 
+const RECORDS = process.env.CBV_RECORDS; // a folder for what failed; set in CI, for recording takes time
+let failures = 0;
+
+/** Run fn in a browser context and close it. If it fails, keep a trace and a picture of every page. */
+export async function recorded(ctx, fn) {
+  if (RECORDS) {
+    fs.mkdirSync(RECORDS, { recursive: true });
+    await ctx.tracing.start({ snapshots: true, screenshots: true });
+  }
+  try {
+    return await fn();
+  } catch (e) {
+    if (RECORDS) {
+      const what = String(e.message).replace(/\W+/g, '-').slice(0, 60);
+      const base = path.join(RECORDS, `${path.basename(process.argv[1], '.test.js')}-${++failures}-${what}`);
+      for (const [i, page] of ctx.pages().entries()) await page.screenshot({ path: `${base}-${i}.png` }).catch(() => {});
+      await ctx.tracing.stop({ path: `${base}.zip` });
+    }
+    throw e;
+  } finally {
+    await ctx.close();
+  }
+}
+
 /**
  * One browser and one set of maps for a test file. `open` gives a fresh page with a map in it and
  * fails the test if the page logs an error.
@@ -58,7 +82,7 @@ export function maps(repos = ['own']) {
       reducedMotion: 'reduce',
       ...context,
     });
-    try {
+    await recorded(ctx, async () => {
       const page = await ctx.newPage();
       page.setDefaultTimeout(6000);
       const errors = [];
@@ -75,9 +99,7 @@ export function maps(repos = ['own']) {
       await page.start();
       await fn(page);
       assert.deepEqual(errors, [], 'the page logged errors');
-    } finally {
-      await ctx.close();
-    }
+    });
   };
 }
 

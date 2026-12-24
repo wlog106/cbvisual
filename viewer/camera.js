@@ -23,6 +23,9 @@ export class Camera {
   sy(y) {
     return (y - this.y) * this.k;
   }
+  boxOf(n) {
+    return boxOf(n);
+  }
   rect(n) {
     const b = boxOf(n);
     return { x: this.sx(b.x), y: this.sy(b.y), w: b.w * this.k, h: b.h * this.k };

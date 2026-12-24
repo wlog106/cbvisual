@@ -64,7 +64,7 @@ const boxes = (page) =>
     };
     const seen = (e) => e.getClientRects().length > 0;
     return {
-      controls: ['bar', 'find', 'info', 'layers', 'zoom']
+      controls: ['bar', 'find', 'info', 'layers', 'zoom', 'mini']
         .map((id) => document.getElementById(id))
         .filter(seen)
         .map(rect),
@@ -86,7 +86,8 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
           await page.evaluate((f) => {
             cbv.fold(f);
             const deep = cbv.graph.files.find((x) => x.path === 'src/lang/generic.js');
-            cbv.select(deep);
+            cbv.go(deep); // deep enough for the small map in the corner
+            cbv.fold(f); // a phone shuts the panel on the way
           }, folded);
           await page.settle();
           const { controls, groups } = await boxes(page);
@@ -121,5 +122,7 @@ for (const colorScheme of ['light', 'dark']) {
       assert.deepEqual(await audit(), [], 'symbol');
       await page.fill('#q', 'lay');
       assert.deepEqual(await audit(), [], 'search');
+      await page.evaluate(() => cbv.keys.toggle());
+      assert.deepEqual(await audit(), [], 'list of keys');
     }));
 }

@@ -207,12 +207,7 @@ test('text stays in its column, also Chinese and after tabs; a cut line says so'
 
 test('a map that was drawn in a hidden frame fits once the frame is shown, and a resize keeps the whole map whole', () =>
   open({}, async (page) => {
-    await page
-      .setContent(`<iframe src="${page.map}" style="display:none;width:900px;height:600px;border:0"></iframe>`)
-      .catch(() => {});
-    await page.goto(page.map);
     const fits = () => page.evaluate(() => cbv.view.cam.k / cbv.view.cam.fit(cbv.root)[2]);
-    await page.waitForFunction(() => self.cbv);
     await page.evaluate(() => {
       const { view } = cbv;
       view.canvas.style.width = view.canvas.style.height = '0px'; // what a frame without a size amounts to

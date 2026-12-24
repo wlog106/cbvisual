@@ -245,6 +245,12 @@ export class Input {
   key(e) {
     const { app, view } = this;
     if (e.isComposing || e.target === app.finder.input) return;
+    if (e.key === '?') {
+      e.preventDefault();
+      app.keys.toggle();
+      return;
+    }
+    if (app.keys.open) return; // it closes itself with Escape
     if (e.key === '/' || (e.key.toLowerCase() === 'k' && (e.ctrlKey || e.metaKey))) {
       e.preventDefault();
       app.finder.open();
@@ -257,6 +263,12 @@ export class Input {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const onMap = e.target === this.map || e.target === document.body;
+    if (onMap && !app.finder.from && this.walk(e)) {
+      e.preventDefault();
+      this.leave();
+      return;
+    }
     const page = view.cam.h * 0.7;
     const pan = {
       ArrowLeft: [90, 0],
@@ -277,6 +289,14 @@ export class Input {
     else if (e.key === '0') app.home();
     else if (e.key === 'Escape' && app.finder.from) app.finder.leave();
     else if (e.key === 'Escape') app.select(null);
-    else if (e.key === 'Enter' && view.selected && (e.target === this.map || e.target === document.body)) app.go(view.selected);
+  }
+  /** From box to box. With nothing selected Tab goes on to the buttons, as it does after the last box. */
+  walk({ key, shiftKey }) {
+    const { keys } = this.app;
+    if (key === 'Tab') return keys.step(shiftKey ? -1 : 1);
+    if (key === 'Enter') keys.enter();
+    else if (key === 'Backspace') keys.leave();
+    else return false;
+    return true;
   }
 }

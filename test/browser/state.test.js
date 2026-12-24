@@ -8,7 +8,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { serve } from '../../src/serve.js';
 import { fakeRepo, random, withProject } from '../helpers.js';
-import { maps } from './helpers.js';
+import { maps, recorded } from './helpers.js';
 
 const open = maps(['own', 'big']);
 let browser;
@@ -19,17 +19,19 @@ after(() => browser?.close());
 const live = (files, fn, { prepare = () => ({}) } = {}) =>
   withProject(files, async (dir) => {
     const server = await serve(dir, { port: 0, log() {}, ...prepare(dir) });
-    const page = await browser.newPage({ viewport: { width: 1300, height: 850 }, reducedMotion: 'reduce' });
-    page.setDefaultTimeout(8000);
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(e.message));
     try {
-      await page.goto(server.url);
-      await page.waitForFunction(() => self.cbv);
-      await fn(page, dir, server);
-      assert.deepEqual(errors, []);
+      const ctx = await browser.newContext({ viewport: { width: 1300, height: 850 }, reducedMotion: 'reduce' });
+      await recorded(ctx, async () => {
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(8000);
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.goto(server.url);
+        await page.waitForFunction(() => self.cbv);
+        await fn(page, dir, server);
+        assert.deepEqual(errors, []);
+      });
     } finally {
-      await page.close();
       server.close();
     }
   });

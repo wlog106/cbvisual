@@ -1,5 +1,7 @@
 // The lint rules have to catch the mistakes they were written for.
 import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { RuleTester } from 'eslint';
 import plugin from '../tools/lint/plugin.js';
 
@@ -73,3 +75,10 @@ run(
   ['for (let i = 9; i >= 0; i--) f(i)', 'if (found(id)) f()', 'const found = (id) => Number.isInteger(id) && id >= 0'],
   ['if (id >= 0) f()', 'const x = id >= 0 ? 1 : 2', 'if (0 <= id) f()', 'if (sym.parent >= 0) f()', 'if (this.find(x) >= 0) f()'],
 );
+
+test('CI runs Actions by commit, for a tag can be moved to other code', () => {
+  const dir = new URL('../.github/workflows/', import.meta.url);
+  for (const file of fs.readdirSync(dir))
+    for (const [line] of fs.readFileSync(new URL(file, dir), 'utf8').matchAll(/uses:.*/g))
+      assert.match(line, /^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, file);
+});

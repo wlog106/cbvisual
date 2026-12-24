@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{POLICY}}">
 <title>{{TITLE}}</title>
 <meta name="claude:search" content="An interactive map of a source code repository. Zoom from packages down to files, functions and the source text itself on one continuous canvas, see which parts use which, search symbols and jump to definitions. Looks like a political atlas with coloured areas and arrows, in light and dark. Also called a codebase visualizer or dependency graph.">
 <meta name="generator" content="cbvisual">
@@ -41,7 +42,10 @@
   <button id="home" class="ico" type="button"><svg viewBox="0 0 16 16"><path d="M3 6V3h3M10 3h3v3M13 10v3h-3M6 13H3v-3"/></svg></button>
 </div>
 </footer>
+<canvas id="mini" aria-hidden="true" hidden></canvas>
 <div id="tip" role="tooltip" hidden></div>
+<div id="say" class="unseen" role="status"></div>
+<dialog id="keys"></dialog>
 <div id="boot"><b></b><span></span></div>
 {{DATA}}
 <script>

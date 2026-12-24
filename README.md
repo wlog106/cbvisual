@@ -46,14 +46,19 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 | Click a box | See what it uses (orange) and what uses it (blue) |
 | Click an arrow | See the references that it stands for |
 | Double-click, or `Enter` | Go in |
+| `Tab` and `Shift Tab` | Select the box after or before this one |
+| `Backspace` | Go out |
 | Click a name in the source | Go to its definition |
 | `/` or `Ctrl K` | Search: `parse`, `scan.js`, `Config.Load`, `scan.js:40` |
 | `Alt ←` and `Alt →` | Go back and forward |
 | `0` | See the whole map |
+| `?` | List all keys |
 
 Whatever is selected has two buttons in the panel. **Find a path…** shows the shortest way in which one thing reaches
 another, through calls, implementations and types. **Show only neighbours** leaves out everything that has nothing to
 do with it. The address of the page follows the selection, so a link leads to the same function.
+
+Deep inside, a small map in the corner shows where you are; click or drag on it to go elsewhere.
 
 The switches for light and dark, and for English and Chinese, are at the foot of the panel.
 

@@ -11,6 +11,8 @@ import { findPath } from './trace.js';
 import { Panel } from './panel.js';
 import { Finder } from './finder.js';
 import { DOUBLE_MS, Input } from './input.js';
+import { Keys } from './keys.js';
+import { Minimap } from './minimap.js';
 
 const NARROW = 860; // below this the panel is a sheet at the bottom; the same number is in style.css
 const PANEL = 352;
@@ -40,7 +42,11 @@ class App {
 
     this.view = new View(this.map);
     this.view.relations = (n) => this.relations(n);
-    this.view.onframe = () => this.showPlace();
+    this.view.onframe = () => {
+      this.showPlace();
+      this.minimap?.update();
+    };
+    this.covered = 0; // how much of the window the panel takes at the right, in pixels
     this.aspect = shapeOfWindow();
     this.hues = new Map();
     this.build();
@@ -48,6 +54,8 @@ class App {
     this.panel = new Panel(this);
     this.finder = new Finder(this);
     this.input = new Input(this);
+    this.keys = new Keys(this);
+    this.minimap = new Minimap(this);
     this.bind();
     if (innerWidth <= NARROW) this.view.arrowCount = 9;
     this.setInset();
@@ -98,8 +106,9 @@ class App {
   }
   setInset() {
     const sheet = innerWidth <= NARROW;
+    this.covered = sheet || this.folded ? 0 : PANEL;
     if (sheet) this.view.cam.inset = { l: 0, r: 0, t: 104, b: this.folded ? 64 : innerHeight * 0.42 };
-    else this.view.cam.inset = { l: 0, r: (this.folded ? 0 : PANEL) + 48, t: 60, b: 54 };
+    else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 };
   }
 
   // ---- keeping one's place ------------------------------------------------------------------------
@@ -207,6 +216,7 @@ class App {
     view.tie = pair && !('steps' in pair) ? { a: pair.from, b: pair.to } : null;
     view.selected = node;
     view.hint = view.hover = view.over = null;
+    this.keys?.say(node);
     this.showCard();
     this.writeAddress();
     view.redraw();
@@ -390,7 +400,9 @@ class App {
     const { words } = this;
     document.documentElement.lang = this.language === 'zh' ? 'zh-Hant' : 'en';
     this.finder.label();
-    this.map.setAttribute('aria-label', words.map);
+    this.keys.label();
+    this.map.setAttribute('aria-label', `${words.map}. ${words.mapKeys}`);
+    $('mini').title = words.mini;
     for (const [id, label] of Object.entries({
       back: words.back,
       forward: words.forward,
@@ -514,11 +526,17 @@ class App {
         }),
       );
     const modes = ['auto', 'light', 'dark'].map((m) => [m, words[m]]);
+    const onclick = () => this.keys.toggle();
     const languages = Object.entries(LANGUAGES).map(([id, l]) => [id, l.name]);
     keepFocus($('prefs'), () =>
       $('prefs').replaceChildren(
         group('mode', words.theme, modes, this.mode, (m) => this.setMode(m)),
         group('language', words.language, languages, this.language, (l) => this.setLanguage(l)),
+        h(
+          'button',
+          { id: 'help', class: 'ico', type: 'button', title: words.keysOpen, 'aria-label': words.keysOpen, onclick },
+          '?',
+        ),
       ),
     );
   }

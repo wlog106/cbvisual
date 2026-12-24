@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { parseArgs } from 'node:util';
 import { baseOf } from '../src/git.js';
 import { build, serve } from '../src/serve.js';
-import { writeSingle, writeSite } from '../src/emit.js';
+import { sizeWarning, writeSingle, writeSite } from '../src/emit.js';
 import { UNTRACKED } from '../src/scan.js';
 
 const HELP = `cbvisual <folder> [options]
@@ -103,14 +103,16 @@ if (o.serve) {
   if (skipped.length) console.log(`${skipped.length} files left out${o.verbose ? ':' : ' (-v lists them)'}`);
   if (o.verbose) for (const [file, why] of skipped) console.log(`  ${file}: ${why}`);
   try {
+    let size;
     if (o.site) {
-      writeSite(model, o.site, o);
+      size = writeSite(model, o.site, o);
       console.log(`Wrote ${path.join(o.site, 'index.html')}`);
     } else {
       const out = o.out || `${model.name.replace(/[\\/:*?"<>|]/g, '-')}.map.html`;
-      const size = writeSingle(model, out, o);
+      size = writeSingle(model, out, o);
       console.log(`Wrote ${out} (${(size / 1e6).toFixed(1)} MB)`);
     }
+    if (sizeWarning(size)) console.log(sizeWarning(size));
   } catch (e) {
     fail(e.message, 1);
   }
