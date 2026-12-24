@@ -24,6 +24,7 @@ export class Graph {
         doc: f.d || '',
         entry: Boolean(f.e),
         ext: f.x || {},
+        history: f.h || null, // [days since its last change, or -1 if that is not known; commits]
         src: f.s,
         lines: countLines(f.s),
         syms: [],

@@ -2,6 +2,18 @@
 import { num } from './dom.js';
 
 const some = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+/** The day of a time in seconds. The same everywhere: a commit has one date, wherever it is looked at. */
+const dayOf = (time, locale) =>
+  new Date(time * 1000).toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+/** 30 days are a month and 365 a year, or so. */
+const span = (days, units) => {
+  const [size, name] = [
+    [365, units[2]],
+    [30, units[1]],
+    [1, units[0]],
+  ].find(([d]) => days >= d && days % d === 0) || [1, units[0]];
+  return [days / size, name];
+};
 
 export const EN = {
   lines: (n) => some(n, 'line', 'lines'),
@@ -42,6 +54,23 @@ export const EN = {
   removed: (names) => `Removed: ${names}`,
   unseen: (names) => `Changed but not on the map: ${names}`,
   noChanges: (since) => `Nothing has changed since ${since}.`,
+  colour: 'Colour',
+  byArea: 'Areas',
+  byAge: 'Last change',
+  byCount: 'Commits',
+  ageLegend: (time) => `Last change, counted back from the last commit (${dayOf(time, 'en-GB')})`,
+  countLegend: (time, days) => `Commits in the ${EN.span(days)} up to ${dayOf(time, 'en-GB')}`,
+  span(days) {
+    const [n, name] = span(days, ['day', 'month', 'year']);
+    return n === 1 ? name : `${num(n)} ${name}s`;
+  },
+  within: (days) => (days === Infinity ? 'Longer ago' : `Under ${[1, 30, 365].includes(days) ? 'a ' : ''}${EN.span(days)}`),
+  noHistory: 'Not committed',
+  lastChange: (time) => `Changed ${dayOf(time, 'en-GB')}`,
+  noChange: (time) => `No change since at least ${dayOf(time, 'en-GB')}`,
+  commits: (n, days) => `${some(n, 'commit', 'commits')} in ${days === 365 ? 'a year' : some(days, 'day', 'days')}`,
+  restless: 'Changed most often',
+  countedCommits: (days) => `commits in ${days === 365 ? 'a year' : some(days, 'day', 'days')}`,
   back: 'Back (Alt ←)',
   forward: 'Forward (Alt →)',
   zoomIn: 'Zoom in (+)',
@@ -85,6 +114,7 @@ export const EN = {
     ['+ −', 'Zoom'],
     ['0', 'Whole map'],
     ['m', 'Show or hide the small map'],
+    ['c', 'Colour by area, last change or commits'],
     ['/', 'Search'],
     ['Alt+← Alt+→', 'Back and forward'],
     ['?', 'This list'],
@@ -159,6 +189,20 @@ export const ZH = {
   removed: (names) => `已刪除：${names}`,
   unseen: (names) => `有改動但不在地圖上：${names}`,
   noChanges: (since) => `${since} 之後沒有任何改動。`,
+  colour: '顏色',
+  byArea: '區域',
+  byAge: '最近改動',
+  byCount: 'commit 數',
+  ageLegend: (time) => `最近一次改動（從最後一次 commit，${dayOf(time, 'zh-TW')}起算）`,
+  countLegend: (time, days) => `截至 ${dayOf(time, 'zh-TW')}，${ZH.span(days)}內的 commit 數`,
+  span: (days) => span(days, ['天', '個月', '年']).join(' '),
+  within: (days) => (days === Infinity ? '更久以前' : `${ZH.span(days)}內`),
+  noHistory: '尚未 commit',
+  lastChange: (time) => `最近改動：${dayOf(time, 'zh-TW')}`,
+  noChange: (time) => `至少從 ${dayOf(time, 'zh-TW')}起沒有改動`,
+  commits: (n, days) => `${ZH.span(days)}內 ${num(n)} 次 commit`,
+  restless: '最常改動',
+  countedCommits: (days) => `${ZH.span(days)}內的 commit 數`,
   back: '上一步 (Alt ←)',
   forward: '下一步 (Alt →)',
   zoomIn: '放大 (+)',
@@ -202,6 +246,7 @@ export const ZH = {
     ['+ −', '縮放'],
     ['0', '看全圖'],
     ['m', '顯示或隱藏小地圖'],
+    ['c', '切換顏色：區域、最近改動、commit 數'],
     ['/', '搜尋'],
     ['Alt+← Alt+→', '上一步、下一步'],
     ['?', '這份列表'],

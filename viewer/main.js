@@ -1,6 +1,7 @@
 // Puts the pieces together and holds the state they share.
 import { $, h, num, prefs } from './dom.js';
 import { CLASS_NAME, CODE, Graph, fileOf } from './graph.js';
+import { Heat, heatsOf } from './heat.js';
 import { boxOf, layout, linesBox } from './layout.js';
 import { View } from './render.js';
 import { CODE_FONT, UI_FONT } from './theme.js';
@@ -30,6 +31,7 @@ class App {
     this.future = [];
     this.related = new Map();
     this.showingChanges = Boolean(this.graph.changes);
+    this.heats = heatsOf(this.graph);
     this.crumbs = '';
     this.place = null; // what the view is in, for the breadcrumbs and for the panel when nothing is selected
     this.pair = null; // { from, to, steps } a path; { from, to } an arrow
@@ -44,6 +46,7 @@ class App {
     this.view.relations = (n) => this.relations(n);
     this.view.onframe = () => {
       this.showPlace();
+      document.body.classList.toggle('reading', this.view.reading > 0.5);
       this.minimap?.update();
     };
     this.covered = 0; // how much of the window the panel takes at the right, in pixels
@@ -93,6 +96,7 @@ class App {
     this.place = this.root;
     this.markChanges();
     this.showOnly();
+    this.showLegend();
   }
   markChanges() {
     const { changes } = this.graph;
@@ -107,8 +111,9 @@ class App {
   setInset() {
     const sheet = innerWidth <= NARROW;
     this.covered = sheet || this.folded ? 0 : PANEL;
-    if (sheet) this.view.cam.inset = { l: 0, r: 0, t: 104, b: this.folded ? 64 : innerHeight * 0.42 };
-    else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 };
+    const legend = this.view.heat && (!sheet || this.folded) ? $('legend').offsetHeight + 14 : 0;
+    if (sheet) this.view.cam.inset = { l: 0, r: 0, t: 104, b: this.folded ? 64 + legend : innerHeight * 0.42 };
+    else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 + legend };
   }
 
   // ---- keeping one's place ------------------------------------------------------------------------
@@ -196,6 +201,8 @@ class App {
     const before = new Map(this.graph.files.map((f) => [f.path, f.src]));
     this.rebuild(() => {
       this.graph = new Graph(model);
+      this.heats = heatsOf(this.graph);
+      this.view.heat &&= this.heats.includes(this.view.heat.by) ? new Heat(this.graph, this.view.heat.by) : null;
       this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
       this.build({ like: this.root });
       this.showClasses();
@@ -391,6 +398,29 @@ class App {
     while (n && n.path !== path) n = n.kids?.find((k) => k.type === 'dir' && (k.path === path || path.startsWith(`${k.path}/`)));
     return n || null;
   }
+  /** Colour by area, or by 'age' or 'count' of the changes. */
+  setColour(by) {
+    const { view } = this;
+    const at = this.isWhole() ? this.root : view.selected && this.keys.isAt(view.selected) ? view.selected : null;
+    view.heat = by === 'area' ? null : new Heat(this.graph, by);
+    this.showClasses();
+    // The legend takes some room, or gives it back.
+    if (at) view.fly(at === this.root ? view.cam.fit(at) : view.cam.viewOf(at));
+    this.showCard();
+    this.view.redraw();
+  }
+  nextColour() {
+    const all = ['area', ...this.heats];
+    const at = all.indexOf(this.view.heat?.by || 'area');
+    if (all.length < 2) return;
+    const by = all[(at + 1) % all.length];
+    this.setColour(by);
+    $('say').textContent = `${this.words.colour}: ${this.colourNames()[by]}`;
+  }
+  colourNames() {
+    const { words } = this;
+    return { area: words.byArea, age: words.byAge, count: words.byCount };
+  }
   setLanguage(language) {
     this.language = language;
     prefs.save({ language });
@@ -437,6 +467,7 @@ class App {
     const outside = page.dataset.theme === 'dark' || page.dataset.theme === 'light' ? page.dataset.theme : null;
     const system = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     this.view.setTheme(this.mode === 'auto' ? outside || system : this.mode);
+    this.showLegend();
   }
   fold(on) {
     const whole = this.isWhole();
@@ -500,13 +531,51 @@ class App {
         h('label', { class: 'changes' }, box, h('span', {}, this.words.changes(changes.since)), h('small', {}, num(count))),
       );
     }
+    if (this.heats.length) boxes.unshift(this.colourChoice()); // the first, or on a phone nobody would find it
     keepFocus($('layers'), () => $('layers').replaceChildren(...boxes.filter(Boolean)));
     this.showOverflow();
+    this.showLegend();
   }
-  /** On a narrow screen the switches scroll sideways, and fade out where there are more. */
+  colourChoice() {
+    const { words } = this;
+    const names = this.colourNames();
+    const all = ['area', ...this.heats].map((by) => h('option', { value: by }, names[by]));
+    const list = h('select', { id: 'colour', onchange: (e) => this.setColour(e.target.value) }, all);
+    list.value = this.view.heat?.by || 'area';
+    return h('label', { class: 'colour' }, h('span', {}, words.colour), list);
+  }
+  /** What the colours stand for, when they stand for something. */
+  showLegend() {
+    const { heat } = this.view;
+    $('legend').hidden = !heat;
+    if (heat) this.writeLegend(heat);
+    this.setInset();
+  }
+  writeLegend(heat) {
+    const { words, graph } = this;
+    const { asOf, days } = graph.model.history;
+    const name = (from, to) => {
+      if (heat.by === 'age') return words.within(to);
+      return to === Infinity ? `${from}+` : from === to ? num(from) : `${from}–${to}`;
+    };
+    const step = (colour, text) => h('li', {}, h('i', { style: `background:${colour}` }), h('span', {}, text));
+    const { theme } = this.view;
+    const steps = heat.steps().map(([level, from, to]) => step(theme.heat[level], name(from, to)));
+    steps.at(-1).className = 'last';
+    if (graph.files.some((f) => f.parent && !f.history)) {
+      const lines = `repeating-linear-gradient(-45deg, ${theme.faded} 0 3px, ${theme.mute} 3px 4px)`;
+      steps.push(step(lines, words.noHistory));
+      steps.at(-1).className = 'none';
+    }
+    $('legend').replaceChildren(
+      h('b', { id: 'legend-title' }, heat.by === 'age' ? words.ageLegend(asOf) : words.countLegend(asOf, days)),
+      h('ul', {}, steps),
+    );
+  }
+  /** Where there is little room the switches scroll sideways, and fade out where there are more. */
   showOverflow() {
     const box = $('layers');
-    box.classList.toggle('more', box.scrollWidth > box.clientWidth + 1);
+    box.classList.toggle('more', box.scrollWidth > box.clientWidth + box.scrollLeft + 1);
   }
   /** Say so when the map no longer follows the code. */
   showConnection(on) {
@@ -601,6 +670,7 @@ class App {
     click('home', () => this.home());
     click('fold', () => this.fold(!this.folded));
     click('peek', () => this.fold(false));
+    $('layers').addEventListener('scroll', () => this.showOverflow(), { passive: true });
     const mode = () => {
       this.applyMode();
       this.showCard();

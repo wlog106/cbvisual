@@ -63,13 +63,13 @@ export class Panel {
   // ---- parts -----------------------------------------------------------------------------------------
   chip(n) {
     const { app } = this;
-    const region = isShown(n, app.root) && (n.type === 'sym' ? n.file : n).region;
-    const faded = (n.type === 'sym' ? n.file : n).cls > 0;
+    const { theme, heat } = app.view;
+    const box = n.type === 'sym' ? n.file : n;
+    const region = isShown(n, app.root) && box.region;
     const round = n.type === 'sym' && /func|method|macro/.test(n.kind);
-    return h('i', {
-      class: round ? 'chip round' : 'chip',
-      style: region && !faded ? `background:${app.view.theme.edge(region.hue)}` : null,
-    });
+    const level = heat && region ? heat.hottest(box) : null;
+    const colour = heat ? theme.heat[level] : region && !box.cls && theme.edge(region.hue);
+    return h('i', { class: round ? 'chip round' : 'chip', style: colour ? `background:${colour}` : null });
   }
   name(n) {
     if (n.type === 'dir') return n.path || n.name;
@@ -187,6 +187,34 @@ export class Panel {
       unseen.length > 0 && h('p', { class: 'sub' }, words.unseen(names(unseen))),
     ];
   }
+  /** When something last changed, and for a file how often. */
+  changedWhen(n) {
+    const { words, graph } = this.app;
+    const { history } = graph.model;
+    const known = history && filesIn(n).filter((f) => f.history);
+    if (!known?.length) return '';
+    const back = (days) => history.asOf - days * 86400;
+    const days = known.map((f) => f.history[0]).filter((d) => d >= 0);
+    let when = '';
+    if (days.length) when = words.lastChange(back(days.reduce((a, b) => Math.min(a, b))));
+    else if (history.from !== null) when = words.noChange(back(history.from));
+    if (n.type === 'dir') return when;
+    return [when, words.commits(n.history[1], history.days)].filter(Boolean).join(' · ');
+  }
+  /** The files that changed most often. */
+  restless(n) {
+    const { app } = this;
+    const { words } = app;
+    const { history } = app.graph.model;
+    if (!history) return [];
+    const files = filesIn(n).filter((f) => f.history?.[1] > 1);
+    return this.section(
+      words.restless,
+      files.sort((a, b) => b.history[1] - a.history[1]),
+      (f) => this.row(f, { count: num(f.history[1]), note: f.dir }),
+      { unit: words.countedCommits(history.days), total: false, max: app.view.heat ? SHORT : 5 },
+    );
+  }
   /** Things to do with the selected node. */
   actions(n) {
     const { app } = this;
@@ -207,14 +235,17 @@ export class Panel {
 
   // ---- cards -----------------------------------------------------------------------------------------
   folder(n) {
-    const { words } = this.app;
+    const { app } = this;
+    const { words } = app;
     return [
       // A name like v1 says little on its own.
       this.heading(n.name.length > 3 ? n.name : lastTwo(n)),
       this.facts(n.path !== n.name && n.path, words.files(n.count), words.lines(n.lines)),
+      this.facts(this.changedWhen(n)),
       this.prose(n.doc),
       this.actions(n),
       this.changes(n),
+      app.view.heat && this.restless(n),
       this.relations(n),
       this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path })),
       this.libraries(n),
@@ -226,6 +257,7 @@ export class Panel {
     return [
       this.heading(n.name),
       this.facts(n.dir, words.lines(n.lines)),
+      this.facts(this.changedWhen(n)),
       this.prose(n.doc),
       this.actions(n),
       this.changes(n),
@@ -311,9 +343,14 @@ export class Panel {
       h(
         'p',
         { class: 'sub' },
-        [matchMedia('(pointer: coarse)').matches ? words.helpTouch : words.help, words.order, words.colours].join(words.space),
+        [
+          matchMedia('(pointer: coarse)').matches ? words.helpTouch : words.help,
+          words.order,
+          ...(app.view.heat ? [] : [words.colours]),
+        ].join(words.space),
       ),
       this.changes(root),
+      app.view.heat && this.restless(root),
       this.arrows(),
       this.section(words.entry, entries, (n) => this.row(n, { name: fileOf(n).path }), { max: 6 }),
       this.section(leaned.byFile ? words.leanedFiles : words.leaned, leaned.areas, ([r, n]) =>
@@ -323,6 +360,7 @@ export class Panel {
         unit: words.counted,
         total: false,
       }),
+      !app.view.heat && this.restless(root),
       libraries,
       h(
         'p',

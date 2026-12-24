@@ -1,7 +1,6 @@
 // The whole map in a corner, with a frame around what is on the screen. Shown once one is deep inside.
 import { $, prefs } from './dom.js';
 import { DOUBLE_MS } from './input.js';
-import { isFaded, shade } from './render.js';
 
 const DEEP = 2.2; // times closer than the whole map
 const [WIDE, HIGH] = [184, 132]; // the most room it takes, in pixels
@@ -14,9 +13,11 @@ export class Minimap {
     this.app = app;
     this.box = $('mini');
     this.base = document.createElement('canvas'); // the map without the frame; drawn once for each map and theme
-    this.drawn = null; // { root, theme, dpr, s } of that drawing
+    this.drawn = null; // { root, theme, heat, dpr, s } of that drawing
     this.held = null; // { id, x, y, moved } the pointer that holds it
     this.since = -Infinity; // when it appeared
+    this.mouse = null; // where the mouse was last seen
+    this.isPassing = false; // it appeared under the mouse: clicks go to the map until the mouse has left it
     this.isWanted = prefs.read().mini !== false;
     const on = (type, fn, options) => this.box.addEventListener(type, fn, options);
     on('wheel', (e) => app.input.wheel(e), { passive: false }); // it may appear under a pointer that is zooming in
@@ -33,6 +34,10 @@ export class Minimap {
       held.moved ||= Math.hypot(e.clientX - held.x, e.clientY - held.y) >= SLACK;
       if (held.moved) this.move(e, false);
     });
+    addEventListener('pointermove', (e) => {
+      this.mouse = e.pointerType === 'mouse' ? [e.clientX, e.clientY] : null;
+      if (this.isPassing && !this.isUnder()) this.pass(false);
+    });
     for (const type of ['pointerup', 'pointercancel'])
       on(type, (e) => {
         if (this.held?.id !== e.pointerId) return;
@@ -45,6 +50,16 @@ export class Minimap {
     this.isWanted = !this.isWanted;
     prefs.save({ mini: this.isWanted });
     this.app.view.redraw();
+  }
+  isUnder() {
+    const { rect, mouse } = this;
+    return Boolean(
+      rect && mouse && mouse[0] >= rect.left && mouse[0] <= rect.right && mouse[1] >= rect.top && mouse[1] <= rect.bottom,
+    );
+  }
+  pass(on) {
+    this.isPassing = on;
+    this.box.style.pointerEvents = on ? 'none' : '';
   }
   /** Where it lies on the screen, or null. */
   get rect() {
@@ -73,9 +88,10 @@ export class Minimap {
 
   update() {
     const { view, root } = this.app;
-    const { cam, dpr, theme } = view;
+    const { cam, dpr, theme, heat } = view;
     // While it is held it stays, or the last bit of a drag would go to the map below.
     const isDeep = this.isWanted && (cam.k > cam.fit(root)[2] * DEEP || this.held !== null);
+    const isNew = isDeep && this.box.hidden;
     if (this.box.hidden === isDeep) {
       this.box.hidden = !isDeep;
       this.since = performance.now();
@@ -83,14 +99,15 @@ export class Minimap {
     if (!isDeep) return;
     const s = Math.min(Math.min(WIDE, innerWidth * SHARE) / root.w, HIGH / root.h);
     const { drawn } = this;
-    if (drawn?.root !== root || drawn.theme !== theme || drawn.dpr !== dpr || drawn.s !== s) {
+    if (drawn?.root !== root || drawn.theme !== theme || drawn.heat !== heat || drawn.dpr !== dpr || drawn.s !== s) {
       const [w, h] = [Math.round(root.w * s), Math.round(root.h * s)];
       this.box.style.width = `${w}px`;
       this.box.style.height = `${h}px`;
       for (const c of [this.box, this.base]) [c.width, c.height] = [Math.round(w * dpr), Math.round(h * dpr)];
-      this.drawn = { root, theme, dpr, s };
+      this.drawn = { root, theme, heat, dpr, s };
       this.drawBase(s * dpr);
     }
+    if (isNew) this.pass(this.isUnder()); // now that it has its size
     const g = this.box.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.base, 0, 0);
@@ -119,16 +136,11 @@ export class Minimap {
   /** Folders down to the size of a few pixels, in the colours that they have on the map. */
   drawBase(s) {
     const { view, root } = this.app;
-    const { theme } = view;
     const g = this.base.getContext('2d');
     const draw = (n) => {
       const [w, h] = [n.w * s, n.h * s];
       if (Math.min(w, h) < 2) return;
-      const hue = n.region ? n.region.hue : null;
-      if (hue === null) [g.fillStyle] = theme.ground;
-      else if (isFaded(n)) g.fillStyle = n.type === 'file' ? theme.faded : theme.fadedLand;
-      else if (n.type === 'file') g.fillStyle = view.tint('sheet', hue);
-      else g.fillStyle = view.tint(shade(n) % 2 ? 'inner' : 'land', hue);
+      g.fillStyle = view.heat && n.type === 'file' && view.heat.levelOf(n) === null ? view.hatch() : view.paperOf(n);
       g.fillRect((n.x - root.x) * s, (n.y - root.y) * s, w, h);
       if (n.type === 'dir') n.kids.forEach(draw);
     };

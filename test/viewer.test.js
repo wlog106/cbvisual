@@ -82,6 +82,9 @@ for (const [name, t] of Object.entries(THEMES)) {
       need(`arrow out on land ${h}`, t.out, t.sheet(h), 3);
       need(`arrow in on land ${h}`, t.in, t.sheet(h), 3);
     }
+    for (const paper of t.heat) need(`ink on ${paper}`, t.ink, paper, 4.5);
+    for (const [i, paper] of t.heat.entries())
+      if (i) need(`step ${i} of the history beside the one before`, paper, t.heat[i - 1], 1.18);
     for (const paper of [...t.ground, t.faded, t.fadedLand]) {
       need(`ink on ${paper}`, t.ink, paper, 7);
       need(`mute on ${paper}`, t.mute, paper, 4);

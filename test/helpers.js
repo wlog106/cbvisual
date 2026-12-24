@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -118,4 +119,33 @@ export function mapOf(model, { show = [true, false, true, false], ...options } =
 export function visit(n, fn) {
   fn(n);
   if (n.type === 'dir') for (const k of n.kids) visit(k, fn);
+}
+
+const END = Date.UTC(2026, 5, 1, 9) / 1000;
+
+/** A repository in a folder, with commits that were made a number of days before 1 June 2026, or after, at any hour. */
+export function committer(dir) {
+  let when = `${END} +0000`;
+  let hours = 0; // commits come at all times of the day
+  const git = (...args) => {
+    const who = ['-c', 'user.name=Somebody', '-c', 'user.email=somebody@example.com', '-c', 'commit.gpgsign=false'];
+    return execFileSync('git', ['-C', dir, ...who, ...args], {
+      stdio: 'pipe',
+      env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when },
+    }).toString();
+  };
+  git('init', '-qb', 'main');
+  return {
+    git,
+    write: (file, content) => {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), content);
+    },
+    commit(daysBefore, { add = true } = {}) {
+      hours = (hours + 5) % 14;
+      when = `${END - daysBefore * 86400 + hours * 3600} +0000`;
+      if (add) git('add', '-A');
+      git('commit', '-qm', 'a message');
+    },
+  };
 }

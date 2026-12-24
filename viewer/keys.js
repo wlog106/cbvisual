@@ -110,13 +110,14 @@ export class Keys {
   }
   about(n) {
     const { app } = this;
-    const { words } = app;
+    const { words, view } = app;
     const row = insideOf(outOf(n) || n);
     const ties = app.relations(n);
     return [
       `${words.kinds[n.type === 'sym' ? n.kind : n.type]} ${n.type === 'sym' ? fullName(n) : n.name}`,
       n.type === 'dir' && words.files(n.count),
       words.lines(n.type === 'sym' ? n.l1 - n.l0 + 1 : n.lines),
+      view.heat && n.type !== 'sym' && app.panel.changedWhen(n),
       ties?.out.length > 0 && words.sideUses(ties.out.length),
       ties?.in.length > 0 && words.sideUsedBy(ties.in.length),
       words.nth(row.indexOf(n) + 1, row.length),

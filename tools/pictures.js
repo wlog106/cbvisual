@@ -24,6 +24,7 @@ const SCENES = {
     const [[a, b]] = cbv.root.areaLinks;
     cbv.showArrow(a, b, { fly: true });
   },
+  history: () => cbv.setColour(cbv.heats[0] || 'area'), // the last one: it stays
 };
 
 const browser = await chromium.launch();

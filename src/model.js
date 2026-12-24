@@ -20,7 +20,7 @@ function changesFor(files, { since, base, files: changed, removed }, isHidden = 
   return { since, base, lines, removed: removed.filter((p) => !isHidden(p)), unseen };
 }
 
-export function buildModel({ root, table, skipped, isHidden }, { name, changes = null } = {}) {
+export function buildModel({ root, table, skipped, isHidden }, { name, changes = null, history = null } = {}) {
   const { files, syms } = table;
   const kinds = [...new Set(syms.map((s) => s.kind))],
     kindId = new Map(kinds.map((k, i) => [k, i]));
@@ -40,6 +40,7 @@ export function buildModel({ root, table, skipped, isHidden }, { name, changes =
     name: name || path.basename(root),
     commit: headOf(root),
     changes: changes && changesFor(files, changes, isHidden),
+    history: history && { asOf: history.asOf, days: history.days, from: history.from },
     skipped: skipped.length,
     langs,
     kinds,
@@ -61,6 +62,7 @@ export function buildModel({ root, table, skipped, isHidden }, { name, changes =
         d: f.doc || undefined,
         e: f.entry ? 1 : undefined,
         x: f.external.size ? Object.fromEntries(f.external) : undefined,
+        h: history?.files.get(f.path),
         r: refs,
         s: f.src,
       };

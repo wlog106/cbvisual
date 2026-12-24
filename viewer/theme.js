@@ -17,6 +17,14 @@ export const THEMES = {
     note: (h) => `oklch(0.42 0.04 ${h})`,
     faded: 'oklch(0.93 0.006 100)',
     fadedLand: 'oklch(0.88 0.008 100)',
+    heat: [
+      'oklch(0.96 0.008 300)',
+      'oklch(0.89 0.045 300)',
+      'oklch(0.81 0.085 300)',
+      'oklch(0.73 0.12 300)',
+      'oklch(0.65 0.15 300)',
+    ],
+    block: 'oklch(0.24 0.03 300 / 0.05)', // lies on any of these
     ink: 'oklch(0.24 0.01 260)',
     mute: 'oklch(0.47 0.015 260)',
     link: 'oklch(0.3 0.01 260)',
@@ -49,6 +57,14 @@ export const THEMES = {
     note: (h) => `oklch(0.83 0.035 ${h})`,
     faded: 'oklch(0.24 0.006 265)',
     fadedLand: 'oklch(0.29 0.008 265)',
+    heat: [
+      'oklch(0.255 0.012 300)',
+      'oklch(0.32 0.055 300)',
+      'oklch(0.39 0.095 300)',
+      'oklch(0.46 0.13 300)',
+      'oklch(0.53 0.16 300)',
+    ],
+    block: 'oklch(0.95 0.03 300 / 0.05)', // lies on any of these
     ink: 'oklch(0.95 0.005 265)',
     mute: 'oklch(0.73 0.012 265)',
     link: 'oklch(0.93 0.01 265)',

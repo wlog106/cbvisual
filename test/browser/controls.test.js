@@ -64,7 +64,7 @@ const boxes = (page) =>
     };
     const seen = (e) => e.getClientRects().length > 0;
     return {
-      controls: ['bar', 'find', 'info', 'layers', 'zoom', 'mini']
+      controls: ['bar', 'find', 'info', 'layers', 'legend', 'zoom', 'mini']
         .map((id) => document.getElementById(id))
         .filter(seen)
         .map(rect),
@@ -80,8 +80,12 @@ const overlap = (a, b) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > 0.5 && Math.
 for (const [size, [width, height]] of Object.entries(SIZES)) {
   test(`${size}: nothing covers anything else, in either language, panel open or shut`, () =>
     open({ size }, async (page) => {
-      for (const language of ['en', 'zh']) {
-        await page.evaluate((l) => cbv.setLanguage(l), language);
+      for (const [language, colour] of [
+        ['en', 'area'],
+        ['zh', 'count'],
+        ['en', 'age'],
+      ]) {
+        await page.evaluate(([l, c]) => (cbv.setLanguage(l), cbv.setColour(c)), [language, colour]);
         for (const folded of [false, true]) {
           await page.evaluate((f) => {
             cbv.fold(f);
@@ -95,7 +99,9 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
             list.forEach((a, i) =>
               list
                 .slice(i + 1)
-                .forEach((b) => assert.ok(!overlap(a, b), `${language}, folded ${folded}: ${a.name} covers ${b.name}`)),
+                .forEach((b) =>
+                  assert.ok(!overlap(a, b), `${language}, ${colour}, folded ${folded}: ${a.name} covers ${b.name}`),
+                ),
             );
           }
           for (const c of controls)
@@ -105,6 +111,26 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
       }
     }));
 }
+
+test('the switches keep clear of the zoom buttons at every width, also with one more for changes', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => {
+      const { model } = cbv.graph;
+      const lines = { 0: [[0, 3]] };
+      cbv.update({ ...model, changes: { since: 'a-branch/with-a-long-name', base: 'abc', lines, removed: [], unseen: [] } });
+    });
+    for (let width = 870; width <= 1600; width += 73) {
+      await page.setViewportSize({ width, height: 800 });
+      for (const folded of [false, true]) {
+        await page.evaluate((f) => cbv.fold(f), folded);
+        await page.settle();
+        const { controls } = await boxes(page);
+        const layers = controls.find((c) => c.name === 'layers');
+        for (const c of controls)
+          assert.ok(c === layers || !overlap(c, layers), `${width}, folded ${folded}: ${c.name} lies on the switches`);
+      }
+    }
+  }));
 
 for (const colorScheme of ['light', 'dark']) {
   test(`${colorScheme}: no accessibility violations`, () =>
@@ -120,6 +146,9 @@ for (const colorScheme of ['light', 'dark']) {
       await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize')));
       await page.settle();
       assert.deepEqual(await audit(), [], 'symbol');
+      await page.evaluate(() => (cbv.setColour('age'), cbv.home()));
+      await page.settle();
+      assert.deepEqual(await audit(), [], 'colours by history');
       await page.fill('#q', 'lay');
       assert.deepEqual(await audit(), [], 'search');
       await page.evaluate(() => cbv.keys.toggle());

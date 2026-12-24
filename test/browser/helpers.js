@@ -17,6 +17,14 @@ export const SIZES = {
   small: [360, 640],
 };
 
+/** With a history that is made up: a checkout in CI has only its last commit. One file has none. */
+export function aged(model) {
+  model.history = { asOf: Date.UTC(2026, 5, 1) / 1000, days: 365, from: null };
+  const last = model.files.length - 1;
+  model.files.forEach((f, i) => (f.h = i === last ? undefined : [[3, 20, 60, 200, 800, 2000][i % 6], (i * 7) % 23]));
+  return model;
+}
+
 const RECORDS = process.env.CBV_RECORDS; // a folder for what failed; set in CI, for recording takes time
 let failures = 0;
 
@@ -63,7 +71,7 @@ export function maps(repos = ['own']) {
     };
     const make = {
       odd: () => withProject(odd, (d) => modelOf(d, 'odd')),
-      own: () => modelOf(ROOT, 'cbvisual'),
+      own: async () => aged(await modelOf(ROOT, 'cbvisual')),
       big: () => withProject(fakeRepo({ seed: 5, packages: 70, biggest: 80 }), (d) => modelOf(d, 'made-up')),
     };
     for (const name of repos) writeSingle(await make[name](), path.join(dir, `${name}.html`));

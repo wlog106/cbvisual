@@ -42,6 +42,8 @@ export class View {
     this.arrows = []; // those drawn in the last frame, with their curves
     this.named = new Set(); // what had its name on the map in the last frame
     this.changes = null; // changed files, while they are shown
+    this.heat = null; // colours by history instead of by area
+    this.hatches = new Map(); // theme -> the pattern for what has no history
     this.relations = () => null; // set by the app
     this.onframe = () => {};
     this.countLines = String;
@@ -76,6 +78,42 @@ export class View {
     const key = `${name} ${hue}`;
     if (!this.colors.has(key)) this.colors.set(key, this.theme[name](hue));
     return this.colors.get(key);
+  }
+  /** The hue a node is drawn in, or null for greys. */
+  hueOf(n) {
+    return this.heat || !n.region || isFaded(n) ? null : n.region.hue;
+  }
+  /** The colour of a box. `isWhole`: with nothing of what is inside, so that it has to stand for that. */
+  paperOf(n, isWhole = n.type === 'file') {
+    const { theme, heat } = this;
+    if (!n.region) return theme.ground[0];
+    const turn = n.type === 'dir' && shade(n) % 2;
+    if (heat) {
+      const level = isWhole ? heat.levelOf(n) : null;
+      if (level !== null) return theme.heat[level];
+      return n.type === 'file' || turn ? theme.faded : theme.fadedLand;
+    }
+    if (isFaded(n)) return n.type === 'file' ? theme.faded : theme.fadedLand;
+    return this.tint(n.type === 'file' ? 'sheet' : turn ? 'inner' : 'land', n.region.hue);
+  }
+  /** Diagonal lines: grey would look like a step of the history. */
+  hatch() {
+    const { theme } = this;
+    if (!this.hatches.has(theme)) {
+      const tile = Object.assign(document.createElement('canvas'), { width: 8, height: 8 });
+      const g = tile.getContext('2d');
+      g.fillStyle = theme.faded;
+      g.fillRect(0, 0, 8, 8);
+      g.strokeStyle = theme.mute;
+      g.globalAlpha = 0.45;
+      for (const x of [-8, 0, 8]) {
+        g.moveTo(x - 1, 9);
+        g.lineTo(x + 9, -1);
+      }
+      g.stroke();
+      this.hatches.set(theme, this.g.createPattern(tile, 'repeat'));
+    }
+    return this.hatches.get(theme);
   }
   resize() {
     const r = this.canvas.getBoundingClientRect();
@@ -218,7 +256,7 @@ export class View {
     else if (this.tie) keep = [this.tie.a, this.tie.b];
     else if (this.ends) keep = this.ends;
     else if (this.selected && related) keep = [focus, ...others];
-    else if (!this.selected && this.changes?.length) keep = this.changes;
+    else if (!this.selected && this.changes?.length && !this.heat) keep = this.changes;
     keep &&= new Set(keep);
     const veil = keep ? this.drawVeil(this.selected ? focus : null, keep) : 0;
     const near = [];
@@ -260,18 +298,15 @@ export class View {
     const r = cam.rect(n);
     if (r.x > cam.w || r.y > cam.h || r.x + r.w < 0 || r.y + r.h < 0 || r.w < 1 || r.h < 1) return;
     if (n.type === 'file') return this.drawFile(n, r, size);
-    const hue = n.region ? n.region.hue : null;
-    if (hue === null) g.fillStyle = theme.ground[Math.min(depth, 2)];
-    else if (isFaded(n)) g.fillStyle = theme.fadedLand;
-    else g.fillStyle = this.tint(shade(n) % 2 ? 'inner' : 'land', hue);
+    const hasRoom = Math.min(r.w, r.h) > 9;
+    g.fillStyle = n.region ? this.paperOf(n, !hasRoom) : theme.ground[Math.min(depth, 2)];
     const paper = g.fillStyle;
     if (depth) fillBox(g, r, 5);
     const open = n === this.root || hasHeader(n, cam.k);
     // What is inside never has a larger name than what it is in.
     const inner = n === this.root ? size : Math.max(11, headerSize(n, cam.k, size) * 0.92);
-    if (Math.min(r.w, r.h) > 9) for (const k of n.kids) this.drawNode(k, depth + 1, size && open ? inner : 0);
-    if (n !== this.root && size)
-      this.addLabel({ node: n, kind: open ? 'head' : 'centre', r, hue: isFaded(n) ? null : hue, size, paper });
+    if (hasRoom) for (const k of n.kids) this.drawNode(k, depth + 1, size && open ? inner : 0);
+    if (n !== this.root && size) this.addLabel({ node: n, kind: open ? 'head' : 'centre', r, hue: this.hueOf(n), size, paper });
     if (n.region === n) this.weigh(n, r);
     if (n.region && n.links.length) {
       const grown = smooth(420, 640, Math.min(r.w, r.h * 1.4));
@@ -309,13 +344,18 @@ export class View {
 
   drawFile(f, r, size) {
     const lh = this.cam.lineHeight(f);
-    const { g, theme, cam } = this;
-    const faded = isFaded(f);
-    const hue = f.region.hue;
+    const { g, cam } = this;
     if (f.region === f) this.weigh(f, r);
     if (covered(r, cam) > 0.25) this.reading = Math.max(this.reading, smooth(8, 11, lh));
-    g.fillStyle = faded ? theme.faded : this.tint('sheet', hue);
+    g.fillStyle = this.paperOf(f);
     fillBox(g, r, 3);
+    if (this.heat && this.heat.levelOf(f) === null) {
+      const lines = this.hatch();
+      lines.setTransform(new DOMMatrix([1, 0, 0, 1, r.x, r.y])); // they move with the box
+      g.fillStyle = lines;
+      fillBox(g, r, 3);
+    }
+    if (this.heat && lh > 2.5) this.layPaper(f, r, lh);
     if (Math.min(r.w, r.h) >= 16) {
       this.drawBlocks(f, lh);
       if (lh > 0.32 && lh < TEXT_ON) this.drawShapes(f, lh);
@@ -323,7 +363,20 @@ export class View {
       if (size && hasHeader(f, cam.k) && lh < NAMES_OFF && r.w > 90) this.nameSymbols(f, lh);
     }
     if (this.changes && f.changed) this.drawChanges(f, r, lh);
-    if (size) this.addLabel({ node: f, kind: hasHeader(f, cam.k) ? 'head' : 'centre', r, hue: faded ? null : hue, size });
+    if (size) this.addLabel({ node: f, kind: hasHeader(f, cam.k) ? 'head' : 'centre', r, hue: this.hueOf(f), size });
+  }
+
+  /** Text is read on paper. The colour stays around it, or a file would go through those of all other steps. */
+  layPaper(f, r, lh) {
+    const { g, theme } = this;
+    const { x, y, colW } = this.textFrame(f);
+    const edge = Math.max(4, (x - r.x) * 0.5);
+    const top = Math.max(r.y + edge, y - lh * 0.5);
+    const right = Math.min(r.x + r.w - edge, x + f.text.cols * colW);
+    [g.fillStyle] = theme.heat;
+    g.globalAlpha = smooth(2.5, 5, lh);
+    g.fillRect(r.x + edge, top, Math.max(0, right - r.x - edge), Math.max(0, r.y + r.h - edge - top));
+    g.globalAlpha = 1;
   }
 
   /** Screen geometry of a file's text. */
@@ -337,11 +390,12 @@ export class View {
     const { g, theme, cam } = this;
     const t = f.text;
     const { x, y, colW, gw } = this.textFrame(f);
+    const hue = this.hueOf(f);
     g.globalAlpha = 1 - 0.5 * smooth(6, 12, lh);
     for (const s of f.syms) {
       const kind = blockKind(s);
       if (!kind || s.up >= 0 || s.l1 === s.l0) continue;
-      g.fillStyle = isFaded(f) ? theme.fadedLand : this.tint(kind, f.region.hue);
+      g.fillStyle = this.heat ? theme.block : hue === null ? theme.fadedLand : this.tint(kind, hue);
       for (let c = Math.floor(s.l0 / t.per); c <= Math.floor(s.l1 / t.per); c++) {
         const a = Math.max(s.l0 - c * t.per, 0);
         const b = Math.min(s.l1 + 1 - c * t.per, t.per);
@@ -376,8 +430,9 @@ export class View {
     const ends = silhouette(f);
     const step = Math.max(1, Math.ceil(1.7 / lh)); // from far away, a sample of the lines will do
     const height = Math.max(0.8, lh * 0.48);
-    g.globalAlpha = smooth(0.32, 0.7, lh) * (isFaded(f) ? 0.4 : 0.55);
-    g.fillStyle = isFaded(f) ? theme.mute : this.tint('bar', f.region.hue);
+    const hue = this.hueOf(f);
+    g.globalAlpha = smooth(0.32, 0.7, lh) * (this.heat ? 0.14 + 0.26 * smooth(2.5, 5, lh) : hue === null ? 0.4 : 0.55); // the colour is what counts then
+    g.fillStyle = this.heat ? theme.ink : hue === null ? theme.mute : this.tint('bar', hue);
     this.eachLine(f, lh, step, (l, left, y) => {
       const a = ends[l * 2];
       const b = Math.min(ends[l * 2 + 1], f.wide);
@@ -440,14 +495,16 @@ export class View {
         const w = p.w * cam.k;
         const h = Math.max(2, p.h * cam.k);
         if (x > cam.w || y > cam.h || x + w < 0 || y + h < 0) continue;
+        if (this.heat && lh < TEXT_ON) continue; // the outline says it, and the colour can be seen
         g.globalAlpha = lh < TEXT_ON ? 0.55 : 0.16;
         g.fillRect(x, y, w, h);
         g.globalAlpha = 1;
         g.fillRect(x, y, Math.max(2, gw * 0.4), h);
       }
     }
+    if (this.heat) this.casing(() => g.strokeRect(r.x, r.y, r.w, r.h), 2);
     g.strokeStyle = theme.change;
-    g.lineWidth = 1.5;
+    g.lineWidth = this.heat ? 2 : 1.5;
     g.strokeRect(r.x, r.y, r.w, r.h);
   }
 
@@ -478,7 +535,7 @@ export class View {
         y: mid,
         room: width - 8,
         size,
-        hue: isFaded(f) ? null : f.region.hue,
+        hue: this.hueOf(f),
       });
     }
   }
@@ -508,9 +565,9 @@ export class View {
     g.textAlign = 'left';
     const text = fitLine(g, s.name, s.file.symTails.get(s.name), room);
     const w = g.measureText(text).width;
-    g.fillStyle = hue === null ? theme.fadedLand : this.tint(blockKind(s), hue);
+    g.fillStyle = this.heat ? this.paperOf(s.file) : hue === null ? theme.fadedLand : this.tint(blockKind(s), hue);
     g.fillRect(x - 3, y - size * 0.62, w + 6, size * 1.24);
-    g.fillStyle = hue === null ? theme.mute : this.inkOf(hue);
+    g.fillStyle = hue === null && !this.heat ? theme.mute : this.inkOf(hue);
     g.fillText(text, x, y);
     this.place(s, 'name', x, y - size / 2, w, size);
   }
@@ -529,14 +586,14 @@ export class View {
     g.fillStyle = this.inkOf(hue);
     const name = clip(g, n.name, room);
     const w = g.measureText(name).width;
-    this.halo(n, hue, size);
+    this.halo(n, size);
     if (paper) g.strokeStyle = paper;
     g.strokeText(name, x, y);
     g.fillText(name, x, y);
     this.place(n, 'head', x, y - size / 2, w, size);
     if (room - w < 90 || size < 10) return;
     setFont(g, 500, Math.max(10, size * 0.78));
-    g.fillStyle = hue === null ? theme.mute : this.tint('note', hue);
+    g.fillStyle = this.heat ? theme.ink : hue === null ? theme.mute : this.tint('note', hue);
     const count = this.countLines(n.lines);
     const cw = g.measureText(count).width;
     const write = (text, at) => {
@@ -549,22 +606,27 @@ export class View {
   }
 
   /** Names lie over arrows, on a rim of the colour that is under them. */
-  halo(n, hue, size) {
+  halo(n, size) {
     const { g, theme } = this;
-    const sheet = isFaded(n) || hue === null ? theme.faded : this.tint('sheet', hue);
-    g.strokeStyle = sheet;
+    const hue = this.hueOf(n);
+    g.strokeStyle = this.heat ? this.rimOf(n) : hue === null ? theme.faded : this.tint('sheet', hue);
     g.lineWidth = Math.max(2.5, size * 0.22);
+  }
+
+  /** What is under a name while colours are those of the history. */
+  rimOf(n) {
+    if (n.type !== 'file') return this.paperOf(n);
+    return this.cam.lineHeight(n) > 3.5 && !hasHeader(n, this.cam.k) ? this.theme.heat[0] : this.paperOf(n);
   }
 
   drawCentre({ node: n, r, hue, fit }) {
     const { g, theme } = this;
     const weight = n.type === 'dir' ? 700 : 500;
     const { lines, size, turned } = fit;
-    const faded = isFaded(n);
     setFont(g, weight, size);
     g.textAlign = 'center';
-    this.halo(n, hue, size);
-    g.fillStyle = faded ? theme.mute : this.inkOf(hue);
+    this.halo(n, size);
+    g.fillStyle = hue === null && !this.heat ? theme.mute : this.inkOf(hue);
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
     g.save();
@@ -618,6 +680,17 @@ export class View {
   }
 
   /** From the edge of one node to the edge of another, in one stroke with its head. */
+  /** A light rim under a line, for the dark steps of the history have about the depth of the colours for arrows. */
+  casing(stroke, width) {
+    const { g, theme } = this;
+    const alpha = g.globalAlpha;
+    [g.strokeStyle] = theme.heat;
+    g.lineWidth = width + 2.5;
+    g.globalAlpha = alpha * 0.8;
+    stroke();
+    g.globalAlpha = alpha;
+  }
+
   arrow(from, to, color, width, dashed = false) {
     const { g, cam } = this;
     const a = cam.rect(from);
@@ -646,13 +719,14 @@ export class View {
     const ux = (q.x - m.x) / e;
     const uy = (q.y - m.y) / e;
     const s = Math.min(5 + width * 2, d * 0.5);
+    g.beginPath();
+    g.moveTo(p.x, p.y);
+    g.quadraticCurveTo(m.x, m.y, q.x - ux * s, q.y - uy * s); // stops where the head begins
+    if (this.heat && color !== this.theme.link) this.casing(() => g.stroke(), width);
     g.strokeStyle = color;
     g.fillStyle = color;
     g.lineWidth = width;
     g.setLineDash(dashed ? [5, 4] : []);
-    g.beginPath();
-    g.moveTo(p.x, p.y);
-    g.quadraticCurveTo(m.x, m.y, q.x - ux * s, q.y - uy * s); // stops where the head begins
     g.stroke();
     g.setLineDash([]);
     g.beginPath();
@@ -800,22 +874,21 @@ export class View {
 
   outline(n, color, width) {
     const { g, cam } = this;
-    g.strokeStyle = color;
-    g.lineWidth = width;
     const boxes = n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [boxOf(n)];
     for (const b of boxes) {
       const x = cam.sx(b.x);
       const y = cam.sy(b.y);
       const w = b.w * cam.k;
       const h = b.h * cam.k;
-      if (w >= 6 && h >= 4) {
-        g.strokeRect(x - 1, y - 1, w + 2, h + 2);
-        continue;
-      }
-      g.beginPath(); // too small to frame: circle the spot
-      g.arc(x + w / 2, y + h / 2, 6, 0, Math.PI * 2);
+      const isLarge = w >= 6 && h >= 4;
+      g.beginPath();
+      if (isLarge) g.rect(x - 1, y - 1, w + 2, h + 2);
+      else g.arc(x + w / 2, y + h / 2, 6, 0, Math.PI * 2); // too small to frame: circle the spot
+      if (this.heat) this.casing(() => g.stroke(), width);
+      g.strokeStyle = color;
+      g.lineWidth = width;
       g.stroke();
-      return;
+      if (!isLarge) return;
     }
   }
 

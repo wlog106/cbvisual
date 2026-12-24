@@ -27,11 +27,12 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   `java.js`, `rust.js` and `bash.js` walk the syntax trees; `preprocessor.js` decides which `#if` branch counts. When a
   name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.
 - `src/git.js` is the only file that runs git, with everything switched off that could run other programs. `src/diff.js`
-  finds changed lines, `src/serve.js` serves the live map.
+  finds changed lines, `src/history.js` when and how often files changed, `src/serve.js` serves the live map.
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.
 - `viewer/` runs in the browser: `graph.js` (tree and edges), `layout.js` (treemap in dependency order), `render.js`
-  (canvas), `camera.js`, `labels.js`, `panel.js`, `relations.js` (what the panel lists), `trace.js` (paths), `finder.js`
-  and `search.js`, `input.js`, `keys.js` (keyboard, screen readers), `minimap.js`, `main.js`. All words are in `strings.js`, all canvas colours in `theme.js`.
+  (canvas), `heat.js` (colours by history), `camera.js`, `labels.js`, `panel.js`, `relations.js` (what the panel
+  lists), `trace.js` (paths), `finder.js` and `search.js`, `input.js`, `keys.js` (keyboard, screen readers),
+  `minimap.js`, `main.js`. All words are in `strings.js`, all canvas colours in `theme.js`.
 
 The viewer has no build step and no dependencies. Its modules may only use `import { a } from './b.js'` and
 `export <declaration>`, and top-level names must be unique across them, because `emit.js` joins them as text.

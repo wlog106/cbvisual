@@ -107,13 +107,14 @@ label:has(input:focus-visible) {
 #bar,
 #find,
 #layers,
+#legend,
 #zoom,
 #info,
 #peek,
 #tip {
   position: fixed;
 }
-:is(#bar, #find, #layers, #zoom, #info, #only, #offline, #peek, #tip) {
+:is(#bar, #find, #layers, #legend, #zoom, #info, #only, #offline, #peek, #tip) {
   background: var(--panel);
   border-radius: 6px;
   box-shadow:
@@ -556,7 +557,15 @@ body.folded :is(#card, #prefs) {
   display: flex;
   padding: 3px;
   gap: 2px;
-  max-width: calc(100% - 2 * var(--gap));
+  max-width: calc(100% - var(--side) - 40px - 4 * var(--gap)); /* beside #zoom */
+  overflow-x: auto;
+}
+body.folded #layers {
+  max-width: calc(100% - 40px - 3 * var(--gap));
+}
+/* A fade at the edge says that there is more to the side. */
+#layers.more {
+  mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
 }
 #layers label {
   flex: none;
@@ -592,6 +601,60 @@ body.folded :is(#card, #prefs) {
 #layers small {
   font-size: 13px;
   color: var(--mute);
+}
+#layers .colour {
+  padding-right: 6px;
+}
+#layers .colour:not(:last-child) {
+  border-right: 1px solid var(--rule);
+  border-radius: 4px 0 0 4px;
+}
+#colour {
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+#colour option {
+  background: var(--panel);
+}
+#legend {
+  left: var(--gap);
+  bottom: calc(40px + 2 * var(--gap));
+  max-width: calc(100% - var(--side) - 184px - 4 * var(--gap)); /* beside #mini */
+  padding: 7px 12px 8px;
+  font-size: 14px;
+}
+body.folded #legend {
+  max-width: calc(100% - 184px - 3 * var(--gap));
+}
+#legend b {
+  font-weight: 700;
+}
+#legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 3px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+#legend i {
+  width: 16px;
+  height: 12px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--edge);
+  forced-color-adjust: none;
 }
 #zoom {
   right: calc(var(--side) + 2 * var(--gap));
@@ -751,13 +814,6 @@ kbd {
   #layers small {
     display: none;
   }
-  #layers {
-    max-width: calc(100% - var(--side) - 40px - 4 * var(--gap));
-    overflow-x: auto;
-  }
-  body.folded #layers {
-    max-width: calc(100% - 40px - 3 * var(--gap));
-  }
   #bar {
     max-width: calc(100% - var(--side) - 200px - 5 * var(--gap));
   }
@@ -833,8 +889,34 @@ kbd {
     right: 0;
   }
   /* The sheet, or the line about what was tapped, takes the place of the switches. */
-  body:not(.folded) #layers,
+  body:not(.folded) :is(#layers, #legend),
   body.peeking #layers {
+    display: none;
+  }
+  body.folded #legend {
+    bottom: calc(44px + 2 * var(--gap));
+    max-width: calc(100% - 2 * var(--gap));
+    padding: 5px 10px 6px;
+    font-size: 13px;
+  }
+  /* One row: the steps side by side, with words at both ends. */
+  #legend ul {
+    gap: 0;
+  }
+  #legend li:not(:first-child, .last, .none) span {
+    display: none;
+  }
+  #legend li:first-child {
+    flex-direction: row-reverse;
+  }
+  #legend .none {
+    margin-left: 12px;
+  }
+  #legend i {
+    width: 22px;
+    border-radius: 0;
+  }
+  body.reading #legend {
     display: none;
   }
   body.folded.peeking #peek {
@@ -860,10 +942,6 @@ kbd {
   #layers {
     overflow-x: auto;
   }
-  /* A fade at the edge says that there is more to the side. */
-  #layers.more {
-    mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
-  }
   body.folded #layers {
     bottom: var(--gap);
     max-width: calc(100% - 44px - 3 * var(--gap));
@@ -874,6 +952,9 @@ kbd {
   }
   #layers small {
     display: none;
+  }
+  #colour {
+    font-size: 16px; /* or Safari zooms the page when it is opened */
   }
   .row,
   .more {

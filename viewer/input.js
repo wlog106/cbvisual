@@ -98,6 +98,7 @@ export class Input {
     return [
       h('b', {}, sym ? fullName(n) : n.name),
       !(sym && !link) && h('div', {}, facts),
+      this.view.heat && !sym && h('div', {}, this.app.panel.changedWhen(n)),
       sym && !link && h('code', {}, signature(n).slice(0, 240)),
       brief && h('span', {}, brief.length > 160 ? `${brief.slice(0, 160)}…` : brief),
     ];
@@ -269,6 +270,7 @@ export class Input {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest?.('select')) return; // arrows and letters choose from the list
     const onMap = e.target === this.map || e.target === document.body;
     if (onMap && !app.finder.from && this.walk(e)) {
       e.preventDefault();
@@ -277,6 +279,7 @@ export class Input {
     }
     if (e.key === 'Escape' && e.target.closest?.('#info')) return app.keys.toMap();
     if (e.key.toLowerCase() === 'm') return app.minimap.toggle();
+    if (e.key.toLowerCase() === 'c') return app.nextColour();
     const page = view.cam.h * 0.7;
     const pan = {
       ArrowLeft: [90, 0],

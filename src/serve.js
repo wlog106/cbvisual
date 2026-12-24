@@ -6,6 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { analyse } from './analyse.js';
 import { changesSince, headOf } from './git.js';
+import { historyOf } from './history.js';
 import { buildModel } from './model.js';
 import { page } from './emit.js';
 import { listFiles } from './scan.js';
@@ -37,7 +38,7 @@ const news = (version) => `event: version\ndata: ${version}\n\n`;
 export async function build(root, { name, since, ...options }) {
   const result = await analyse(root, options);
   const changes = since ? changesSince(result.root, since, listFiles(result.root, options)) : null;
-  return { result, model: buildModel(result, { name, changes }) };
+  return { result, model: buildModel(result, { name, changes, history: historyOf(result.root) }) };
 }
 
 /**

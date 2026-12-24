@@ -40,7 +40,7 @@ const paths = (out) => [...new Set(out.toString().split('\0').filter(Boolean))];
 
 /** A repository can say of itself that its files are somewhere else (core.worktree). Then git's list is not about root. */
 function isElsewhere(root) {
-  const top = git(root, ['rev-parse', '--show-toplevel'])?.toString().replace(/\n$/, '');
+  const top = topOf(root);
   if (!top) return true;
   const way = path.relative(fs.realpathSync(top), fs.realpathSync(root));
   return way.split(path.sep)[0] === '..' || path.isAbsolute(way);
@@ -117,8 +117,65 @@ export function headOf(root) {
   return word(git(root, ['rev-parse', '--short', 'HEAD'])) || '';
 }
 
+/** The full id of a revision, or null. */
+export const idOf = (root, revision) => word(git(root, ['rev-parse', '--verify', '--quiet', `${revision}^{commit}`]));
+
+const MOST_COMMITS = 20_000;
+
+/**
+ * The last commits, newest first, and what they did to the files below root: `how` is A, M, D or R for renamed. A
+ * file counts as renamed only when it is still the same, for that is known without reading it. Of a merge only
+ * the files count that it adds itself; what it brings together was changed before.
+ * `since`: the time from which on every commit is here, or null if all of them are.
+ * These two commands, unlike `git log`, do not care for the settings that run other programs.
+ * @returns {{ commits: { id: string, time: number, changes: { how: string, file: string, was?: string }[] }[], since: number | null }}
+ */
+export function commitsOf(root, head, most = MOST_COMMITS) {
+  const list = (...args) => word(git(root, ['rev-list', '--timestamp', ...args, head, '--']))?.split('\n') || [];
+  const all = list(`--max-count=${most + 1}`).map((l) => l.split(' ')[1]);
+  const asked = all.slice(0, most).map((id) => `${id}\n`);
+  const isShallow = word(git(root, ['rev-parse', '--is-shallow-repository'])) !== 'false';
+  // What the first commit of a shallow clone holds was there before it, so it is not asked for that.
+  const fromStart = isShallow ? [] : ['--root'];
+  // Submodules are left out, or git would look for .gitmodules, which a clone without file contents may lack.
+  const what = ['-r', '-z', '-c', '--name-status', '-M100%', '--no-ext-diff', '--ignore-submodules=all', '--relative'];
+  const args = ['diff-tree', '--stdin', ...fromStart, ...what, '--always', '--encoding=UTF-8', '--format=%x01%ct %H'];
+  const whole = git(root, args, asked.join(''));
+  // Where some old objects are missing git stops at the first of them. What came before is good, but for the last.
+  const commits = commitsIn((whole || git(root, args, asked.join(''), [128]))?.toString() || '');
+  if (!whole) commits.pop();
+  let since = null;
+  if (all.length > most || !whole) since = commits.at(-1)?.time ?? null;
+  // Where a shallow clone ends, commits have no parents. It is complete back to the youngest of those.
+  if (isShallow) for (const l of list('--max-parents=0')) since = Math.max(since ?? 0, Number(l.split(' ')[0]));
+  return { commits, since };
+}
+/** The output of the command above. If it is something else, there are no commits. */
+function commitsIn(out) {
+  const parts = out.split('\0');
+  const commits = [];
+  for (let i = 0; i < parts.length - 1; i++) {
+    const what = parts[i].replace(/^\n/, '');
+    if (what.startsWith('\x01')) {
+      const [time, id] = what.slice(1).split(' ');
+      commits.push({ id, time: Number(time), changes: [] });
+      continue;
+    }
+    if (!what) continue; // after the head of a merge
+    if (!commits.length || !/^[A-Z]+\d*$/.test(what)) return [];
+    const { changes } = commits.at(-1);
+    if (/^R\d+$/.test(what)) changes.push({ how: 'R', was: parts[++i], file: parts[++i] });
+    else if (what.length === 1) changes.push({ how: what, file: parts[++i] });
+    else if (/^[AR]+$/.test(parts[i++].trim())) changes.push({ how: 'A', file: parts[i] }); // one letter for each parent
+  }
+  return commits;
+}
+
+/** The folder that the checkout which root is in begins with. */
+export const topOf = (root) => git(root, ['rev-parse', '--show-toplevel'])?.toString().replace(/\n$/, '') || null;
+
 /** Files of a revision below root: path -> object id. */
-function treeOf(root, revision) {
+export function treeOf(root, revision) {
   const out = git(root, ['ls-tree', '-r', '-z', revision]);
   const files = new Map();
   for (const line of out?.toString().split('\0') || []) {

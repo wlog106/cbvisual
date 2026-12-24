@@ -102,6 +102,28 @@ test('a question mark lists the keys, in both languages, and the map holds still
     assert.ok(await page.isHidden('#keys'));
   }));
 
+test('a small map that appears under the mouse lets clicks through until the mouse has left it', () =>
+  open({}, async (page) => {
+    const place = () => page.evaluate(() => [cbv.view.cam.x, cbv.view.cam.y, cbv.view.cam.k].map((v) => v.toFixed(3)).join());
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize')));
+    await page.settle();
+    const box = await page.locator('#mini').boundingBox();
+    const spot = [box.x + box.width * 0.3, box.y + box.height * 0.3];
+    await page.keyboard.press('0');
+    await page.mouse.move(...spot);
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize')));
+    await page.settle();
+    assert.ok(await page.isVisible('#mini'));
+    await page.waitForTimeout(400);
+    assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x, y).id, spot), 'map');
+    await page.mouse.move(box.x - 30, box.y - 30);
+    await page.mouse.move(...spot);
+    const before = await place();
+    await page.mouse.click(...spot);
+    await page.settle();
+    assert.notEqual(await place(), before, 'now it is used');
+  }));
+
 test('the small map appears deep inside, shows where, and leads elsewhere', () =>
   open({}, async (page) => {
     assert.ok(await page.isHidden('#mini'));

@@ -38,6 +38,13 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
   Only the strongest are drawn; the slider in the panel sets how many.
 - **Size** follows the amount of code, but less than proportionally, so small packages stay visible.
 - **Colour** only tells neighbours apart, as on a political map. Grey means tests, generated code or docs.
+- In a git checkout, **Colour** at the bottom (or the key `c`) can also show the history: when each file last changed, or
+  in how many commits of the last year. The panel then lists the files that change most often.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/history-dark.webp">
+  <img src="docs/history-light.webp" alt="The same map coloured by the last change: a few dark violet files among many pale ones">
+</picture>
 
 | Do this | To |
 | --- | --- |
@@ -109,6 +116,9 @@ A map carries the text of the files on it, so think of it as a copy of the code 
 
 - In a git checkout it holds the files that git tracks. New ones count with `--untracked`, and in the live map of
   `--serve`, which only this machine can open. In a plain folder it holds everything a `.gitignore` there does not name.
+- Of the history it holds dates and numbers of commits, and no names or messages. A clone made with `--depth 1` has none.
+  Commits listed in `.git-blame-ignore-revs` do not count, nor do files that were only moved. A merge counts for
+  what it changes itself.
 - Files that look like passwords or keys (`.env`, `*.pem`, `secrets.yaml`, …) are always left out, and so is any text
   file with a private key in it, also in base64. A password or a key written into a program is not noticed.
 - `--include`, `--exclude` and a file called `.cbvisualignore` take patterns as in `.gitignore`. `-v` lists what was left
