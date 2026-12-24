@@ -98,6 +98,19 @@ run(
   ['const A = { b: 1 }; A[name]', 'const A = Object.fromEntries(all); A[t.x]'],
 );
 
+{
+  const filename = new URL('../viewer/new.js', import.meta.url).pathname;
+  tester.run('one-name-in-bundle', plugin.rules['one-name-in-bundle'], {
+    valid: ['const unheardOf = 1;', 'function unheardOf() { const layout = 1; return layout; }'].map((code) => ({
+      code,
+      filename,
+    })),
+    invalid: ['export function layout() {}', 'const [a1, layout] = [];', 'const { a: { b: layout = 1 }, ...rest1 } = x;'].map(
+      (code) => ({ code, filename, errors: 1 }),
+    ),
+  });
+}
+
 test('CI runs Actions by commit, for a tag can be moved to other code', () => {
   const dir = new URL('../.github/workflows/', import.meta.url);
   for (const file of fs.readdirSync(dir))

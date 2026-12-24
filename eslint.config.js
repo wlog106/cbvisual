@@ -75,6 +75,7 @@ export default [
       'cbvisual/code-font-keeps-characters': 'error',
       'cbvisual/explicit-locale': 'error',
       'cbvisual/no-markup-from-text': 'error',
+      'cbvisual/one-name-in-bundle': 'error',
       'no-console': ['error', { allow: ['error'] }],
       'no-restricted-properties': [
         'error',

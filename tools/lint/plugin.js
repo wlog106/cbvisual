@@ -249,6 +249,52 @@ const iteratorsAreReadOnce = {
   },
 };
 
+/** src/emit.js joins the modules of the viewer as text: what two of them declare at the top is one name there. */
+const oneNameInBundle = {
+  meta: {
+    type: 'problem',
+    schema: [],
+    messages: { clash: '"{{name}}" is declared in {{file}} too, and both end up in one script' },
+  },
+  create(context) {
+    const options = { ecmaVersion: 'latest', sourceType: 'module', tokens: true, comment: true }; // the last two are for tests
+    const known = topNamesIn(path.dirname(context.filename), (text) => context.languageOptions.parser.parse(text, options));
+    return {
+      Program(program) {
+        for (const id of topNames(program)) {
+          const file = known.get(id.name)?.find((f) => f !== path.basename(context.filename));
+          if (file) context.report({ node: id, messageId: 'clash', data: { name: id.name, file } });
+        }
+      },
+    };
+  },
+};
+const tops = new Map();
+/** name -> the files of a folder that declare it at the top. */
+function topNamesIn(dir, parse) {
+  if (!tops.has(dir)) {
+    const out = new Map();
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.js')))
+      for (const { name } of topNames(parse(fs.readFileSync(path.join(dir, f), 'utf8'))))
+        out.set(name, [...(out.get(name) || []), f]);
+    tops.set(dir, out);
+  }
+  return tops.get(dir);
+}
+function topNames(program) {
+  const inPattern = (p) => {
+    if (p?.type === 'Identifier') return [p];
+    if (p?.type === 'ArrayPattern') return p.elements.flatMap(inPattern);
+    if (p?.type === 'ObjectPattern') return p.properties.flatMap((x) => inPattern(x.value ?? x));
+    return p ? inPattern(p.left ?? p.argument) : [];
+  };
+  return program.body.flatMap((node) => {
+    const made = node.declaration ?? node;
+    if (made.type === 'VariableDeclaration') return made.declarations.flatMap((d) => inPattern(d.id));
+    return /^(Function|Class)Declaration$/.test(made.type) ? [made.id] : [];
+  });
+}
+
 export default {
   meta: { name: 'cbvisual' },
   rules: {
@@ -262,5 +308,6 @@ export default {
     'no-extra-arguments': noExtraArguments,
     'names-are-not-keys': namesAreNotKeys,
     'iterators-are-read-once': iteratorsAreReadOnce,
+    'one-name-in-bundle': oneNameInBundle,
   },
 };

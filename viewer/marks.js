@@ -1,0 +1,474 @@
+// What lies on top of the boxes: arrows, frames, the veil over what does not matter now, and tags for what an arrow
+// joins and has no name on the map. The boxes themselves are in render.js, which builds on this.
+import { Router, crosses, distanceTo, piecesOf } from './arrows.js';
+import { within } from './graph.js';
+import { setFont } from './labels.js';
+import { boxOf, linesBox } from './layout.js';
+
+const MAX_FRAMES = 30; // around what a selected box is tied to; where there are more they tell nothing
+const MAX_FAN = 8; // arrows to it, and as many away from it
+const MAX_GLANCE = 5; // the same while the pointer only passes over it, and on a phone
+const MAX_AWAY = 6; // arrows to something out of view
+const [TAG_SIZE, TAG_HEIGHT] = [11, 17];
+const CROWDED = 420; // the most that a tag may cover of other things, in square pixels
+const REST_MS = 120; // once the map has stood still for so long, arrows look for better ways
+const EASE_MS = 60; // and go there at this pace
+export const POINTED = { width: 3, kind: 'pointed out' }; // an arrow named in the panel that is not on the map otherwise
+
+export function smooth(a, b, x) {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+export class Marks {
+  constructor() {
+    this.router = new Router();
+    this.wanted = []; // arrows asked for in this frame, the most important first
+    this.arrows = []; // and those that can be seen, with their lines
+    this.lines = []; // which are these, in straight pieces
+    this.tags = [];
+    this.away = new Map(); // what is tied to the selected box but out of view -> where its tag lies
+    this.stood = ''; // where the map was in the last frame
+    this.time = 0; // and when that was
+    this.rest = 0;
+  }
+
+  // ---- which arrows ---------------------------------------------------------------------------------------
+  /** Asks for an arrow between two nodes, if both can be seen. */
+  want(a, b, look) {
+    if (look.alpha <= 0.02) return;
+    const [from, to] = [a, b].map((n) => this.away.get(n) || this.partInView(n));
+    if (from && to) this.wanted.push({ a, b, from, to, ...look });
+  }
+  /** What can be seen of a box between the panels, in pixels, or null. */
+  partInView(n) {
+    const { cam } = this;
+    const { x, y, w, h } = cam.rect(n);
+    const [left, top] = [Math.max(x, cam.inset.l), Math.max(y, cam.inset.t)];
+    const [wide, high] = [Math.min(x + w, cam.w - cam.inset.r) - left, Math.min(y + h, cam.h - cam.inset.b) - top];
+    return wide > 0 && high > 0 ? { x: left, y: top, w: wide, h: high } : null;
+  }
+
+  /**
+   * The heaviest arrows of a list, among those that join two things in view: one that comes from
+   * somewhere else, or goes there, only crosses out what is being looked at. `passing` is how much
+   * is left of an arrow that crosses the main area without having anything to do with it.
+   */
+  wantLinks(list, alpha, { limit, passing = 1 }) {
+    if (alpha < 0.02 || !list.length) return;
+    const { theme, main } = this;
+    const most = Math.log2(1 + list[0][2]);
+    const aside = main ? 1 - smooth(0.35, 0.6, main.share) * (1 - passing) : 1;
+    let count = 0;
+    for (const [a, b, weight, lesser] of list) {
+      if (count >= limit) break;
+      const seen = Math.min(this.inView(a), this.inView(b));
+      const strength = alpha * smooth(0.1, 0.5, seen) * (a === main?.n || b === main?.n ? 1 : aside);
+      if (strength < 0.02) continue;
+      count++;
+      const share = (Math.log2(1 + weight) / most) ** 2;
+      const slim = Math.min(1, Math.max(0.7, this.cam.w / 900)); // on a phone everything is smaller
+      this.want(a, b, {
+        color: theme.link,
+        width: (1 + 2.2 * share) * slim,
+        alpha: strength * (0.45 + 0.4 * share),
+        dashed: lesser,
+      });
+    }
+  }
+  /** How much of a box is in view, from 0 to 1; one that fills the view is in view. */
+  inView(n) {
+    const { cam } = this;
+    const r = cam.rect(n);
+    const i = cam.inset;
+    const along = (from, size, low, high) =>
+      Math.max(0, Math.min(from + size, high) - Math.max(from, low)) / Math.min(size, high - low);
+    return Math.min(along(r.x, r.w, i.l, cam.w - i.r), along(r.y, r.h, i.t, cam.h - i.b));
+  }
+
+  /** Arrows from a node to what it uses, and to it from what uses it. */
+  wantRelations(focus, rel, strength) {
+    const { theme } = this;
+    if (strength <= 0.02) return;
+    // No more than find a place around it.
+    const { w, h } = this.partInView(focus) || { w: 0, h: 0 };
+    const fan = Math.min(
+      Math.max(3, Math.round((w + h) / 14)),
+      focus === this.selected && this.cam.w > 500 ? MAX_FAN : MAX_GLANCE,
+    );
+    const all = [];
+    const add = (list, color, isOut, kind = '') => {
+      const by = new Map();
+      for (const [n, count] of list) {
+        const end = this.standIn(n, focus);
+        if (end) by.set(end, (by.get(end) || 0) + count);
+      }
+      for (const [n, count] of [...by].sort((x, y) => y[1] - x[1]).slice(0, fan)) all.push({ n, count, color, isOut, kind });
+    };
+    // Implementing or extending is a tie of its own kind: dashed.
+    const kin = (list) => list.map((n) => [n, 1]);
+    add(kin(rel.subs), theme.in, false, 'kin');
+    add(kin(rel.bases), theme.out, true, 'kin');
+    add(rel.in, theme.in, false);
+    add(rel.out, theme.out, true);
+    const most = Math.log2(1 + Math.max(1, ...all.map((x) => x.count)));
+    const shareOf = ({ kind, count }) => (kind ? 0.4 : Math.log2(1 + count) / most);
+    all.sort((p, q) => shareOf(q) - shareOf(p));
+    this.putAside(
+      focus,
+      all.map((x) => x.n),
+    );
+    for (const x of all) {
+      const share = shareOf(x);
+      const look = { color: x.color, width: 1.4 + 2 * share, alpha: (0.55 + 0.4 * share) * strength, dashed: Boolean(x.kind), kind: x.kind }; // prettier-ignore
+      if (x.isOut) this.want(focus, x.n, look);
+      else this.want(x.n, focus, look);
+    }
+  }
+  /** What a node is tied to may be out of view. Then a tag at the edge says where it lies. */
+  putAside(focus, others) {
+    const { cam, g } = this;
+    const mine = this.partInView(focus);
+    if (!mine) return;
+    const [x0, y0] = [mine.x + mine.w / 2, mine.y + mine.h / 2];
+    const [left, top] = [cam.inset.l + 6, cam.inset.t + 6];
+    const [right, bottom] = [cam.w - cam.inset.r - 6, cam.h - cam.inset.b - 6];
+    setFont(g, 600, TAG_SIZE);
+    for (const n of new Set(others)) {
+      if (this.away.size >= MAX_AWAY) return;
+      if (this.partInView(n)) continue;
+      const r = cam.rect(n);
+      const [dx, dy] = [r.x + r.w / 2 - x0, r.y + r.h / 2 - y0];
+      // Where the way there leaves the view.
+      const [tx, ty] = [((dx > 0 ? right : left) - x0) / dx || Infinity, ((dy > 0 ? bottom : top) - y0) / dy || Infinity];
+      const t = Math.min(tx, ty);
+      const text = tx < ty ? (dx > 0 ? `${n.name} →` : `← ${n.name}`) : `${n.name} ${dy > 0 ? '↓' : '↑'}`;
+      const [w, h] = [g.measureText(text).width + 10, TAG_HEIGHT];
+      const spot = { x: x0 + dx * t - (dx > 0 ? w : 0), y: y0 + dy * t - (dy > 0 ? h : 0), w, h };
+      const clamp = () => {
+        spot.x = Math.max(left, Math.min(right - w, spot.x));
+        spot.y = Math.max(top, Math.min(bottom - h, spot.y));
+      };
+      clamp();
+      const isTaken = () =>
+        [...this.away.values()].some((o) => o.x < spot.x + w + 6 && spot.x < o.x + o.w + 6 && Math.abs(o.y - spot.y) < h + 4);
+      for (let i = 1; isTaken() && i < 12; i++) {
+        spot.y += (i % 2 ? 1 : -1) * i * (h + 5);
+        clamp();
+      }
+      if (!isTaken()) this.away.set(n, { node: n, text, ...spot, x: Math.round(spot.x), y: Math.round(spot.y) });
+    }
+  }
+  /**
+   * Where an arrow to a node ends: at the nearest box around it whose name can be read, or else at the node itself.
+   * Never at one that isOver what the arrow comes from.
+   */
+  standIn(n, focus) {
+    for (let p = n; p && !within(focus, p) && p !== this.root; p = p.type === 'sym' ? p.file : p.parent)
+      if (this.told.has(p)) return p;
+    return n;
+  }
+
+  // ---- drawing them -----------------------------------------------------------------------------------------
+  /** Has the map moved since the last frame? If so there will be another frame once it stands still. */
+  isMoving() {
+    const { cam } = this;
+    const at = [cam.x, cam.y, cam.k, cam.w, cam.h].join();
+    const isSame = !this.stood || at === this.stood;
+    this.stood = at;
+    clearTimeout(this.rest);
+    if (!isSame) this.rest = setTimeout(() => this.redraw(), REST_MS);
+    return !isSame;
+  }
+  /** Finds a way for every arrow that is wanted, clear of the names where it can. */
+  layArrows() {
+    const now = performance.now();
+    const past = Math.min(32, now - this.time);
+    this.time = now;
+    const pace = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 1 - Math.exp(-past / EASE_MS);
+    const names = this.labels.map((l) => ({ ...l.box, size: l.size }));
+    const { cam } = this;
+    const frame = { x: 4, y: 4, w: cam.w - cam.inset.r - 8, h: cam.h - 8 };
+    const isDone = this.router.lay(this.wanted, names, { isMoving: this.isMoving(), pace, frame });
+    if (!isDone) this.redraw();
+    this.arrows = this.wanted.filter((x) => x.p && x.alpha > 0.12);
+    this.lines = this.arrows.map(piecesOf);
+  }
+  /** All of them, the lightest first. */
+  drawArrows() {
+    for (const x of this.wanted.toReversed()) if (x.p) this.drawArrow(x, x);
+  }
+  /** A line with a dot where it starts and a head where it ends. */
+  drawArrow({ p, m, q }, { color, width, alpha = 1, dashed = false }) {
+    const { g } = this;
+    const e = Math.hypot(q.x - m.x, q.y - m.y) || 1;
+    const [ux, uy] = [(q.x - m.x) / e, (q.y - m.y) / e];
+    const s = Math.min(5 + width * 2, Math.hypot(q.x - p.x, q.y - p.y) * 0.6);
+    g.globalAlpha = alpha;
+    g.beginPath();
+    g.moveTo(p.x, p.y);
+    g.quadraticCurveTo(m.x, m.y, q.x - ux * s, q.y - uy * s); // stops where the head begins
+    if (this.heat && color !== this.theme.link) this.casing(() => g.stroke(), width);
+    g.strokeStyle = color;
+    g.fillStyle = color;
+    g.lineWidth = width;
+    g.setLineDash(dashed ? [5, 4] : []);
+    g.stroke();
+    g.setLineDash([]);
+    g.beginPath();
+    g.arc(p.x, p.y, width / 2 + 1.6, 0, Math.PI * 2);
+    g.moveTo(q.x, q.y);
+    g.lineTo(q.x - ux * s - uy * s * 0.45, q.y - uy * s + ux * s * 0.45);
+    g.lineTo(q.x - ux * s + uy * s * 0.45, q.y - uy * s - ux * s * 0.45);
+    g.fill();
+    g.globalAlpha = 1;
+  }
+  /** A light rim under a line, for the dark steps of the history have about the depth of the colours for arrows. */
+  casing(stroke, width) {
+    const { g, theme } = this;
+    const alpha = g.globalAlpha;
+    [g.strokeStyle] = theme.heat;
+    g.lineWidth = width + 2.5;
+    g.globalAlpha = alpha * 0.8;
+    stroke();
+    g.globalAlpha = alpha;
+  }
+  /** The arrow within `grip` pixels of a point, or null. A name that lies over it is what is meant. */
+  arrowAt(px, py, grip) {
+    if (this.tagAt(px, py) || this.placed.some((box) => isOver(box, px, py))) return null;
+    let best = null;
+    let least = grip;
+    for (const arrow of this.arrows) {
+      const d = distanceTo(arrow, px, py);
+      if (d < least) [best, least] = [arrow, d];
+    }
+    return best;
+  }
+  /** One of the arrows on the map, pointed out with the two boxes it joins. */
+  drawOver(over) {
+    const { theme } = this;
+    this.outline(over.a, theme.pick, 2);
+    this.outline(over.b, theme.pick, 2);
+    const arrow = this.arrows.find((x) => isSameArrow(x, over));
+    if (arrow) this.drawArrow(arrow, { color: theme.pick, width: 3, dashed: arrow.dashed });
+  }
+
+  // ---- tags -------------------------------------------------------------------------------------------------
+  tagAt(px, py) {
+    return this.tags.find((tag) => isOver(tag, px, py));
+  }
+  /** An arrow to a box without a name tells nothing, so such a box gets a tag, where there is room beside it. */
+  drawTags() {
+    const { g, cam } = this;
+    this.tags = [];
+    const busy = [...this.labels.map((l) => l.box), ...this.away.values()];
+    const isFree = (x, y, w, h) => x >= 4 && y >= 4 && x + w <= cam.w - cam.inset.r && y + h <= cam.h - 4;
+    const ends = new Set(this.arrows.flatMap(({ a, b }) => [a, b]));
+    setFont(g, 600, TAG_SIZE);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    for (const n of ends) {
+      if (this.away.has(n)) this.drawTag(this.away.get(n));
+      if (this.away.has(n) || this.told.has(n)) continue;
+      const r = this.partInView(n);
+      const [w, h] = [g.measureText(n.name).width + 10, TAG_HEIGHT];
+      const [cx, cy] = [r.x + (r.w - w) / 2, r.y + (r.h - h) / 2];
+      // In the box itself nobody can take it for the name of another.
+      const isRoomy = w <= r.w && h <= r.h;
+      const spots = [
+        ...(isRoomy ? [[cx, cy], [cx, r.y + 1], [cx, r.y + r.h - h - 1]] : []), // prettier-ignore
+        [cx, r.y + r.h + 3],
+        [cx, r.y - h - 3],
+        [r.x + r.w + 4, cy],
+        [r.x - w - 4, cy],
+        [r.x, r.y + r.h + 3],
+        [r.x + r.w - w, r.y + r.h + 3],
+        [r.x, r.y - h - 3],
+        [r.x + r.w - w, r.y - h - 3],
+      ];
+      const priceAt = ([x, y], i) => {
+        const shared = (o) =>
+          Math.max(0, Math.min(x + w, o.x + o.w) - Math.max(x, o.x)) * Math.max(0, Math.min(y + h, o.y + o.h) - Math.max(y, o.y));
+        const crossed = this.lines.filter((line) => crosses(line, { x, y, w, h })).length;
+        return busy.reduce((sum, o) => sum + shared(o), 0) + crossed * 150 + i + (isFree(x, y, w, h) ? 0 : 2000);
+      };
+      const [[x, y], price] = spots.map((spot, i) => [spot, priceAt(spot, i)]).sort((p, q) => p[1] - q[1])[0];
+      if (price > CROWDED) continue;
+      const tag = { node: n, text: n.name, x: Math.round(x), y: Math.round(y), w, h };
+      busy.push(tag);
+      this.drawTag(tag);
+    }
+  }
+  drawTag(tag) {
+    const { g, theme } = this;
+    const { text, x, y, w, h } = tag;
+    this.tags.push(tag);
+    g.fillStyle = theme.tag.paper;
+    g.strokeStyle = theme.tag.edge;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 4);
+    g.fill();
+    g.stroke();
+    g.fillStyle = theme.tag.ink;
+    g.fillText(text, x + 5, y + h / 2 + 0.5);
+  }
+
+  // ---- frames ----------------------------------------------------------------------------------------------
+  /** Frames around all that a node uses and is used by, unless that is half the map. */
+  frameRelations(rel) {
+    const { g, theme, cam } = this;
+    if ([...rel.out, ...rel.in].filter(([n]) => this.partInView(n)).length + rel.subs.length + rel.bases.length > MAX_FRAMES)
+      return;
+    const most = Math.max(1, ...rel.out.map((r) => r[1]), ...rel.in.map((r) => r[1]));
+    const users = new Set(rel.in.map((r) => r[0]));
+    const frame = (list, color, isOut) => {
+      for (const [n, count] of list) {
+        g.globalAlpha = count ? 0.45 + (0.55 * Math.log2(1 + count)) / Math.log2(1 + most) : 0.9;
+        // Used and a user at once: one ring around the other.
+        this.ring(cam.rect(n), color, isOut && users.has(n) ? 3.5 : 0);
+      }
+    };
+    frame(rel.in, theme.in, false);
+    frame(rel.out, theme.out, true);
+    const kin = (list) => list.map((n) => [n, 0]);
+    frame(kin(rel.subs), theme.in, false);
+    frame(kin(rel.bases), theme.out, false);
+    g.globalAlpha = 1;
+  }
+  /** A coloured frame, set off from whatever colour it lies on. */
+  ring(r, color, out = 0) {
+    const { g, cam, theme } = this;
+    if (r.x > cam.w || r.y > cam.h || r.x + r.w < 0 || r.y + r.h < 0) return;
+    if (Math.min(r.w, r.h) > 7) {
+      for (const [paint, width] of [
+        [theme.ground[0], 4],
+        [color, 2],
+      ]) {
+        g.strokeStyle = paint;
+        g.lineWidth = width;
+        g.strokeRect(r.x - out, r.y - out, r.w + 2 * out, r.h + 2 * out);
+      }
+      return;
+    }
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(r.x + r.w / 2 + out, r.y + r.h / 2, 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  outline(n, color, width) {
+    const { g, cam } = this;
+    const boxes = n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [boxOf(n)];
+    for (const b of boxes) {
+      const x = cam.sx(b.x);
+      const y = cam.sy(b.y);
+      const w = b.w * cam.k;
+      const h = b.h * cam.k;
+      const isLarge = w >= 6 && h >= 4;
+      g.beginPath();
+      if (isLarge) g.rect(x - 1, y - 1, w + 2, h + 2);
+      else g.arc(x + w / 2, y + h / 2, 6, 0, Math.PI * 2); // too small to frame: circle the spot
+      if (this.heat) this.casing(() => g.stroke(), width);
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.stroke();
+      if (!isLarge) return;
+    }
+  }
+
+  // ---- a path ----------------------------------------------------------------------------------------------
+  /** A traced path: its steps joined by arrows. */
+  wantTrail() {
+    const { theme } = this;
+    this.trail.forEach(({ node, how }, i) => {
+      const look = { color: theme.out, width: 3, alpha: 1 - this.reading, dashed: how === 'implemented', kind: `step ${i}` };
+      if (i) this.want(this.trail[i - 1].node, node, look);
+    });
+  }
+  /** The steps of a path, numbered as in the panel. They lie over the names. */
+  drawSteps() {
+    const { g, theme, cam } = this;
+    const near = 24;
+    const spots = [];
+    this.trail.forEach(({ node }) => {
+      const r = cam.rect(node);
+      const spot = { x: r.x + Math.min(r.w / 2, 60), y: r.y + Math.min(r.h / 2, 60) };
+      while (spots.some((s) => Math.hypot(s.x - spot.x, s.y - spot.y) < near)) spot.x += near;
+      spots.push(spot);
+    });
+    setFont(g, 700, 13);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    spots.forEach(({ x, y }, i) => {
+      g.fillStyle = theme.out;
+      g.beginPath();
+      g.arc(x, y, 11, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = theme.onOut;
+      g.fillText(String(i + 1), x, y + 0.5);
+    });
+  }
+
+  // ---- the veil --------------------------------------------------------------------------------------------
+  /** Dim everything but the boxes to keep. Returns how dark the veil is. */
+  drawVeil(focus, keep) {
+    const { g, theme, cam } = this;
+    let alpha = 0.5;
+    if (focus) {
+      const r = cam.rect(focus);
+      if (focus.type === 'sym') alpha *= 1 - smooth(4, 7, cam.lineHeight(focus.file));
+      alpha *= 1 - smooth(0.7, 1.3, Math.max(r.w / cam.w, r.h / cam.h));
+    }
+    if (alpha < 0.02) return 0;
+    const holes = [];
+    for (const n of keep) {
+      if (nestedIn(n, keep)) continue;
+      const boxes = n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [n];
+      for (const b of boxes) {
+        const [x, y] = [Math.round(cam.sx(b.x)), Math.round(cam.sy(b.y))];
+        if (x < cam.w && y < cam.h && x + b.w * cam.k > 0 && y + b.h * cam.k > 0)
+          holes.push([x, y, Math.round(b.w * cam.k), Math.round(b.h * cam.k)]);
+      }
+    }
+    // Where two holes overlap, the area would be filled again. Cut those one after the other.
+    const cut = (some) => {
+      g.beginPath();
+      g.rect(0, 0, cam.w, cam.h);
+      for (const hole of some) g.rect(...hole);
+    };
+    const meets = ([x, y, w, h], [X, Y, W, H]) => x < X + W && X < x + w && y < Y + H && Y < y + h;
+    const odd = holes.filter((a, i) => holes.slice(0, i).some((b) => meets(a, b)));
+    g.save();
+    for (const hole of odd) {
+      cut([hole]);
+      g.clip('evenodd');
+    }
+    cut(holes.filter((hole) => !odd.includes(hole)));
+    g.globalAlpha = alpha;
+    g.fillStyle = theme.veil;
+    g.fill('evenodd');
+    g.restore();
+    return alpha;
+  }
+}
+
+/** The panel knows arrows by their ends only. */
+export function isSameArrow(arrow, { a, b, kind }) {
+  return arrow.a === a && arrow.b === b && (arrow.kind === kind || arrow.kind === POINTED.kind);
+}
+const isOver = ({ x, y, w, h }, px, py) => px >= x && px <= x + w && py >= y && py <= y + h;
+
+/** Is a node one of a set, or in one of them? */
+export function isIn(node, set) {
+  for (let n = node; n; n = outer(n)) if (set.has(n)) return true;
+  return false;
+}
+function nestedIn(node, set) {
+  for (let n = outer(node); n; n = outer(n)) if (set.has(n)) return true;
+  return false;
+}
+/** What a node is directly in. */
+export function outer(n) {
+  if (n.type !== 'sym') return n.parent;
+  return n.up >= 0 ? n.file.syms.find((s) => s.id === n.up) : n.file;
+}

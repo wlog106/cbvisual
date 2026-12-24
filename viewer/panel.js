@@ -9,7 +9,7 @@ import { mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
 const LONG = 200; // and how many more each time after that
-const MANY_ARROWS = 200;
+const MANY_ARROWS = 40; // more on the map at once cannot be told apart
 
 export class Panel {
   constructor(app) {

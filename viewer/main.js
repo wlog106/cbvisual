@@ -60,7 +60,7 @@ class App {
     this.keys = new Keys(this);
     this.minimap = new Minimap(this);
     this.bind();
-    if (innerWidth <= NARROW) this.view.arrowCount = 9;
+    if (innerWidth <= NARROW) this.view.arrowCount = 5;
     this.setInset();
     this.view.resize();
     this.applyMode();
@@ -222,7 +222,7 @@ class App {
     view.trail = pair?.steps || null;
     view.tie = pair && !('steps' in pair) ? { a: pair.from, b: pair.to } : null;
     view.selected = node;
-    view.hint = view.hover = view.over = null;
+    view.hint = view.hover = view.settled = view.over = null;
     this.showCard();
     this.writeAddress();
     view.redraw();

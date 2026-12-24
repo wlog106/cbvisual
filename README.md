@@ -35,7 +35,9 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 
 - **Arrows** point from the code that uses something to the code it uses. Users are placed above and to the left of what
   they use, so foundations collect at the bottom right. Dashed arrows go against that order, which means there is a cycle.
-  Only the strongest are drawn; the slider in the panel sets how many.
+  Only the strongest are drawn, and the slider in the panel sets how many. Inside a folder, they are those between the
+  things in it. Around a selected box, a small tag names what is too small for a name, or lies out of view: click it to
+  go there.
 - **Size** follows the amount of code, but less than proportionally, so small packages stay visible.
 - **Colour** only tells neighbours apart, as on a political map. Grey means tests, generated code or docs.
 - In a git checkout, **Colour** at the bottom (or the key `c`) can also show the history: when each file last changed, or

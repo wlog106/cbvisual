@@ -34,6 +34,7 @@ export const THEMES = {
     change: 'oklch(0.6 0.2 142)',
     in: 'oklch(0.5 0.2 262)',
     pick: 'oklch(0.24 0.01 260)',
+    tag: { paper: 'oklch(0.99 0.003 100)', edge: 'oklch(0.73 0.01 260)', ink: 'oklch(0.21 0.01 260)' },
     code: {
       text: 'oklch(0.32 0.01 260)',
       key: 'oklch(0.44 0.13 300)',
@@ -74,6 +75,7 @@ export const THEMES = {
     change: 'oklch(0.86 0.21 130)',
     in: 'oklch(0.72 0.14 245)',
     pick: 'oklch(0.98 0 0)',
+    tag: { paper: 'oklch(0.24 0.008 265)', edge: 'oklch(0.47 0.01 265)', ink: 'oklch(0.96 0.003 265)' },
     code: {
       text: 'oklch(0.87 0.008 265)',
       key: 'oklch(0.78 0.11 310)',

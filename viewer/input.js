@@ -8,6 +8,9 @@ import { between } from './relations.js';
 import { titleOf } from './symbols.js';
 
 export const DOUBLE_MS = 340;
+const SETTLE_MS = 120; // once the pointer has stayed for so long, the arrows of what is under it are drawn
+const GRIP = 5; // how close to an arrow the pointer has to be, in pixels
+const FINGER = 14; // and a finger
 
 export class Input {
   constructor(app) {
@@ -20,6 +23,7 @@ export class Input {
     this.pinch = null; // { d, c }
     this.last = null; // the previous tap
     this.timer = 0;
+    this.stay = null; // { n, p, timer }: where the pointer is coming to rest
     const on = (type, fn, options) => this.map.addEventListener(type, fn, options);
     on('pointerdown', (e) => this.down(e));
     on('pointermove', (e) => this.move(e));
@@ -61,8 +65,9 @@ export class Input {
   hover(p) {
     const { app, view } = this;
     const link = this.linkAt(p);
-    const arrow = link ? null : view.arrowAt(...p);
+    const arrow = link ? null : view.arrowAt(...p, GRIP);
     const n = link || arrow ? null : this.newsAt(p);
+    if (!arrow) this.settle(n, p); // else its arrow would go as soon as one points at it
     const moved = (a, b, keys) => keys.some((k) => a?.[k] !== b?.[k]);
     if (moved(link, view.link, ['v0', 'line', 'file']) || moved(arrow, view.over, ['a', 'b']) || n !== view.hover) {
       view.link = link;
@@ -78,11 +83,24 @@ export class Input {
     else if (n) this.showTip(p, this.aboutNode(n, false));
     else this.tip.hidden = true;
   }
+  /** Arrows wait until the pointer stays: they do not follow it to all that it passes over. */
+  settle(n, p) {
+    const { view, stay } = this;
+    if (stay && stay.n === n && Math.hypot(p[0] - stay.p[0], p[1] - stay.p[1]) < 4) return;
+    clearTimeout(stay?.timer);
+    const show = () => {
+      if (view.settled === n) return;
+      view.settled = n;
+      view.redraw();
+    };
+    this.stay = { n, p, timer: setTimeout(show, SETTLE_MS) };
+  }
   /** What is under the pointer, unless it already fills the view: that would tell nothing new. */
   newsAt([x, y]) {
     const { view, app } = this;
     const n = view.pick(x, y);
     if (!n || n === app.root || n === view.selected) return null;
+    if (view.tagAt(x, y)) return n;
     if (n.type === 'sym' && view.readable(n.file)) return null;
     const r = view.cam.rect(n);
     return r.w > view.cam.w * 0.55 || r.h > view.cam.h * 0.75 ? null : n;
@@ -117,10 +135,13 @@ export class Input {
   }
   leave() {
     clearTimeout(this.timer);
+    clearTimeout(this.stay?.timer);
+    this.stay = null;
     this.tip.hidden = true;
     this.map.classList.remove('link');
-    if (!this.view.hover && !this.view.link && !this.view.over) return;
+    if (!this.view.hover && !this.view.settled && !this.view.link && !this.view.over) return;
     this.view.hover = null;
+    this.view.settled = null;
     this.view.link = null;
     this.view.over = null;
     this.view.redraw();
@@ -185,9 +206,9 @@ export class Input {
     if (this.fingers.size || !this.press) return;
     const { p, moved } = this.press;
     this.press = null;
-    if (!moved && e.type === 'pointerup') this.tap(p, e.timeStamp);
+    if (!moved && e.type === 'pointerup') this.tap(p, e.timeStamp, e.pointerType === 'touch' ? FINGER : GRIP);
   }
-  tap(p, time) {
+  tap(p, time, grip) {
     const { app, view } = this;
     const twice = this.last && time - this.last.time < DOUBLE_MS && Math.hypot(p[0] - this.last.p[0], p[1] - this.last.p[1]) < 22;
     const { was } = this.last || {};
@@ -201,13 +222,19 @@ export class Input {
       return;
     }
     const asking = app.finder.from;
-    const arrow = !asking && !twice && view.arrowAt(...p); // a double-click means the box behind it
+    const arrow = !asking && !twice && view.arrowAt(...p, grip); // a double-click means the box behind it
     if (arrow) {
       this.leave();
       app.showArrow(arrow.a, arrow.b);
       return;
     }
     const n = view.pick(...p);
+    if (!asking && view.away.has(n) && view.tagAt(...p)) {
+      this.last = null; // it is not there any more for a second click
+      this.leave();
+      app.once(() => app.go(n));
+      return;
+    }
     if (asking && n && n !== app.root) {
       this.leave();
       app.finder.take(n);

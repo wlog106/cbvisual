@@ -124,6 +124,24 @@ test('a small map that appears under the mouse lets clicks through until the mou
     assert.notEqual(await place(), before, 'now it is used');
   }));
 
+test('the small map does not lie on a box that one flew to, until one moves or asks for it', () =>
+  open({}, async (page) => {
+    const small = ['viewer', 'src/lang', 'src/lang/csharp.js'];
+    for (const path of small) {
+      await page.evaluate((p) => cbv.go(cbv.nodeAt(p)), path);
+      await page.settle();
+      assert.ok(await page.isHidden('#mini'), path);
+    }
+    await page.focus('#map');
+    await press(page, 'm');
+    assert.ok(await page.isVisible('#mini'), 'asked for');
+    await page.evaluate(() => cbv.go(cbv.nodeAt('src/lang/java.js')));
+    await page.settle();
+    assert.ok(await page.isHidden('#mini'));
+    await press(page, 'ArrowLeft');
+    assert.ok(await page.isVisible('#mini'), 'one has moved on');
+  }));
+
 test('the small map appears deep inside, shows where, and leads elsewhere', () =>
   open({}, async (page) => {
     assert.ok(await page.isHidden('#mini'));
