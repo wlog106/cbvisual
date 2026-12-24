@@ -9,6 +9,9 @@ import { buildModel } from '../src/model.js';
 import { Graph } from '../viewer/graph.js';
 import { layout } from '../viewer/layout.js';
 
+/** A block of source text, without the line break that opens the template. */
+export const text = ([source]) => source.replace(/^\n/, '');
+
 Table.isStrict = true; // a fault in an analyser has to fail the tests
 export const ROOT = path.join(import.meta.dirname, '..');
 
@@ -66,9 +69,6 @@ export function check(files, expect) {
   });
 }
 
-/** A block of source text, without the line break that opens the template. */
-export const text = ([source]) => source.replace(/^\n/, '');
-
 /** Small deterministic random numbers, so a failure can be repeated. */
 export function random(seed) {
   let s = seed >>> 0;
@@ -109,6 +109,41 @@ export function fakeRepo({ packages = 40, seed = 1, biggest = 60 } = {}) {
   }
   return files;
 }
+
+/** A small project in C#: overloads, a class in three files, properties, a string with holes. */
+export const SHOP = {
+  'src/Shop/Order.cs': text`
+namespace Shop;
+
+/// <summary>What a customer <c>wants</c>.</summary>
+public partial class Order {
+  public Order(int id) { }
+  public Order(string name) : this(1) { }
+  public int Total { get; set; }
+  public void Pay(int cents) => Pay(cents / 100m, "EUR");
+  public void Pay(decimal amount, string currency) { }
+}
+`,
+  'src/Shop/Order.Rules.cs': 'namespace Shop;\npublic partial class Order {\n  void Check() { }\n}\n',
+  'src/Shop/Order.Generated.cs': 'namespace Shop;\npublic partial class Order {\n  const int Limit = 1;\n}\n',
+  'src/Shop/Till.cs': text`
+namespace Shop;
+class Till {
+  string Close(Order order) {
+    order.Pay(1);
+    return $"{order.Total:N2} of {new Order(3).Total} \\"paid\\"";
+  }
+}
+`,
+  ...Object.fromEntries(
+    ['Store', 'Mail', 'Web', 'Stock'].flatMap((name) =>
+      [1, 2, 3].map((i) => [
+        `src/Shop.${name}/${name}${i}.cs`,
+        `namespace Shop.${name};\nclass ${name}${i} {\n${'  // what it does\n'.repeat(60)}  void Go() { }\n}\n`,
+      ]),
+    ),
+  ),
+};
 
 export function mapOf(model, { show = [true, false, true, false], ...options } = {}) {
   const graph = new Graph(model);

@@ -1,4 +1,6 @@
 // One-line summaries for files and folders, taken from what the authors wrote.
+import { untagged } from '../viewer/excerpt.js';
+
 // A licence, not a program that is about licences.
 const LEGAL =
   /copyright\s*(\(c\)|©|\d{4}|holder|notice)|\(c\)\s*(copyright|\d{4})|©|spdx-|all rights reserved|redistribution|permission is hereby granted|\blicensed (under|to|by)|\bunder (the|an?) [^\n]{0,40}licen[sc]e|\b(see|read) [^\n]{0,30}licen[sc]e|\b(mit|bsd|apache|isc|mozilla|gnu)\b[^\n]{0,30}licen[sc]e/i;
@@ -14,7 +16,6 @@ const SHORT_FORM = /(^|[\s(])(e\.g|i\.e|cf|vs|approx|incl|resp|dr|mr|mrs|ms|st|[
 const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge/i;
 const TAG =
   /<\/?(p|a|b|i|u|em|code|pre|tt|strong|ul|ol|li|dl|dt|dd|br|hr|h\d|div|span|table|tr|td|th|blockquote|sup|sub|img)\b[^<>]*>/gi;
-const CREF = /<(?:see|paramref|typeparamref|seealso)\s+(?:cref|name|langword|href)="([^"]*)"\s*\/>/g;
 const ENTITY = { nbsp: ' ', lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 /** A comment without what only its reader for web pages understands: {@link Foo}, <p>, &nbsp; */
 const plain = (s) =>
@@ -27,6 +28,9 @@ const plain = (s) =>
     .replace(/&(\w+);/g, (all, name) => ENTITY[name] ?? all);
 const HTML_FILE = /^(?:\s*<!--[\s\S]*?-->)?/;
 const MAX = 220;
+
+const stemOf = (f) => f.path.split('/').pop().replace(/\..*$/, '');
+const sameWord = (a, b) => a.replace(/_/g, '').toLowerCase() === b.replace(/_/g, '').toLowerCase();
 
 export function summarise(f) {
   const src = f.src.slice(0, 6000);
@@ -43,25 +47,7 @@ export function summarise(f) {
       );
     return m ? comment(`/**${m[1]}*/`) : '';
   }
-  if (f.lang === 'csharp') {
-    // As in Java: above the first type, but for its attributes.
-    const m =
-      /((?:^[ \t]*\/\/\/.*\n)+)(?:\s*\[[^\n]*\]\s*\n|\s*#.*\n)*\s*(?:\w+\s+)*?(?:class|interface|enum|struct|record|delegate)\b/m.exec(
-        src,
-      );
-    const text = m && /<summary>([\s\S]*?)<\/summary>/.exec(m[1].replace(/^[ \t]*\/\/\/ ?/gm, ''))?.[1];
-    return text
-      ? comment(
-          text.replace(CREF, (_, what) =>
-            what
-              .replace(/^\w:/, '')
-              .replace(/[{(].*/, '')
-              .split('.')
-              .at(-1),
-          ),
-        )
-      : '';
-  }
+  if (f.lang === 'csharp') return ofType(src, stemOf(f));
   if (f.lang === 'go') {
     const m = /((?:^\/\/[^\n]*\n)+|\/\*[\s\S]*?\*\/\n)package /m.exec(src);
     return m ? comment(m[1]) : '';
@@ -80,14 +66,35 @@ export function summarise(f) {
       f.lang === 'rust'
         ? /^(\/\/\/[^/]|\/\*\*[^*])/.test(m[0])
         : f.src.length > 1500 && DECLARATION.test(after.replace(/^\n/, ''));
-    const same = (w) => w.replace(/_/g, '').toLowerCase();
-    const stem = same(f.path.split('/').pop().replace(/\..*$/, ''));
-    const isNamesake = (after.slice(0, 300).split(/[({=]/)[0].match(/\w+/g) || []).some((w) => same(w) === stem);
+    const isNamesake = (after.slice(0, 300).split(/[({=]/)[0].match(/\w+/g) || []).some((w) => sameWord(w, stemOf(f)));
     const text = isNext && !isNamesake ? '' : comment(m[0]);
     if (text) return text;
     rest = after;
   }
   return '';
+}
+
+/** In C# a comment is about the type below it. Of several, the one that the file is named after counts. */
+function ofType(src, stem) {
+  let about = [];
+  let first = null;
+  for (const line of src.split('\n')) {
+    const text = line.trim();
+    if (text.startsWith('///')) about.push(text.replace(/^\/\/\/ ?/, ''));
+    else if (text && !/^(\/\/|#|\[)/.test(text)) {
+      const [, indent, name] =
+        /^(\s*)(?:[a-z]+\s+)*?(?:class|interface|enum|struct|record|delegate)\s+(?:(?:class|struct)\s+)?(\w+)/.exec(line) || [];
+      const found = { indent, name, about };
+      if (name && sameWord(name, stem)) return ofComment(found);
+      if (name && (!first || indent.length < first.indent.length)) first = found;
+      about = [];
+    }
+  }
+  return first ? ofComment(first) : '';
+}
+function ofComment({ about }) {
+  const text = about.join('\n');
+  return /<summary>/.test(text) ? comment(untagged(text)) : '';
 }
 
 /** The first paragraph of a docstring that is not about rights. */

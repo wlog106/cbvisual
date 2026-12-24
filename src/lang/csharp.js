@@ -54,9 +54,15 @@ export class Reader extends Caller {
   file(root) {
     super.file(root);
     for (const name of this.f.cs.outside || []) {
-      if (this.program.spaces.has(name) || /^System\b/.test(name)) continue;
+      if (/^System\b/.test(name) || this.isOwnSpace(name)) continue;
       this.program.table.external(this.f, name.split('.').slice(0, 2).join('.'));
     }
+  }
+
+  /** Is it a namespace of the repository, also when written as seen from the one around it? */
+  isOwnSpace(name) {
+    const { spaces } = this.program;
+    return spaces.has(name) || [...spaces.keys()].some((s) => s.endsWith(`.${name}`));
   }
 
   // ---- places, scopes, arrows ----
@@ -262,9 +268,7 @@ export class Reader extends Caller {
     for (let c = this.ctx; c; c = c.up) {
       if (!c.type) continue;
       const hits = program.members(selfOf(c.type), name);
-      if (hits.length) {
-        return this.valueOf(hits, n);
-      }
+      if (hits.length && (!arity || hits[0].m.kind === 'method')) return this.valueOf(hits, n);
       if (!arity && c.generic?.includes(name)) return { isType: true, type: { p: name } };
     }
     const type = nsOrType();

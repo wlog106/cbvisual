@@ -246,7 +246,7 @@ class Pen {
 }
 `,
     },
-    { 'A.cs:8 Color': null, 'A.cs:8 Mix': 'A.cs:3', 'A.cs:9 Color': 'A.cs:1' },
+    { 'A.cs:8 Color': 'A.cs:6', 'A.cs:8 Mix': 'A.cs:3', 'A.cs:9 Color': ['A.cs:6', 'A.cs:1'] },
   ));
 
 test('c#: calls that the grammar takes for two comparisons', () =>
@@ -332,6 +332,31 @@ class Dot : Point {
     },
   ));
 
+test('c#: a class is where its references go, though the grammar loses count of the brackets', () =>
+  check(
+    {
+      'A.cs': text`
+namespace Shop {
+  class Lost { void Go() { foreach (ref Order o in all) { } } } }
+  class Till { Order _order; void Go() { _order.Pay(); var t = System.Tuple.Create(1); } }
+}
+`,
+      'Order.cs': 'namespace Shop { class Order { public void Pay() { } } }\n',
+    },
+    { 'A.cs:3 Pay': 'Order.cs:1' },
+  ));
+
+test('c#: a name with type arguments is never a property', () =>
+  check(
+    {
+      'A.cs': text`
+class Rules<T> { public static Rules<T> None; public static void Go() { } }
+class Policy<T> { Rules<T> Rules { get; } void X() { Rules<T>.Go(); } }
+`,
+    },
+    { 'A.cs:2 Rules': 'A.cs:1', 'A.cs:2 Go': 'A.cs:1' },
+  ));
+
 test('c#: who is above whom', async () => {
   const { syms, kin } = await check(
     {
@@ -375,6 +400,12 @@ test('c#: classes of files, summaries, entry points', async () => {
     'Keeps orders, see Order.',
   );
   assert.equal(about('class A {\n  /// <summary>Adds two numbers.</summary>\n  int Add() => 1;\n}\n'), '');
+
+  // The type that the file is named after, and not what stands inside it.
+  const nested =
+    '[Immutable] // it is\npublic sealed class A {\n  /// <summary>Only there for the order of things.</summary>\n  static class B { }\n}\n';
+  assert.equal(about(nested), '');
+  assert.equal(about(`/// <summary>Reads the <c>zones</c>.<list><item>a</item></list></summary>\n${nested}`), 'Reads the zones.');
 
   const files = {
     'A.cs': 'class A {\n  static async Task<int> Main(string[] args) => 0;\n}\n',

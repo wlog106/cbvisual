@@ -96,6 +96,14 @@ function codeLines(f) {
     bol = at;
     col = 0;
   };
+  /** What stands inside a string may lead somewhere: `${total(order)} left` */
+  function* holes(from, to) {
+    for (let done = from; f.refAt[next] < to; next++) {
+      if (f.refAt[next] < done) continue;
+      done = Math.min(to, f.refAt[next] + f.refLen[next]);
+      yield [f.refAt[next], done];
+    }
+  }
   re.lastIndex = 0;
   for (let m = re.exec(f.src); m; m = re.exec(f.src)) {
     const at = m.index;
@@ -110,8 +118,20 @@ function codeLines(f) {
         if (i) newline(start);
         const lead = /^[\t ]*/.exec(part)[0];
         col += widthOf(lead, col);
-        push(expandTabs(part.slice(lead.length), col), m[1] ? T.com : linked ? T.link : T.str);
-        start += part.length + 1;
+        const end = start + part.length;
+        let done = start + lead.length;
+        const write = (to, cls) => {
+          push(expandTabs(f.src.slice(done, to), col), cls);
+          done = to;
+        };
+        if (m[2] && !linked) {
+          for (const [from, to] of holes(start, end)) {
+            write(from, T.str);
+            write(to, T.link);
+          }
+        }
+        write(end, m[1] ? T.com : linked ? T.link : T.str);
+        start = end + 1;
       }
     } else if (m[4]) {
       push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : keys?.has(text) ? T.key : T.text);

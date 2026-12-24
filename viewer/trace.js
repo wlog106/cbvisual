@@ -1,13 +1,12 @@
 // How does one thing reach another? The shortest chain of uses between them, following a call
 // through an interface on to the code that implements it.
-import { fileOf, within } from './graph.js';
+import { fileOf, withMembers, within } from './graph.js';
 import { isShown } from './relations.js';
-
-const isCode = (s) => s.type === 'sym' && (s.kind === 'func' || s.kind === 'method');
+import { isFunction } from './symbols.js';
 
 /** The nodes that stand for something in a search: itself, a file's symbols, or all in a folder. */
 function membersOf(graph, n) {
-  if (n.type === 'sym') return new Set([n, ...n.file.syms.filter((s) => s.up === n.id)]);
+  if (n.type === 'sym') return new Set(withMembers(n));
   if (n.type === 'file') return new Set([n, ...n.syms]);
   const out = new Set();
   for (const f of graph.files) {
@@ -28,10 +27,10 @@ export function findPath(graph, root, from, to) {
   const goals = membersOf(graph, to);
   // When the goal holds the start, what is meant is the rest of it.
   if ([...starts].every((s) => goals.has(s))) for (const s of starts) goals.delete(s);
-  const code = (set) => new Set([...set].filter(isCode));
+  const code = (set) => new Set([...set].filter(isFunction));
   const any = walk(root, starts, goals, () => true);
   if (!any || any.length === 2) return any; // it says so itself: no detour needed
-  return walk(root, code(starts), code(goals), isCode) || walk(root, code(starts), goals, isCode) || any;
+  return walk(root, code(starts), code(goals), isFunction) || walk(root, code(starts), goals, isFunction) || any;
 }
 
 function walk(root, starts, goals, allowed) {

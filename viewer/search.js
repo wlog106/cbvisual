@@ -1,9 +1,6 @@
 // Ranking for the search box: exact beats prefix beats word start beats anywhere beats scattered.
 import { dirsIn } from './graph.js';
-
-export function fullName(s) {
-  return s.recv ? `${s.recv}.${s.name}` : s.name;
-}
+import { fullName } from './symbols.js';
 
 /** Higher is better; below zero means no match. `p` is lower case. */
 export function score(s, p) {
@@ -53,6 +50,7 @@ export function search(graph, root, query, limit = 40) {
   for (const f of graph.files) add(f, pathed ? f.path : f.name, f.path, f.cls ? -17 : 8);
   if (!pathed && !line) {
     for (const s of graph.syms) {
+      if (s.parts?.indexOf(s) > 0) continue; // the first part stands for the class
       const known = Math.min(15, Math.log2(1 + s.weight) * 2);
       const name = dotted ? `${s.file.dir.slice(s.file.dir.lastIndexOf('/') + 1)}.${fullName(s)}` : s.name;
       add(s, name, s.file.path, known - (s.file.cls ? 25 : 0) - (s.kind === 'proto' ? 30 : 0));

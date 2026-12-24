@@ -69,6 +69,7 @@ export function buildModel({ root, table, skipped, isHidden }, { name, changes =
     }),
     dirDocs,
     kin: table.kin.flat(),
+    parts: table.parts.length ? table.parts : undefined,
     syms: {
       n: syms.map((s) => s.name),
       k: syms.map((s) => kindId.get(s.kind)),

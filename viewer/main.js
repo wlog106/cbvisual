@@ -7,7 +7,7 @@ import { View } from './render.js';
 import { CODE_FONT, UI_FONT } from './theme.js';
 import { isShown, neighbourhood, relationsOf } from './relations.js';
 import { LANGUAGES } from './strings.js';
-import { fullName } from './search.js';
+import { fullName, titleOf } from './symbols.js';
 import { findPath } from './trace.js';
 import { Panel } from './panel.js';
 import { Finder } from './finder.js';
@@ -646,8 +646,7 @@ class App {
   showCrumbs(chain) {
     const box = $('crumbs');
     const step = (c) => {
-      const name = c.type === 'sym' ? fullName(c) : c.name;
-      return h('button', { title: c.path || null, onclick: () => (c === this.root ? this.home() : this.go(c)) }, name);
+      return h('button', { title: c.path || null, onclick: () => (c === this.root ? this.home() : this.go(c)) }, titleOf(c));
     };
     const write = (list) => {
       const slash = () => h('i', {}, '/');

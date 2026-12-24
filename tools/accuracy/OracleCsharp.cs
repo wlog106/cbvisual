@@ -114,14 +114,13 @@ static class Oracle
         return found;
     }
 
-    /// <summary>What a map shows: types, methods, constants, and properties that do something or that others have to write.</summary>
+    /// <summary>What a map shows: types, methods, constants and properties.</summary>
     static bool IsShown(ISymbol s) => s switch {
         INamedTypeSymbol => true,
         IMethodSymbol m => m.MethodKind is MethodKind.Ordinary or MethodKind.ExplicitInterfaceImplementation
             || m.MethodKind == MethodKind.Constructor && m.DeclaringSyntaxReferences[0].GetSyntax() is ConstructorDeclarationSyntax,
         IFieldSymbol f => f.IsConst || f.IsStatic && f.IsReadOnly,
-        IPropertySymbol p => p.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is PropertyDeclarationSyntax t && (p.IsAbstract
-            || p.ContainingType.TypeKind == TypeKind.Interface || t.ExpressionBody != null || t.AccessorList!.Accessors.Any(a => a.Body != null || a.ExpressionBody != null))),
+        IPropertySymbol p => p.DeclaringSyntaxReferences.Any(r => r.GetSyntax() is PropertyDeclarationSyntax),
         _ => false,
     };
 }

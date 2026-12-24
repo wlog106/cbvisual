@@ -4,6 +4,7 @@ import { GLYPH, boxOf, cutAt, linesBox, widthOf } from './layout.js';
 import { silhouette, tokenize, TOKENS } from './highlight.js';
 import { Camera } from './camera.js';
 import { tailsOf, within } from './graph.js';
+import { isFunction, isTypeSymbol } from './symbols.js';
 import { clip, fitName, hasHeader, headerSize, setFont, fitLine } from './labels.js';
 import { CODE_FONT, THEMES } from './theme.js';
 
@@ -923,8 +924,8 @@ export function isFaded(n) {
 }
 
 export function blockKind(s) {
-  if (s.kind === 'func' || s.kind === 'method') return 'func';
-  if (s.kind === 'type' || s.kind === 'class' || s.kind === 'interface') return 'type';
+  if (isFunction(s)) return 'func';
+  if (isTypeSymbol(s)) return 'type';
   return null;
 }
 

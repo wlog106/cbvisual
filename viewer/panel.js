@@ -3,8 +3,8 @@ import { $, h, num } from './dom.js';
 import { docOf, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
 import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
-import { fullName } from './search.js';
 import { LANG_NAMES } from './strings.js';
+import { isFunction, isTypeSymbol, signOf, titleOf } from './symbols.js';
 import { mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
@@ -57,7 +57,13 @@ export class Panel {
     $('peek').title = words.details;
   }
   heading(text) {
-    return h('h1', { tabindex: '-1' }, text);
+    // A long name may break where one of its words begins.
+    const words = text.split(/(?<=[._/])(?=.)|(?<=[a-z\d])(?=[A-Z])/);
+    return h(
+      'h1',
+      { tabindex: '-1' },
+      words.flatMap((w, i) => (i ? [h('wbr'), w] : [w])),
+    );
   }
 
   // ---- parts -----------------------------------------------------------------------------------------
@@ -66,15 +72,15 @@ export class Panel {
     const { theme, heat } = app.view;
     const box = n.type === 'sym' ? n.file : n;
     const region = isShown(n, app.root) && box.region;
-    const round = n.type === 'sym' && /func|method|macro/.test(n.kind);
+    const round = isFunction(n) || n.kind === 'macro';
     const level = heat && region ? heat.hottest(box) : null;
     const colour = heat ? theme.heat[level] : region && !box.cls && theme.edge(region.hue);
     return h('i', { class: round ? 'chip round' : 'chip', style: colour ? `background:${colour}` : null });
   }
   name(n) {
     if (n.type === 'dir') return n.path || n.name;
-    if (n.type === 'file' || !n.recv) return n.name;
-    return [h('em', {}, `${n.recv}.`), n.name];
+    if (n.type === 'file') return n.name;
+    return [n.recv && h('em', {}, `${n.recv}.`), n.name, h('em', {}, signOf(n))];
   }
   row(n, { count = '', note = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
     const { app } = this;
@@ -84,7 +90,13 @@ export class Panel {
     };
     return h(
       'button',
-      { class: 'row', onclick: () => app.once(go), onpointerenter: hint(n), onpointerleave: hint(null) },
+      {
+        class: 'row',
+        title: n.type === 'sym' && signOf(n) ? titleOf(n) : null,
+        onclick: () => app.once(go),
+        onpointerenter: hint(n),
+        onpointerleave: hint(null),
+      },
       this.chip(n),
       h('b', {}, name),
       h('span', {}, count),
@@ -114,6 +126,10 @@ export class Panel {
     const head = [title, total && h('small', {}, num(items.length)), unit && h('small', { class: 'unit' }, unit)];
     return [h('h2', { class: tone }, head), list];
   }
+  /** One of the things that a file or a class holds. */
+  listed(s) {
+    return this.row(s, { name: [s.name, h('em', {}, signOf(s))], count: s.weight ? num(s.weight) : '' });
+  }
   relations(n) {
     const { app } = this;
     const { words } = app;
@@ -141,11 +157,12 @@ export class Panel {
     const { app } = this;
     const { words } = app;
     const make = (s) => this.row(s, { note: s.file.path });
+    const whole = n.parts?.[0] || n;
     const shown = (list) => list.filter((s) => isShown(s, app.root));
     const abstract = n.kind === 'interface' || (n.up >= 0 && app.graph.syms[n.up].kind === 'interface');
     return [
-      this.section(abstract ? words.subs : words.heirs, shown(n.subs), make, { tone: 'in' }),
-      this.section(words.bases, shown(n.bases), make, { tone: 'out' }),
+      this.section(abstract ? words.subs : words.heirs, shown(whole.subs), make, { tone: 'in' }),
+      this.section(words.bases, shown(whole.bases), make, { tone: 'out' }),
     ];
   }
   libraries(n) {
@@ -254,6 +271,7 @@ export class Panel {
   file(n) {
     const { words } = this.app;
     const top = contentsOf(n);
+    const all = top.length === 1 ? [...top, ...membersIn(top[0])] : top;
     return [
       this.heading(n.name),
       this.facts(n.dir, words.lines(n.lines)),
@@ -261,7 +279,7 @@ export class Panel {
       this.prose(n.doc),
       this.actions(n),
       this.changes(n),
-      this.section(words.contents, top, (s) => this.row(s, { count: s.weight ? num(s.weight) : '' }), { max: 14 }),
+      this.section(words.contents, all, (s) => this.listed(s), { max: 14 }),
       this.relations(n),
       this.libraries(n),
     ];
@@ -270,7 +288,7 @@ export class Panel {
     const { app } = this;
     const doc = docOf(n);
     return [
-      this.heading(fullName(n)),
+      this.heading(titleOf(n)),
       h(
         'div',
         { class: 'sub' },
@@ -280,6 +298,12 @@ export class Panel {
       this.prose(doc),
       h('pre', {}, signature(n)),
       this.actions(n),
+      this.section(
+        app.words.parts,
+        (n.parts || []).filter((s) => s !== n),
+        (s) => this.row(s, { name: s.file.name, note: s.file.dir }),
+      ),
+      this.section(app.words.members, membersIn(n), (s) => this.listed(s), { max: 14 }),
       this.family(n),
       this.relations(n),
     ];
@@ -450,16 +474,18 @@ function contentsOf(f) {
     s.kind === 'macro' && !s.weight && new RegExp(`#\\s*ifndef\\s+${s.name}\\s+#\\s*define\\s+${s.name}\\s`).test(f.src);
   const header = /\.(h|hh|hpp|hxx)$/.test(f.name);
   for (const s of f.syms) {
-    const known = out.get(s.name);
+    const name = s.name + signOf(s).replace(/:\d+$/, ''); // overloads are several things, other branches of an #if are not
+    const known = out.get(name);
     if (s.up >= 0 || (s.kind === 'proto' && !header) || (known && (known.kind !== 'proto' || s.kind === 'proto')) || guard(s))
       continue;
-    out.set(s.name, s);
+    out.set(name, s);
   }
   return [...out.values()].sort((a, b) => a.l0 - b.l0);
 }
 
-function titleOf(n) {
-  return n.type === 'sym' ? fullName(n) : n.name;
+/** What a class holds, as it is written. */
+function membersIn(s) {
+  return isTypeSymbol(s) ? s.file.syms.filter((x) => x.up === s.id).sort((a, b) => a.l0 - b.l0) : [];
 }
 
 function percent(x) {

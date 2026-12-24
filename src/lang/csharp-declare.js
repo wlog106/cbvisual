@@ -33,6 +33,7 @@ export class Walker {
   }
   inside(n) {
     const old = this.ctx;
+    let last = null; // the namespace that ended before this
     for (const k of n.k) {
       if (k.t === 'using_directive') this.using(k);
       else if (k.t === 'file_scoped_namespace_declaration')
@@ -41,9 +42,15 @@ export class Walker {
         const was = this.ctx;
         this.enter(k);
         this.inside(field(k, 'body') || NOTHING);
+        last = this.ctx;
         this.ctx = was;
-      } else if (TYPE.test(k.t)) this.type(k);
-      else this.other(k);
+      } else if (TYPE.test(k.t)) {
+        // Where the grammar lost count of the brackets, a namespace seems to end too early. The indent knows better.
+        const was = this.ctx;
+        if (last && /[ \t]/.test(this.f.src[k.s - 1])) this.ctx = last;
+        this.type(k);
+        this.ctx = was;
+      } else this.other(k);
     }
     this.ctx = old;
   }
@@ -94,8 +101,7 @@ export class Declarer extends Walker {
     const outer = ctx.type;
     const home = outer ? outer.nested : program.space(ctx.space);
     const mods = this.mods(n);
-    const shown = kind === 'interface' ? 'interface' : kind === 'class' || kind === 'record' ? 'class' : 'type';
-    const sym = table.def(f, name, shown, n, id, ctx.part?.sym ?? -1);
+    const sym = table.def(f, name, isRecord ? 'record' : kind, n, id, ctx.part?.sym ?? -1);
     if (outer) table.syms[sym].recv = outer.name;
     let t =
       mods.has('partial') &&
@@ -119,7 +125,7 @@ export class Declarer extends Walker {
     else if (list && isRecord)
       for (const p of this.params(list, part.ctx)) this.add({ name: p.name, kind: 'field', type: p.type, at: n.s });
     if (list && kind !== 'delegate') this.add({ name: '.ctor', kind: 'method', params: this.params(list, part.ctx), generic: [], type: () => selfOf(t), at: n.s }); // prettier-ignore
-    for (const m of (field(n, 'body') || NOTHING).k) this.member(m, t, kind);
+    for (const m of (field(n, 'body') || NOTHING).k) this.member(m, t);
     this.ctx = old;
   }
   /** where T : IShape */
@@ -180,7 +186,7 @@ export class Declarer extends Walker {
     const list = field(n, 'parameters') || child(n, 'parameter_list');
     return { params: this.params(list, inner), generic, limits, type: this.lazy(field(n, 'returns') || field(n, 'type'), inner) };
   }
-  member(m, t, kind) {
+  member(m, t) {
     const { ctx, f } = this;
     const { table } = this.program;
     if (TYPE.test(m.t)) return void this.type(m);
@@ -196,15 +202,13 @@ export class Declarer extends Walker {
       const made = { name: isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id), kind: 'method', sym: def('method'), ...sign };
       this.add({ ...made, at: id.s, isStatic: isStat, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis) }); // prettier-ignore
     } else if (m.t === 'constructor_declaration') {
-      if (mods.has('static')) this.show({ sym: def('method'), of: t, at: id.s, kind: 'method', params: [], generic: [] });
-      else this.add({ name: '.ctor', kind: 'method', sym: def('method'), ...this.signature(m, ctx), type: () => selfOf(t), at: id.s }); // prettier-ignore
+      if (mods.has('static')) this.show({ sym: def('constructor'), of: t, at: id.s, kind: 'method', params: [], generic: [] });
+      else this.add({ name: '.ctor', kind: 'method', sym: def('constructor'), ...this.signature(m, ctx), type: () => selfOf(t), at: id.s }); // prettier-ignore
     } else if (m.t === 'property_declaration') {
       const isExplicit = child(m, 'explicit_interface_specifier');
       const type = this.lazy(field(m, 'type'), ctx);
-      // One that only holds a value is a field to the reader.
-      const isPlain = kind !== 'interface' && !mods.has('abstract') && isAuto(m);
       const name = isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id);
-      this.add({ name, kind: 'property', sym: isPlain ? -1 : def('method'), type, at: id.s, isStatic: isStat });
+      this.add({ name, kind: 'property', sym: def('property'), type, at: id.s, isStatic: isStat });
     } else if (m.t === 'indexer_declaration') this.add({ name: '[]', kind: 'method', ...this.signature(m, ctx), at: m.s });
     else if (m.t === 'operator_declaration') this.add({ name: `op ${this.text(field(m, 'operator')) || /\boperator\s*(\S+?)\s*\(/.exec(this.text(m))?.[1]}`, kind: 'method', ...this.signature(m, ctx), at: m.s, isStatic: true }); // prettier-ignore
     else if (m.t === 'conversion_operator_declaration') {
@@ -224,10 +228,4 @@ export class Declarer extends Walker {
       }
     } else if (m.t === 'event_declaration' && id) this.add({ name: this.text(id), kind: 'field', type: this.lazy(field(m, 'type'), ctx), at: id.s }); // prettier-ignore
   }
-}
-
-/** { get; set; } and nothing more */
-function isAuto(m) {
-  const list = field(m, 'accessors');
-  return Boolean(list) && list.k.every((a) => a.t !== 'accessor_declaration' || !field(a, 'body'));
 }

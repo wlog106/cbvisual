@@ -32,7 +32,7 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
 - `src/git.js` is the only file that runs git, with everything switched off that could run other programs. `src/diff.js`
   finds changed lines, `src/history.js` when and how often files changed, `src/serve.js` serves the live map.
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.
-- `viewer/` runs in the browser: `graph.js` (tree and edges), `layout.js` (treemap in dependency order), `render.js`
+- `viewer/` runs in the browser: `graph.js` (tree and edges), `symbols.js` (kinds, names), `layout.js` (treemap in dependency order), `render.js`
   (canvas), `heat.js` (colours by history), `camera.js`, `labels.js`, `panel.js`, `relations.js` (what the panel
   lists), `trace.js` (paths), `finder.js` and `search.js`, `input.js`, `keys.js` (keyboard, screen readers),
   `minimap.js`, `main.js`. All words are in `strings.js`, all canvas colours in `theme.js`.

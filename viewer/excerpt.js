@@ -1,4 +1,6 @@
 // Pieces of source text shown in the panel: a symbol's signature and the comment above it.
+import { isFunction } from './symbols.js';
+
 const COMMENT =
   /^(\/\/|\/\*|\*|--|#(?!\s*(include|define|if|ifdef|ifndef|endif|elif|else|pragma|undef|region|endregion|nullable|\[)))/;
 const NOT_PROSE = /^(\/\/go:|\/\/\s*nolint|#\[|(\/\/|#)\s*[-=*#]{4})/;
@@ -9,7 +11,7 @@ const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 
 export function signature(s) {
   const lines = s.file.src.split('\n');
-  if (!/^(func|method|macro|proto)$/.test(s.kind)) {
+  if (!isFunction(s) && !/^(macro|proto|delegate)$/.test(s.kind)) {
     const all = lines.slice(s.l0, s.l1 + 1);
     const own = s.file.lang === 'python' ? withoutDocstring(all) : all; // that is shown above it
     return dedent(own.slice(0, MAX_LINES)) + (own.length > MAX_LINES ? '\n…' : '');
@@ -56,7 +58,7 @@ export function docOf(s) {
 }
 
 /** What a comment in C# says, without the tags that it says it in. */
-function untagged(text) {
+export function untagged(text) {
   const [, summary = text] = /<summary>([\s\S]*?)(?:<\/summary>|$)/.exec(text) || [];
   return summary
     .replace(/<(see|seealso|paramref|typeparamref)\s+\w+="(?:\w:)?([^"]*)"\s*\/>/g, (_, tag, what) =>
@@ -67,7 +69,8 @@ function untagged(text) {
             .split('.')
             .at(-1),
     )
-    .replace(/<\/?(para|list|item|code|br)\b[^>]*>/g, '\n')
+    .replace(/<\/?(para|list)\b[^>]*>/g, '\n\n')
+    .replace(/<\/?(item|code|br)\b[^>]*>/g, '\n')
     .replace(/<\/?[a-z]+\b[^>]*>/g, '')
     .replace(/&(lt|gt|amp|quot|apos);/g, (_, name) => ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" })[name]);
 }

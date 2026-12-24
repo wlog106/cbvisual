@@ -1,7 +1,7 @@
 // Going around the boxes with the keyboard, telling a screen reader where one is, and the list of keys.
 import { $, h } from './dom.js';
 import { between } from './relations.js';
-import { fullName } from './search.js';
+import { titleOf } from './symbols.js';
 
 const SMALLEST = 8; // a box that is less high than this, in pixels, cannot be made out
 
@@ -103,7 +103,7 @@ export class Keys {
     if ($('say').textContent !== text) $('say').textContent = text;
   }
   aboutPair({ from, to, steps }, words) {
-    const [a, b] = [from, to].map((n) => (n.type === 'sym' ? fullName(n) : n.name));
+    const [a, b] = [from, to].map(titleOf);
     if (steps) return [words.pathNote(a, b), words.steps(steps.length)].join(words.comma);
     if (steps === null) return words.noPath(a, b);
     return words.arrowNote(between(this.app.graph, from, to).total, a, b);
@@ -114,7 +114,7 @@ export class Keys {
     const row = insideOf(outOf(n) || n);
     const ties = app.relations(n);
     return [
-      `${words.kinds[n.type === 'sym' ? n.kind : n.type]} ${n.type === 'sym' ? fullName(n) : n.name}`,
+      `${words.kinds[n.type === 'sym' ? n.kind : n.type]} ${titleOf(n)}`,
       n.type === 'dir' && words.files(n.count),
       words.lines(n.type === 'sym' ? n.l1 - n.l0 + 1 : n.lines),
       view.heat && n.type !== 'sym' && app.panel.changedWhen(n),

@@ -1,6 +1,6 @@
 // What a node uses and is used by, at its own scale: folders are compared with other areas, files
 // with files, symbols with symbols. Pure functions over the graph; the panel and map both use them.
-import { CODE, TEST, fileOf, filesIn, holds, siblings, within } from './graph.js';
+import { CODE, TEST, fileOf, filesIn, holds, siblings, withMembers, within } from './graph.js';
 
 /** Is this node on the map right now, or in a class of files that is switched off? */
 export function isShown(n, root) {
@@ -18,7 +18,7 @@ export function relationsOf(graph, root, n) {
 
   if (n.type === 'sym') {
     // A class or interface answers for its members too.
-    const own = new Set([n, ...n.file.syms.filter((s) => s.up === n.id)]);
+    const own = new Set(withMembers(n));
     for (const s of own) {
       for (const [t, count] of s.out) if (!own.has(t) && isShown(t, root)) add(out, t, count);
       for (const [t, count] of s.in) {
@@ -45,8 +45,9 @@ export function relationsOf(graph, root, n) {
     }
   }
   const sorted = (m) => [...m].sort((a, b) => b[1] - a[1]);
+  const whole = n.parts?.[0] || n;
   const kin = (list) => (list || []).filter((s) => isShown(s, root));
-  return { out: sorted(out), in: sorted(inn), subs: kin(n.subs), bases: kin(n.bases), hidden: hidden.map((s) => s.size) };
+  return { out: sorted(out), in: sorted(inn), subs: kin(whole.subs), bases: kin(whole.bases), hidden: hidden.map((s) => s.size) };
 }
 
 /** The box that stands for a file when seen from folder n: its coloured area, or a sibling of n. */
@@ -118,7 +119,7 @@ export function mostLeanedOn(graph) {
  * @returns {{ total: number, targets: [node, count][], users: [node, target, count][] }}
  */
 export function between(graph, a, b) {
-  const inside = a.type === 'sym' ? a.file.syms.filter((s) => holds(a, s)) : filesIn(a).flatMap((f) => [f, ...f.syms]);
+  const inside = a.type === 'sym' ? withMembers(a) : filesIn(a).flatMap((f) => [f, ...f.syms]);
   const targets = new Map();
   const users = [];
   let total = 0;

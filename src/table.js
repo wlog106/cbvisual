@@ -1,7 +1,22 @@
 // Shared symbol and reference store that every language analyser writes to.
 import { lineIndex, Unreadable } from './parse.js';
 
-export const KINDS = ['func', 'method', 'type', 'interface', 'const', 'var', 'macro', 'class'];
+export const KINDS = [
+  'func',
+  'method',
+  'type',
+  'interface',
+  'const',
+  'var',
+  'macro',
+  'class',
+  'struct',
+  'record',
+  'enum',
+  'delegate',
+  'constructor',
+  'property',
+];
 
 export class Table {
   /** In tests a fault in an analyser is an error. For everybody else it costs the arrows of one file. */
@@ -20,6 +35,7 @@ export class Table {
     this.syms = [];
     this.partly = new Map(); // file -> why not all names in it were found
     this.kin = []; // [symbol, what it implements or extends], for types and for their methods
+    this.parts = []; // of a class that several files hold: the ids of all parts, the main one first
     this.byPath = new Map(files.map((f) => [f.path, f]));
   }
 

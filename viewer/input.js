@@ -5,7 +5,7 @@ import { fileOf, within } from './graph.js';
 import { lineText, refAtPoint } from './highlight.js';
 import { widthOf } from './layout.js';
 import { between } from './relations.js';
-import { fullName } from './search.js';
+import { titleOf } from './symbols.js';
 
 export const DOUBLE_MS = 340;
 
@@ -96,7 +96,7 @@ export class Input {
     if (n.type === 'dir') facts = words.files(n.count) + words.comma + facts;
     if (link) facts = `${words.goTo}: ${facts}`;
     return [
-      h('b', {}, sym ? fullName(n) : n.name),
+      h('b', {}, titleOf(n)),
       !(sym && !link) && h('div', {}, facts),
       this.view.heat && !sym && h('div', {}, this.app.panel.changedWhen(n)),
       sym && !link && h('code', {}, signature(n).slice(0, 240)),
@@ -105,9 +105,8 @@ export class Input {
   }
   aboutArrow({ a, b }) {
     const { app } = this;
-    const name = (n) => (n.type === 'sym' ? fullName(n) : n.name);
     const { total } = between(app.graph, a, b);
-    return [h('b', {}, `${name(a)} → ${name(b)}`), total > 0 && h('div', {}, app.words.references(total))];
+    return [h('b', {}, `${titleOf(a)} → ${titleOf(b)}`), total > 0 && h('div', {}, app.words.references(total))];
   }
   showTip([x, y], content) {
     this.tip.replaceChildren(...content.filter(Boolean));

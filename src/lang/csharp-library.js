@@ -85,6 +85,8 @@ export function memberOutside(on, name, args, reader, given = null) {
     if (name === 'Length' || name === 'Count') return simple('int');
     if (ELEMENTS.pairs.has(on.x)) return name === 'Values' ? list(on.args[1]) : name === 'Keys' ? list(on.args[0]) : null;
     if (on.x === 'KeyValuePair') return on.args[name === 'Key' ? 0 : 1] || null;
+    if (/^(Value)?Tuple$/.test(on.x) && /^Item\d$/.test(name)) return on.args[name.slice(4) - 1] || null;
+    if (on.x === 'Task' && name === 'CompletedTask') return on;
     if (on.x === 'IGrouping' && name === 'Key') return on.args[0];
     if (on.x === 'LinkedListNode' && name !== 'Value' && name !== 'List') return on;
     if (name === 'Result' || name === 'Value' || name === 'Current' || name === 'Target' || name === 'Span')
@@ -104,6 +106,13 @@ export function memberOutside(on, name, args, reader, given = null) {
       const [r] = read();
       return r?.x === 'Task' ? r : simple('Task', r ? [r] : []);
     }
+    if (
+      name === 'Delay' ||
+      (name === 'WhenAll' &&
+        !elementOf(args[0]?.type, program)?.args?.length &&
+        args.every((a) => a.type?.x === 'Task' && !a.type.args?.length))
+    )
+      return on;
     if (name === 'ContinueWith') return simple('Task', read(on));
     if (name === 'AsTask') return on;
   }

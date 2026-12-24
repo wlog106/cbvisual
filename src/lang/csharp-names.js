@@ -5,6 +5,8 @@ import { choose, reachOf, symbolsFor, usingsIn } from './csharp-if.js';
 import { SKIP, common, each, found } from './walk.js';
 import { conversion, isInterface, maybe, same, simple } from './csharp-types.js';
 
+const GENERATED = 2; // as in scan.js
+
 /** Everything that the files declare, and how names lead to it. */
 export class Program {
   constructor(table, files) {
@@ -67,10 +69,11 @@ export class Program {
     for (const t of this.types) {
       // A type in several parts is known by the one in the file of its name.
       t.parts.sort(
-        (a, b) => named(b, t) - named(a, t) || (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : a.at - b.at),
+        (a, b) => farFrom(a, t) - farFrom(b, t) || (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : a.at - b.at),
       );
       t.sym = t.parts[0].sym;
       t.file = t.parts[0].file;
+      if (t.parts.length > 1) table.parts.push(t.parts.map((p) => p.sym));
       t.isSpare = this.isSpare(t.file) && /^System\b/.test(spaceOf(t));
       for (const part of t.parts) for (const s of part.inner) table.syms[s].parent = part.sym;
       for (const list of t.members.values())
@@ -166,13 +169,16 @@ export class Program {
   }
 }
 
-const named = (part, t) =>
-  Number(
-    part.file.path
-      .split('/')
-      .pop()
-      .replace(/[`.{<].*$/, '') === t.name,
-  );
+/** How far a file is from the one that a class is looked for in: Order.cs, Order.Rules.cs, Rules.cs, Order.Generated.cs. */
+function farFrom(part, t) {
+  const [first, ...more] = part.file.path
+    .split('/')
+    .pop()
+    .replace(/\.cs$/i, '')
+    .split(/[.`{<]/);
+  if (part.file.cls === GENERATED || /generated|designer/i.test(more.join('.'))) return 3;
+  return first !== t.name ? 2 : more.length ? 1 : 0;
+}
 /** A property that holds no function is not what `Count()` calls. */
 const isCallable = (type) =>
   !type || type.p || Boolean(parametersOf(type)) || Boolean(type.x && conversion(simple('int'), type, NOWHERE) === null);

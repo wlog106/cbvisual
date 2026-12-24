@@ -4,14 +4,17 @@ import { UI_FONT } from './theme.js';
 
 // A box shows its name in its header, and its contents, once the header font reaches this size.
 const HEAD_ON = { dir: 12, file: 9 };
+const HEAD_ON_HOLDER = 7; // a folder of areas: their names matter more than its own
+const SMALLEST_HEAD = 9.5;
 const HEAD_FONT = 0.72; // header font, as a share of the header's height
 const BREAK = /[/_-](?=.)|.(?=\.[^.]+$)/g; // places where a long name may be cut in two
 
 export function hasHeader(n, k) {
-  return n.head * k * HEAD_FONT >= HEAD_ON[n.type];
+  return n.head * k * HEAD_FONT >= (n.type === 'dir' && !n.region ? HEAD_ON_HOLDER : HEAD_ON[n.type]);
 }
 export function headerSize(n, k, max) {
-  return Math.min(max, n.head * k * HEAD_FONT);
+  const size = n.head * k * HEAD_FONT;
+  return Math.min(max, n.type === 'dir' ? Math.max(SMALLEST_HEAD, size) : size);
 }
 
 export function setFont(g, weight, size) {

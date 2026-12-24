@@ -39,6 +39,11 @@ test('files are put in the right class', () => {
     'cypress/login.cy.ts': CLASS.test,
     'types/index.d.ts': CLASS.code,
     '.github/scripts/release.js': CLASS.docs,
+    'docs/source/conf.py': CLASS.docs,
+    'src/UnitTests/Bug.cs': CLASS.test,
+    'src/IntegrationTests/Fixtures.cs': CLASS.test,
+    'integration-tests/run.py': CLASS.test,
+    'src/contests/Contest.cs': CLASS.code,
     // Tests are hidden at first: whole libraries once vanished because of the name of their folder.
     'resources/resource_spec.go': CLASS.code,
     'numpy/testing/utils.py': CLASS.code,

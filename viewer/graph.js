@@ -51,7 +51,12 @@ export class Graph {
       subs: [], // what implements or extends it
       bases: [], // what it implements or extends
       weight: 0,
+      parts: null, // of a class that is written in several files: all of them, the main one first
     }));
+    for (const ids of model.parts || []) {
+      const parts = ids.map((id) => this.syms[id]);
+      for (const s of parts) s.parts = parts;
+    }
     for (const s of this.syms) s.file.syms.push(s);
     this.readChanges(model.changes);
     this.readReferences(model);
@@ -204,11 +209,14 @@ export function tailsOf(names) {
   const cuts = new Map();
   const shared = new Map();
   for (const name of new Set(names)) {
-    const at = [...name.matchAll(/(?<=.)[-_](?=.)|(?<=[a-z\d])(?=[A-Z])/g)].map((m) => m.index).filter((i) => i > 3);
+    const at = [...name.matchAll(/(?<=.)[-_](?=.)|\.(?=[A-Z])|(?<=[a-z\d])(?=[A-Z])/g)].map((m) => m.index).filter((i) => i > 3);
     cuts.set(name, at);
     for (const i of at) shared.set(name.slice(0, i), (shared.get(name.slice(0, i)) || 0) + 1);
   }
-  const rest = ([name, at]) => [name, at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i)}`)];
+  const rest = ([name, at]) => [
+    name,
+    at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i).replace(/^\./, '')}`),
+  ];
   return new Map([...cuts].map(rest));
 }
 
@@ -258,8 +266,13 @@ export function filesIn(d) {
 
 /** Is x this very thing, or part of it? */
 export function holds(n, x) {
-  if (n.type === 'sym') return x === n || (x.type === 'sym' && x.file === n.file && x.up === n.id);
+  if (n.type === 'sym') return (n.parts || [n]).some((p) => x === p || (x.type === 'sym' && x.up === p.id));
   return within(fileOf(x), n);
+}
+
+/** A symbol and what is in it. A class may stand in several files, and is all of them. */
+export function withMembers(s) {
+  return (s.parts || [s]).flatMap((p) => [p, ...p.file.syms.filter((x) => x.up === p.id)]);
 }
 
 export function dirsIn(d) {

@@ -5,7 +5,8 @@ import vm from 'node:vm';
 import { bundle } from '../src/emit.js';
 import { Camera, zoomPath } from '../viewer/camera.js';
 import { docOf, signature } from '../viewer/excerpt.js';
-import { refAtPoint, tokenize } from '../viewer/highlight.js';
+import { titleOf } from '../viewer/symbols.js';
+import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { tailsOf } from '../viewer/graph.js';
 import { clip, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
@@ -14,7 +15,7 @@ import { mostLeanedOn, relationsOf } from '../viewer/relations.js';
 import { findPath, mentionOf } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
-import { ROOT, mapOf, modelOf, random, withProject } from './helpers.js';
+import { ROOT, SHOP, mapOf, modelOf, random, withProject } from './helpers.js';
 
 const own = mapOf(await modelOf(ROOT), { show: [true, true, true, true] });
 
@@ -123,6 +124,54 @@ test('a fitted name always stays inside its box', () => {
     assert.ok(fit.lines.join('').length >= Math.min(5, name.length), `${name} cut to ${fit.lines}`);
   }
 });
+
+test('a dot in a name is a better place to cut than a capital, and no reason to show an ending alone', () => {
+  const names = ['NodaTime', 'NodaTime.Test', 'NodaTime.TzdbCompiler', 'NodaTime.Tools.Dump'];
+  const tails = tailsOf(names);
+  assert.equal(tails.get('NodaTime.TzdbCompiler').at(-1), '…TzdbCompiler');
+  assert.equal(tails.get('NodaTime.Tools.Dump').at(-1), '…Tools.Dump');
+  const files = tailsOf(['Order.cs', 'Order.ts', 'Order.js', 'Order.py']);
+  assert.deepEqual([...files.values()].flat(), []);
+});
+
+test('overloads and namesakes are told apart', () =>
+  withProject(
+    {
+      ...SHOP,
+      'a.cpp': 'class A {\n  void f(const char *s, int n = 1) {}\n  void f(int) {}\n};\ntemplate <class T> struct B {};\n',
+      'b.py': 'class P:\n  def x(self): pass\n  def x(self, v): pass\n  def y(self): pass\n',
+      'T.cs':
+        'interface I<T> { }\ninterface I<TKey, TValue> { }\nclass C { void F(in int a, [X] Dictionary<string, int> b, string c = "(,") { } void F() { } }\n',
+    },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const titles = (path) => graph.syms.filter((s) => s.file.path === path).map(titleOf);
+      assert.deepEqual(titles('a.cpp'), ['A', 'A.f(const char *, int)', 'A.f(int)', 'B']);
+      assert.deepEqual(titles('b.py'), ['P', 'P.x:2', 'P.x:3', 'P.y']);
+      assert.deepEqual(titles('T.cs'), ['I<T>', 'I<TKey, TValue>', 'C', 'C.F(int, Dictionary<string, int>, string)', 'C.F()']);
+      const { kinds } = LANGUAGES.en.words;
+      const order = graph.syms.filter((s) => s.file.path === 'src/Shop/Order.cs').map((s) => kinds[s.kind]);
+      assert.deepEqual(order, ['Class', 'Constructor', 'Constructor', 'Property', 'Method', 'Method']);
+      const [main] = graph.syms.filter((s) => s.name === 'Order');
+      assert.deepEqual(
+        main.parts.map((s) => s.file.name),
+        ['Order.cs', 'Order.Rules.cs', 'Order.Generated.cs'],
+      );
+    },
+  ));
+
+test('a string is one colour but for the names in its holes', () =>
+  withProject(SHOP, async (dir) => {
+    const { graph } = mapOf(await modelOf(dir));
+    const f = graph.files.find((x) => x.name === 'Till.cs');
+    const line = tokenize(f)[4].filter(([, t]) => t.trim());
+    const [link, text] = [TOKENS.indexOf('link'), TOKENS.indexOf('str')];
+    assert.deepEqual(
+      line.filter(([, , c]) => c === link).map(([, t]) => t),
+      ['Total', 'Order', 'Total'],
+    );
+    assert.match(line.find(([, , c]) => c === text)[1], /^\$"\{order\./);
+  }));
 
 test('names that begin alike are cut at the front, so that they can be told apart', () => {
   const names = ['ZSTD_seekable_init', 'ZSTD_seekable_free', 'ZSTD_seekable_read', 'ZSTD_x', 'other'];

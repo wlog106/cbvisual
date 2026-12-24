@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { writeSingle } from '../../src/emit.js';
-import { ROOT, fakeRepo, modelOf, withProject } from '../helpers.js';
+import { ROOT, SHOP, fakeRepo, modelOf, withProject } from '../helpers.js';
 
 export const SIZES = {
   desktop: [1440, 900],
@@ -71,6 +71,7 @@ export function maps(repos = ['own']) {
     };
     const make = {
       odd: () => withProject(odd, (d) => modelOf(d, 'odd')),
+      shop: () => withProject(SHOP, (d) => modelOf(d, 'shop')),
       own: async () => aged(await modelOf(ROOT, 'cbvisual')),
       big: () => withProject(fakeRepo({ seed: 5, packages: 70, biggest: 80 }), (d) => modelOf(d, 'made-up')),
     };
