@@ -15,10 +15,17 @@ export class Panel {
   constructor(app) {
     this.app = app;
     this.box = $('card');
+    this.about = ''; // what the card is about
+    this.opened = new Map(); // title of a section -> rows shown, while it is about that
   }
 
   show(node) {
     const { app } = this;
+    const { pair } = app;
+    const about = JSON.stringify(pair ? [app.nameOf(pair.from), app.nameOf(pair.to), 'steps' in pair] : node && app.nameOf(node));
+    const top = about === this.about ? this.box.scrollTop : 0; // the code changed, the reader is still here
+    if (about !== this.about) this.opened.clear();
+    this.about = about;
     let content;
     if (app.pair) content = 'steps' in app.pair ? this.path(app.pair) : this.arrow(app.pair);
     else if (!node || node === app.root) content = this.overview();
@@ -27,8 +34,8 @@ export class Panel {
     else content = this.symbol(node);
     const focused = this.box.contains(document.activeElement);
     this.box.replaceChildren(...content.flat(Infinity).filter(Boolean));
-    this.box.scrollTop = 0;
     if (focused) this.box.querySelector('h1').focus(); // or the keyboard would start from the top of the page
+    this.box.scrollTop = top;
     this.peek(node);
   }
   /** On a phone the panel is folded away; one line says what was tapped. */
@@ -39,7 +46,8 @@ export class Panel {
     document.body.classList.toggle('peeking', Boolean(shown));
     if (!shown) return;
     let facts;
-    if (app.pair) facts = words.references(between(app.graph, app.pair.from, app.pair.to).total);
+    if (app.pair && 'steps' in app.pair) facts = app.pair.steps ? words.steps(app.pair.steps.length) : words.noSteps;
+    else if (app.pair) facts = words.references(between(app.graph, app.pair.from, app.pair.to).total);
     else {
       const rel = app.relations(node);
       facts = [words.sideUsedBy(rel.in.length), words.sideUses(rel.out.length)].join(words.comma);
@@ -84,8 +92,9 @@ export class Panel {
     );
   }
   /** `unit` says what the numbers in the rows count. */
-  section(title, items, make, { tone = null, max = SHORT, unit = null, total = true } = {}) {
+  section(title, items, make, { tone = null, max: least = SHORT, unit = null, total = true } = {}) {
     if (!items.length) return [];
+    const max = this.opened.get(title) || least;
     const { words } = this.app;
     const list = h('div', {}, items.slice(0, max).map(make));
     const offer = (from) => {
@@ -95,6 +104,7 @@ export class Panel {
       more.addEventListener('click', () => {
         const rows = next.map(make);
         more.replaceWith(...rows);
+        this.opened.set(title, from + LONG);
         rows[0].focus();
         offer(from + LONG);
       });
@@ -116,10 +126,15 @@ export class Panel {
     };
     return [
       this.section(words.usedBy, rel.in, make, { tone: 'in', unit: words.counted }),
-      rel.hidden.map((k, c) => k > 0 && h('p', { class: 'sub' }, words.hidden(k, words[CLASS_NAME[c]]))),
+      rel.hidden.map((k, c) => k > 0 && h('p', { class: 'sub' }, this.absent(k, c))),
       !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && h('p', { class: 'sub' }, words.unused),
       this.section(words.uses, rel.out, make, { tone: 'out', unit: words.counted }),
     ];
+  }
+  /** Why some users are not on the map: their class is off, or only a part of the repository is shown. */
+  absent(count, cls) {
+    const { words, shown } = this.app;
+    return shown[cls] ? words.outside(count, words[CLASS_NAME[cls]]) : words.hidden(count, words[CLASS_NAME[cls]]);
   }
   /** Who implements or extends a type or method, and what it implements or extends itself. */
   family(n) {
@@ -195,7 +210,7 @@ export class Panel {
     const { words } = this.app;
     return [
       // A name like v1 says little on its own.
-      this.heading(n.name.length > 3 ? n.name : n.path.split('/').slice(-2).join('/')),
+      this.heading(n.name.length > 3 ? n.name : lastTwo(n)),
       this.facts(n.path !== n.name && n.path, words.files(n.count), words.lines(n.lines)),
       this.prose(n.doc),
       this.actions(n),
@@ -207,7 +222,7 @@ export class Panel {
   }
   file(n) {
     const { words } = this.app;
-    const top = n.syms.filter((s) => s.up < 0 && s.kind !== 'proto');
+    const top = contentsOf(n);
     return [
       this.heading(n.name),
       this.facts(n.dir, words.lines(n.lines)),
@@ -275,6 +290,8 @@ export class Panel {
       .sort((a, b) => b.weight - a.weight)
       .slice(0, 60);
     const libraries = this.libraries(root);
+    const leaned = mostLeanedOn(graph);
+    const entries = entryPoints(graph).filter((n) => !app.only || isShown(n, root));
     return [
       this.heading(graph.model.name),
       this.facts(words.files(root.count), words.lines(root.lines), graph.model.commit && words.commit(graph.model.commit)),
@@ -294,12 +311,14 @@ export class Panel {
       h(
         'p',
         { class: 'sub' },
-        [matchMedia('(pointer: coarse)').matches ? words.helpTouch : words.help, words.order, words.colours].join(' '),
+        [matchMedia('(pointer: coarse)').matches ? words.helpTouch : words.help, words.order, words.colours].join(words.space),
       ),
       this.changes(root),
       this.arrows(),
-      this.section(words.entry, entryPoints(graph), (n) => this.row(n, { name: fileOf(n).path }), { max: 6 }),
-      this.section(words.leaned, mostLeanedOn(graph), ([r, n]) => this.row(r, { count: words.leanedNote(n) })),
+      this.section(words.entry, entries, (n) => this.row(n, { name: fileOf(n).path }), { max: 6 }),
+      this.section(leaned.byFile ? words.leanedFiles : words.leaned, leaned.areas, ([r, n]) =>
+        this.row(r, { count: leaned.byFile ? words.files(n) : words.leanedNote(n) }),
+      ),
       this.section(words.hot, hot, (s) => this.row(s, { count: num(s.weight), note: s.file.path }), {
         unit: words.counted,
         total: false,
@@ -345,7 +364,7 @@ export class Panel {
           onpointerleave: over(false),
         },
         this.chip(a),
-        h('b', {}, `${a.name} → ${b.name}`),
+        h('b', {}, a.name === b.name ? `${lastTwo(a)} → ${lastTwo(b)}` : `${a.name} → ${b.name}`),
         h('span', {}, num(n)),
       );
     };
@@ -376,6 +395,29 @@ export class Panel {
       }),
     ];
   }
+}
+
+/** For names that say too little: core/api instead of api. */
+function lastTwo(n) {
+  return n.path.split('/').slice(-2).join('/');
+}
+
+/**
+ * What a file holds, each name once. A header has its declarations; elsewhere those only announce
+ * what comes later. A macro that keeps a header from being read twice is nobody's business.
+ */
+function contentsOf(f) {
+  const out = new Map();
+  const guard = (s) =>
+    s.kind === 'macro' && !s.weight && new RegExp(`#\\s*ifndef\\s+${s.name}\\s+#\\s*define\\s+${s.name}\\s`).test(f.src);
+  const header = /\.(h|hh|hpp|hxx)$/.test(f.name);
+  for (const s of f.syms) {
+    const known = out.get(s.name);
+    if (s.up >= 0 || (s.kind === 'proto' && !header) || (known && (known.kind !== 'proto' || s.kind === 'proto')) || guard(s))
+      continue;
+    out.set(s.name, s);
+  }
+  return [...out.values()].sort((a, b) => a.l0 - b.l0);
 }
 
 function titleOf(n) {

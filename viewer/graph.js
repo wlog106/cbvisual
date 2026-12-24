@@ -191,15 +191,24 @@ function joinChains(d) {
 
 /** Siblings that begin alike are told apart by the rest: notification-http, -email, -file. */
 function findTails(d) {
-  const alike = new Map();
+  const tails = tailsOf(d.kids.map((k) => k.name));
   for (const k of d.kids) {
+    k.tails = tails.get(k.name);
     if (k.type === 'dir') findTails(k);
-    const cut = k.name.search(/[-_]/);
-    if (cut < 4) continue;
-    const head = k.name.slice(0, cut);
-    alike.set(head, [...(alike.get(head) || []), k]);
   }
-  for (const [head, kids] of alike) if (kids.length > 2) for (const k of kids) k.tail = `…${k.name.slice(head.length)}`;
+}
+
+/** For each name what is left of it without the words it shares with others, from the longest rest to the shortest. */
+export function tailsOf(names) {
+  const cuts = new Map();
+  const shared = new Map();
+  for (const name of new Set(names)) {
+    const at = [...name.matchAll(/(?<=.)[-_](?=.)|(?<=[a-z\d])(?=[A-Z])/g)].map((m) => m.index).filter((i) => i > 3);
+    cuts.set(name, at);
+    for (const i of at) shared.set(name.slice(0, i), (shared.get(name.slice(0, i)) || 0) + 1);
+  }
+  const rest = ([name, at]) => [name, at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i)}`)];
+  return new Map([...cuts].map(rest));
 }
 
 function countLines(s) {

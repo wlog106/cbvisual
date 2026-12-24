@@ -3,13 +3,17 @@
 import { GLYPH, boxOf, cutAt, linesBox, widthOf } from './layout.js';
 import { silhouette, tokenize, TOKENS } from './highlight.js';
 import { Camera } from './camera.js';
-import { clip, fitName, hasHeader, headerSize, setFont } from './labels.js';
+import { tailsOf, within } from './graph.js';
+import { clip, fitName, hasHeader, headerSize, setFont, fitLine } from './labels.js';
 import { CODE_FONT, THEMES } from './theme.js';
 
 const TEXT_ON = 6.5; // line height in pixels at which text replaces line shapes
+const NAMES_OFF = 9; // and at which it can be read well enough to do without the names on top
 const FLASH_MS = 2600;
 const TOP_NAME = 24; // largest name on the map
-const MAX_RELATIONS = 120;
+const MAX_RELATIONS = 120; // boxes framed around a selected one
+const MAX_FAN = 16; // and how many of them get an arrow, each way
+const MAX_GLANCE = 10; // the same while the pointer only passes over it
 const SHORTEST = 18; // an arrow between neighbours is at least this long, in pixels
 const GRIP = 5; // how close to an arrow a click has to be, in pixels
 const EDGE = 8; // the rim of an open folder that still means the folder
@@ -32,8 +36,9 @@ export class View {
     this.mark = null; // { file, line } of the last jump
     this.trail = null; // [{ node, how }] of a traced path
     this.tie = null; // { a, b } the arrow that was clicked
+    this.ends = null; // [from, to] of a path that was looked for in vain
     this.over = null; // { a, b } the arrow under the pointer
-    this.arrowCount = 24; // how many arrows between areas the whole map shows
+    this.arrowCount = 14; // how many arrows between areas are drawn at once, at any zoom
     this.arrows = []; // those drawn in the last frame, with their curves
     this.named = new Set(); // what had its name on the map in the last frame
     this.changes = null; // changed files, while they are shown
@@ -47,13 +52,14 @@ export class View {
 
   /** Point out nodes for a moment. */
   flash(nodes) {
-    this.fresh = nodes.length ? { nodes, start: performance.now() } : null;
+    this.fresh = nodes.length ? { nodes, start: null } : null; // starts when it is first seen
     this.redraw();
   }
 
   setRoot(root) {
     this.root = root;
     this.cam.root = root;
+    this.hover = this.hint = this.link = this.over = null; // things on the old map
     let smallest = Infinity;
     const visit = (n) => (n.type === 'dir' ? n.kids.forEach(visit) : (smallest = Math.min(smallest, n.text.em)));
     visit(root);
@@ -181,10 +187,11 @@ export class View {
     this.arrows = [];
     this.named = new Set();
     this.filled = 0; // how much of the view the largest area takes
+    this.main = null; // and which one that is
     this.reading = 0; // 1 once the view is mostly text to be read: arrows would only cross it out
     this.drawNode(this.root, 0, TOP_NAME);
 
-    const pair = this.trail || this.tie;
+    const pair = this.trail || this.tie || this.ends;
     const focus = pair ? null : this.selected || this.hover;
     const rel = focus && this.relations(focus);
     const others = rel ? [...rel.out.map((x) => x[0]), ...rel.in.map((x) => x[0]), ...rel.subs, ...rel.bases] : [];
@@ -196,16 +203,22 @@ export class View {
       inside = smooth(0.45, 0.8, Math.max(r.w / this.cam.w, r.h / this.cam.h));
     }
     const strength = (1 - this.reading) * (pair ? 0.12 : related ? 0.15 + 0.85 * inside : 1);
-    const closer = cam.k / cam.fit(this.root)[2];
-    const within = smooth(0.55, 0.85, this.filled) * smooth(1.05, 1.4, closer); // 1 once inside a single area
-    this.drawLinks(this.root.areaLinks, (1 - within) * strength, this.arrowCount * Math.max(1, closer) ** 1.3);
-    for (const { n, alpha } of this.linked) this.drawLinks(n.links, alpha * strength, this.arrowCount);
+    const closer = smooth(1.05, 1.4, cam.k / cam.fit(this.root)[2]);
+    const alone = smooth(0.55, 0.85, this.filled) * closer; // 1 once inside a single area
+    this.drawLinks(this.root.areaLinks, (1 - alone) * strength, { limit: this.arrowCount, passing: 1 - closer });
+    // The open folders share as many again: two dozen small tangles are no better than a large one.
+    const each = Math.max(3, Math.ceil(this.arrowCount / Math.max(1, this.linked.length)));
+    for (const { n, alpha } of this.linked) {
+      const passing = this.main && within(n, this.main.n) ? 1 : 1 - closer;
+      this.drawLinks(n.links, alpha * strength, { limit: standouts(n.links, each), passing });
+    }
 
     let keep = null;
     if (this.trail) keep = this.trail.map((s) => s.node);
     else if (this.tie) keep = [this.tie.a, this.tie.b];
+    else if (this.ends) keep = this.ends;
     else if (this.selected && related) keep = [focus, ...others];
-    else if (!this.selected && this.changes) keep = this.changes;
+    else if (!this.selected && this.changes?.length) keep = this.changes;
     keep &&= new Set(keep);
     const veil = keep ? this.drawVeil(this.selected ? focus : null, keep) : 0;
     const near = [];
@@ -219,13 +232,16 @@ export class View {
     else if (focus && focus === this.selected) this.outline(focus, theme.pick, 2.5);
     if (this.trail) this.drawTrail();
     if (this.tie) this.drawTie(this.tie, theme.out);
+    for (const n of this.ends || []) this.outline(n, theme.out, 2);
     for (const l of near) this.drawLabel(l, 1);
+    if (this.trail) this.drawSteps();
     if (this.hint) this.outline(this.hint, theme.pick, 2.5);
     if (this.over) this.drawTie(this.over, theme.pick);
     if (this.link) this.underline(this.link);
     if (this.fresh) this.drawFresh();
   }
   drawFresh() {
+    this.fresh.start ??= performance.now();
     const left = 1 - (performance.now() - this.fresh.start) / FLASH_MS;
     if (left <= 0) {
       this.fresh = null;
@@ -248,14 +264,15 @@ export class View {
     if (hue === null) g.fillStyle = theme.ground[Math.min(depth, 2)];
     else if (isFaded(n)) g.fillStyle = theme.fadedLand;
     else g.fillStyle = this.tint(shade(n) % 2 ? 'inner' : 'land', hue);
+    const paper = g.fillStyle;
     if (depth) fillBox(g, r, 5);
     const open = n === this.root || hasHeader(n, cam.k);
     // What is inside never has a larger name than what it is in.
     const inner = n === this.root ? size : Math.max(11, headerSize(n, cam.k, size) * 0.92);
     if (Math.min(r.w, r.h) > 9) for (const k of n.kids) this.drawNode(k, depth + 1, size && open ? inner : 0);
     if (n !== this.root && size)
-      this.addLabel({ node: n, kind: open ? 'head' : 'centre', r, hue: isFaded(n) ? null : hue, size });
-    if (n.region === n) this.filled = Math.max(this.filled, covered(r, cam));
+      this.addLabel({ node: n, kind: open ? 'head' : 'centre', r, hue: isFaded(n) ? null : hue, size, paper });
+    if (n.region === n) this.weigh(n, r);
     if (n.region && n.links.length) {
       const grown = smooth(420, 640, Math.min(r.w, r.h * 1.4));
       const alpha = grown * (1 - smooth(1.5, 3.2, Math.max(r.w / cam.w, r.h / cam.h)));
@@ -263,12 +280,27 @@ export class View {
     }
   }
 
+  /** Is this the area that takes up most of the view? */
+  weigh(n, r) {
+    const { cam } = this;
+    this.filled = Math.max(this.filled, covered(r, cam));
+    const across = Math.min(r.x + r.w, cam.w - cam.inset.r) - Math.max(r.x, cam.inset.l);
+    const down = Math.min(r.y + r.h, cam.h - cam.inset.b) - Math.max(r.y, cam.inset.t);
+    const size = Math.max(0, across) * Math.max(0, down);
+    if (size > (this.main?.size || 0)) this.main = { n, size, share: spanned(r, cam) };
+  }
+
   /** Queue a name, unless no useful part of it fits. */
   addLabel(l) {
     if (l.kind === 'centre') {
       const dir = l.node.type === 'dir';
       const max = Math.min(dir ? 24 : 13, l.size);
-      l.fit = fitName(this.g, l.node.name, l.r.w, l.r.h, { weight: dir ? 700 : 500, min: dir ? 9.5 : 9, max, tail: l.node.tail });
+      l.fit = fitName(this.g, l.node.name, l.r.w, l.r.h, {
+        weight: dir ? 700 : 500,
+        min: dir ? 9.5 : 9,
+        max,
+        tails: l.node.tails,
+      });
       if (!l.fit) return;
     }
     this.labels.push(l);
@@ -280,6 +312,7 @@ export class View {
     const { g, theme, cam } = this;
     const faded = isFaded(f);
     const hue = f.region.hue;
+    if (f.region === f) this.weigh(f, r);
     if (covered(r, cam) > 0.25) this.reading = Math.max(this.reading, smooth(8, 11, lh));
     g.fillStyle = faded ? theme.faded : this.tint('sheet', hue);
     fillBox(g, r, 3);
@@ -287,7 +320,7 @@ export class View {
       this.drawBlocks(f, lh);
       if (lh > 0.32 && lh < TEXT_ON) this.drawShapes(f, lh);
       if (lh >= TEXT_ON) this.drawText(f, lh);
-      if (size && hasHeader(f, cam.k) && lh < TEXT_ON && r.w > 90) this.nameSymbols(f, lh);
+      if (size && hasHeader(f, cam.k) && lh < NAMES_OFF && r.w > 90) this.nameSymbols(f, lh);
     }
     if (this.changes && f.changed) this.drawChanges(f, r, lh);
     if (size) this.addLabel({ node: f, kind: hasHeader(f, cam.k) ? 'head' : 'centre', r, hue: faded ? null : hue, size });
@@ -425,6 +458,7 @@ export class View {
     const { x, y, colW, gw } = this.textFrame(f);
     const width = colW - 2 * gw;
     if (width < 40) return;
+    f.symTails ||= tailsOf(f.syms.map((s) => s.name));
     const taken = new Map(); // column -> bottom of the last name in it
     for (const s of [...f.syms].sort((a, b) => a.l0 - b.l0 || b.l1 - a.l1)) {
       if (!blockKind(s) || s.l1 - s.l0 < 2) continue;
@@ -472,7 +506,7 @@ export class View {
     const { g, theme } = this;
     setFont(g, 500, size);
     g.textAlign = 'left';
-    const text = clip(g, s.name, room);
+    const text = fitLine(g, s.name, s.file.symTails.get(s.name), room);
     const w = g.measureText(text).width;
     g.fillStyle = hue === null ? theme.fadedLand : this.tint(blockKind(s), hue);
     g.fillRect(x - 3, y - size * 0.62, w + 6, size * 1.24);
@@ -481,7 +515,7 @@ export class View {
     this.place(s, 'name', x, y - size / 2, w, size);
   }
 
-  drawHeader({ node: n, r, hue, size: most }) {
+  drawHeader({ node: n, r, hue, size: most, paper }) {
     const { g, theme, cam } = this;
     const dir = n.type === 'dir';
     const size = headerSize(n, cam.k, Math.min(dir ? 24 : 15, most));
@@ -495,6 +529,9 @@ export class View {
     g.fillStyle = this.inkOf(hue);
     const name = clip(g, n.name, room);
     const w = g.measureText(name).width;
+    this.halo(n, hue, size);
+    if (paper) g.strokeStyle = paper;
+    g.strokeText(name, x, y);
     g.fillText(name, x, y);
     this.place(n, 'head', x, y - size / 2, w, size);
     if (room - w < 90 || size < 10) return;
@@ -502,11 +539,21 @@ export class View {
     g.fillStyle = hue === null ? theme.mute : this.tint('note', hue);
     const count = this.countLines(n.lines);
     const cw = g.measureText(count).width;
-    g.textAlign = 'right';
-    g.fillText(count, x + room, y);
-    g.textAlign = 'left';
+    const write = (text, at) => {
+      g.strokeText(text, at, y);
+      g.fillText(text, at, y);
+    };
+    write(count, x + room - cw);
     const spare = room - w - cw - 34;
-    if (n.doc && spare > 120) g.fillText(clip(g, n.doc, spare), x + w + 12, y);
+    if (n.doc && spare > 120) write(clip(g, n.doc, spare), x + w + 12);
+  }
+
+  /** Names lie over arrows, on a rim of the colour that is under them. */
+  halo(n, hue, size) {
+    const { g, theme } = this;
+    const sheet = isFaded(n) || hue === null ? theme.faded : this.tint('sheet', hue);
+    g.strokeStyle = sheet;
+    g.lineWidth = Math.max(2.5, size * 0.22);
   }
 
   drawCentre({ node: n, r, hue, fit }) {
@@ -516,8 +563,7 @@ export class View {
     const faded = isFaded(n);
     setFont(g, weight, size);
     g.textAlign = 'center';
-    g.strokeStyle = faded || hue === null ? theme.faded : this.tint('sheet', hue);
-    g.lineWidth = Math.max(2.5, size * 0.22);
+    this.halo(n, hue, size);
     g.fillStyle = faded ? theme.mute : this.inkOf(hue);
     const cx = r.x + r.w / 2;
     const cy = r.y + r.h / 2;
@@ -538,19 +584,37 @@ export class View {
   }
 
   // ---- arrows ---------------------------------------------------------------------------------------------
-  /** The heaviest arrows of a list. The last one of a growing number fades in. */
-  drawLinks(list, alpha, limit) {
+  /**
+   * The heaviest arrows of a list, among those that join two things in view: one that comes from
+   * somewhere else, or goes there, only crosses out what is being looked at. `passing` is how much
+   * is left of an arrow that crosses the main area without having anything to do with it.
+   */
+  drawLinks(list, alpha, { limit, passing = 1 }) {
     if (alpha < 0.02 || !list.length) return;
-    const { theme, cam } = this;
-    const seen = (r) => r.x < cam.w && r.y < cam.h && r.x + r.w > 0 && r.y + r.h > 0;
+    const { theme, main } = this;
     const most = Math.log2(1 + list[0][2]);
-    for (const [i, [a, b, count, lesser]] of list.slice(0, Math.ceil(limit)).entries()) {
-      if (!seen(cam.rect(a)) && !seen(cam.rect(b))) continue; // only passing by
+    const aside = main ? 1 - smooth(0.35, 0.6, main.share) * (1 - passing) : 1;
+    let drawn = 0;
+    for (const [a, b, count, lesser] of list) {
+      if (drawn >= limit) break;
+      const seen = Math.min(this.inView(a), this.inView(b));
+      const strength = alpha * smooth(0.1, 0.5, seen) * (a === main?.n || b === main?.n ? 1 : aside);
+      if (strength < 0.02) continue;
+      drawn++;
       const share = Math.log2(1 + count) / most;
-      this.g.globalAlpha = alpha * Math.min(1, limit - i) * (0.3 + 0.5 * share ** 2);
+      this.g.globalAlpha = strength * (0.3 + 0.5 * share ** 2);
       this.arrow(a, b, theme.link, 0.8 + 2.2 * share ** 2, lesser);
     }
     this.g.globalAlpha = 1;
+  }
+  /** How much of a box is in view, from 0 to 1; one that fills the view is in view. */
+  inView(n) {
+    const { cam } = this;
+    const r = cam.rect(n);
+    const i = cam.inset;
+    const along = (from, size, low, high) =>
+      Math.max(0, Math.min(from + size, high) - Math.max(from, low)) / Math.min(size, high - low);
+    return Math.min(along(r.x, r.w, i.l, cam.w - i.r), along(r.y, r.h, i.t, cam.h - i.b));
   }
 
   /** From the edge of one node to the edge of another, in one stroke with its head. */
@@ -611,13 +675,14 @@ export class View {
     const { g, theme, cam } = this;
     const most = Math.max(1, ...rel.out.map((r) => r[1]), ...rel.in.map((r) => r[1]));
     const users = new Set(rel.in.map((r) => r[0]));
+    const fan = focus === this.selected ? MAX_FAN : MAX_GLANCE;
     const draw = (list, color, out) => {
-      for (const [n, count] of list.slice(0, MAX_RELATIONS)) {
+      for (const [i, [n, count]] of list.slice(0, MAX_RELATIONS).entries()) {
         const share = Math.log2(1 + count) / Math.log2(1 + most);
         g.globalAlpha = 0.45 + 0.55 * share;
         // Used and a user at once: one ring around the other.
         this.ring(cam.rect(n), color, out && users.has(n) ? 3.5 : 0);
-        if (strength < 0.02) continue;
+        if (strength < 0.02 || i >= fan) continue;
         g.globalAlpha = (0.4 + 0.55 * share) * strength;
         this.arrow(out ? focus : n, out ? n : focus, color, 1.2 + share * 2.2);
       }
@@ -637,17 +702,23 @@ export class View {
     this.outline(focus, theme.pick, this.selected === focus ? 2.5 : 1.5);
   }
 
-  /** A traced path: its steps joined by arrows and numbered as in the panel. */
+  /** A traced path: its steps joined by arrows. */
   drawTrail() {
-    const { g, theme, cam } = this;
-    const near = 24;
-    const spots = [];
+    const { g, theme } = this;
     this.trail.forEach(({ node, how }, i) => {
-      const r = cam.rect(node);
       g.globalAlpha = 1 - this.reading;
       if (i) this.arrow(this.trail[i - 1].node, node, theme.out, 3, how === 'implemented');
       g.globalAlpha = 1;
       this.outline(node, theme.out, 2);
+    });
+  }
+  /** The steps of a path, numbered as in the panel. They lie over the names. */
+  drawSteps() {
+    const { g, theme, cam } = this;
+    const near = 24;
+    const spots = [];
+    this.trail.forEach(({ node }) => {
+      const r = cam.rect(node);
       const spot = { x: r.x + Math.min(r.w / 2, 60), y: r.y + Math.min(r.h / 2, 60) };
       while (spots.some((s) => Math.hypot(s.x - spot.x, s.y - spot.y) < near)) spot.x += near;
       spots.push(spot);
@@ -696,21 +767,34 @@ export class View {
       alpha *= 1 - smooth(0.7, 1.3, Math.max(r.w / cam.w, r.h / cam.h));
     }
     if (alpha < 0.02) return 0;
-    g.beginPath();
-    g.rect(0, 0, cam.w, cam.h);
-    const cut = new Set();
+    const holes = [];
     for (const n of keep) {
-      const r = cam.rect(n);
-      const spot = [r.x, r.y, r.w, r.h].map(Math.round).join();
-      // A hole inside a hole, or the same one twice, would be filled again.
-      if (cut.has(spot) || nestedIn(n, keep)) continue;
-      cut.add(spot);
-      g.rect(r.x, r.y, r.w, r.h);
+      if (nestedIn(n, keep)) continue;
+      const boxes = n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [n];
+      for (const b of boxes) {
+        const [x, y] = [Math.round(cam.sx(b.x)), Math.round(cam.sy(b.y))];
+        if (x < cam.w && y < cam.h && x + b.w * cam.k > 0 && y + b.h * cam.k > 0)
+          holes.push([x, y, Math.round(b.w * cam.k), Math.round(b.h * cam.k)]);
+      }
     }
+    // Where two holes overlap, the area would be filled again. Cut those one after the other.
+    const cut = (some) => {
+      g.beginPath();
+      g.rect(0, 0, cam.w, cam.h);
+      for (const hole of some) g.rect(...hole);
+    };
+    const meets = ([x, y, w, h], [X, Y, W, H]) => x < X + W && X < x + w && y < Y + H && Y < y + h;
+    const odd = holes.filter((a, i) => holes.slice(0, i).some((b) => meets(a, b)));
+    g.save();
+    for (const hole of odd) {
+      cut([hole]);
+      g.clip('evenodd');
+    }
+    cut(holes.filter((hole) => !odd.includes(hole)));
     g.globalAlpha = alpha;
     g.fillStyle = theme.veil;
     g.fill('evenodd');
-    g.globalAlpha = 1;
+    g.restore();
     return alpha;
   }
 
@@ -810,6 +894,19 @@ function covered(r, { w, h, inset }) {
   const across = Math.min(r.x + r.w, w - inset.r) - Math.max(r.x, inset.l);
   const down = Math.min(r.y + r.h, h - inset.b) - Math.max(r.y, inset.t);
   return Math.max(0, Math.min(across / (w - inset.l - inset.r), down / (h - inset.t - inset.b)));
+}
+
+/** How far a box reaches across the view, along the side where it reaches further. */
+function spanned(r, { w, h, inset }) {
+  return Math.max(r.w / (w - inset.l - inset.r), r.h / (h - inset.t - inset.b));
+}
+
+/** How many links of a list to draw: when several tie for the last places, none of them stands out. */
+function standouts(links, most) {
+  if (links.length <= most) return most;
+  let n = most;
+  while (n > 0 && links[n - 1][2] === links[most][2]) n--;
+  return n;
 }
 
 /**

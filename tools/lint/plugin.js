@@ -107,6 +107,35 @@ const noMarkupFromText = {
   },
 };
 
+/** A pattern that does not match gives null, and `const [, a] = null` stops everything. */
+const matchMayFail = {
+  meta: { type: 'problem', schema: [], messages: { match: 'No match gives null. Test the result, or add `|| []`' } },
+  create(context) {
+    const fails = (node) =>
+      node?.type === 'CallExpression' &&
+      (nameOf(node.callee) === 'exec' || (nameOf(node.callee) === 'match' && node.arguments.length === 1));
+    const report = (node) => context.report({ node, messageId: 'match' });
+    return {
+      VariableDeclarator(node) {
+        if (/Pattern$/.test(node.id.type) && fails(node.init)) report(node);
+      },
+    };
+  },
+};
+
+/** `GET //` once stopped the server: new URL() throws on text that any web page may ask for. */
+const urlMayThrow = {
+  meta: { type: 'problem', schema: [], messages: { url: 'new URL() throws on what a request may hold. Use it inside try' } },
+  create(context) {
+    return {
+      "NewExpression[callee.name='URL']"(node) {
+        for (let n = node; n; n = n.parent) if (n.parent?.type === 'TryStatement' && n.parent.block === n) return;
+        context.report({ node, messageId: 'url' });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'cbvisual' },
   rules: {
@@ -114,5 +143,7 @@ export default {
     'code-font-keeps-characters': codeFontKeepsCharacters,
     'explicit-locale': explicitLocale,
     'no-markup-from-text': noMarkupFromText,
+    'match-may-fail': matchMayFail,
+    'url-may-throw': urlMayThrow,
   },
 };

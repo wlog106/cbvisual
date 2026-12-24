@@ -143,7 +143,7 @@ test('the live map redraws when a file changes, and answers only to its own name
       const reader = events.body.getReader();
       await reader.read();
       fs.writeFileSync(path.join(dir, 'a.py'), 'def one():\n    pass\n\ndef two():\n    one()\n');
-      assert.match(new TextDecoder().decode((await reader.read()).value), /event: change/);
+      assert.match(new TextDecoder().decode((await reader.read()).value), /event: version/);
       stop.abort();
       assert.deepEqual((await data()).syms.n, ['one', 'two']);
       assert.match(log[0], /Redrawn: 1 files, 2 symbols/);

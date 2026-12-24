@@ -20,6 +20,7 @@
 <div id="find" role="search">
   <input id="q" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hits">
   <kbd id="slash">/</kbd>
+  <button id="cancel" class="ico" type="button" hidden>✕</button>
   <div id="hits" role="listbox" hidden></div>
 </div>
 <aside id="info">
@@ -28,7 +29,10 @@
   <div id="prefs"></div>
 </aside>
 <footer>
-<div id="only" hidden></div>
+<div id="notes">
+  <div id="offline" role="status" hidden></div>
+  <div id="only" hidden></div>
+</div>
 <button id="peek" type="button"></button>
 <div id="layers"></div>
 <div id="zoom">

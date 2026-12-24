@@ -3,7 +3,7 @@ const LEGAL = /copyright|licen[sc]e|spdx|all rights reserved|redistribution/i;
 const DIRECTIVE =
   /code generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|USER CODE (BEGIN|END)/i;
 const EMPTY_WORDS =
-  /^(private |public |standard |system |local )?(includes?|imports?|defines?|header( files?)?|globals?|constants|macros|types|variables)\W*$/i;
+  /^(private |public |standard |system |local )?(includes?|imports?|defines?|header( files?)?|globals?|constants|macros|types|variables|dependenc(y|ies)|compiler specifics?|(tuning|compile[- ]time) parameters?|configuration|utilit(y|ies)|helpers?|prototypes?|declarations?|definitions?|implementations?|interfaces?|typedefs?|debug(ging)?)\W*$/i;
 const CODE_LINE = /[;{}]\s*$|^(use|import|from|#\s*include|const|let|var|return)\b.*[;:({]/;
 const DECLARATION =
   /^(export\s+)?(default\s+)?(async\s+)?(function|class|interface|type|const|let|var|enum|struct|union|static|public|pub|fn|impl|trait|template|typedef|inline|void|int|bool|char)\b/;
@@ -61,7 +61,7 @@ function comment(raw) {
   if (lines.some((l) => DIRECTIVE.test(l)) || lines.filter((l) => CODE_LINE.test(l)).length * 2 > lines.length) return '';
   for (const p of lines.join('\n').split(/\n\s*\n/)) {
     const text = p.replace(/^[-=*#~_\s]+|[-=*#~_\s]+$/g, '');
-    if (/\p{L}{3}/u.test(text) && !EMPTY_WORDS.test(text)) return sentence(text);
+    if (/\p{L}{3}/u.test(text) && !EMPTY_WORDS.test(text) && !CODE_LINE.test(text)) return sentence(text);
   }
   return '';
 }

@@ -8,8 +8,9 @@ const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 export function signature(s) {
   const lines = s.file.src.split('\n');
   if (!/^(func|method|macro|proto)$/.test(s.kind)) {
-    const end = Math.min(s.l1 + 1, s.l0 + MAX_LINES);
-    return dedent(lines.slice(s.l0, end)) + (s.l1 + 1 > end ? '\n…' : '');
+    const all = lines.slice(s.l0, s.l1 + 1);
+    const own = s.file.lang === 'python' ? withoutDocstring(all) : all; // that is shown above it
+    return dedent(own.slice(0, MAX_LINES)) + (own.length > MAX_LINES ? '\n…' : '');
   }
   const out = [];
   for (let i = s.l0; i <= Math.min(s.l1, s.l0 + MAX_LINES); i++) {
@@ -17,6 +18,18 @@ export function signature(s) {
     if (i >= s.line && /[{:;]\s*(\/\/.*|#.*)?$/.test(lines[i])) break;
   }
   return dedent(out).replace(/\s*\{\s*$/, '');
+}
+
+function withoutDocstring(lines) {
+  const from = lines.findIndex((l) => /:\s*(#.*)?$/.test(l)) + 1;
+  const open = /^\s*[ru]?("""|''')/.exec(lines[from] || '');
+  if (!from || !open) return lines;
+  const rest = lines.slice(from).join('\n');
+  const close = rest.indexOf(open[1], open[0].length);
+  if (close < 0) return lines;
+  const length = rest.slice(0, close).split('\n').length;
+  while (from + length < lines.length && !lines[from + length].trim()) lines.splice(from + length, 1);
+  return [...lines.slice(0, from), ...lines.slice(from + length)];
 }
 
 function dedent(lines) {

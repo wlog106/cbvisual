@@ -52,6 +52,11 @@ export default [
     languageOptions: { globals: { ...globals.browser, cbv: 'readonly', axe: 'readonly' } },
   },
   {
+    files: ['src/**', 'bin/**', 'viewer/**'],
+    plugins: { cbvisual },
+    rules: { 'cbvisual/match-may-fail': 'error', 'cbvisual/url-may-throw': 'error' },
+  },
+  {
     files: ['viewer/**/*.js'],
     plugins: { cbvisual },
     languageOptions: { globals: globals.browser },

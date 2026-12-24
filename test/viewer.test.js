@@ -6,9 +6,11 @@ import { bundle } from '../src/emit.js';
 import { Camera, zoomPath } from '../viewer/camera.js';
 import { docOf, signature } from '../viewer/excerpt.js';
 import { refAtPoint, tokenize } from '../viewer/highlight.js';
-import { fitName } from '../viewer/labels.js';
+import { tailsOf } from '../viewer/graph.js';
+import { clip, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { score, search } from '../viewer/search.js';
+import { mostLeanedOn, relationsOf } from '../viewer/relations.js';
 import { findPath, mentionOf } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
@@ -31,7 +33,7 @@ test('every language has the same words, taking the same arguments', () => {
   for (const [id, { words }] of Object.entries(others)) assert.deepEqual(shape(words), shape(en.words), id);
   for (const { words } of Object.values(LANGUAGES)) {
     for (const [k, v] of Object.entries({ ...words, ...words.kinds }))
-      if (typeof v === 'string') assert.ok(v.trim(), `${k} is empty`);
+      if (typeof v === 'string' && k !== 'space') assert.ok(v.trim(), `${k} is empty`);
   }
 });
 
@@ -44,10 +46,10 @@ function luminance(css) {
   const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
   const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
   const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-  const clip = (v) => Math.min(1, Math.max(0, v));
-  const R = clip(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
-  const G = clip(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
-  const B = clip(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+  const fit = (v) => Math.min(1, Math.max(0, v));
+  const R = fit(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s);
+  const G = fit(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s);
+  const B = fit(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
   return 0.2126 * R + 0.7152 * G + 0.0722 * B;
 }
 const contrast = (a, b) => {
@@ -119,9 +121,21 @@ test('a fitted name always stays inside its box', () => {
   }
 });
 
+test('names that begin alike are cut at the front, so that they can be told apart', () => {
+  const names = ['ZSTD_seekable_init', 'ZSTD_seekable_free', 'ZSTD_seekable_read', 'ZSTD_x', 'other'];
+  const tails = tailsOf(names);
+  assert.deepEqual(tails.get(names[0]), ['…_seekable_init', '…_init']);
+  assert.deepEqual(tails.get('other'), []);
+  pen.font = '500 10px x';
+  const cut = names.slice(0, 3).map((s) => fitLine(pen, s, tails.get(s), 36));
+  assert.equal(new Set(cut).size, 3, cut.join());
+  assert.equal(fitLine(pen, names[0], tails.get(names[0]), 500), names[0]);
+  for (let w = 0; w < 60; w++) assert.doesNotMatch(clip(pen, 'ab😀😀cd', w), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+});
+
 function camera() {
   const cam = new Camera();
-  Object.assign(cam, { w: 1200, h: 800, root: { x: 0, y: 0, w: 900, h: 700 }, smallest: 0.001 });
+  Object.assign(cam, { w: 1200, h: 800, root: { type: 'dir', kids: [], x: 0, y: 0, w: 900, h: 700 }, smallest: 0.001 });
   cam.set([450, 350, 1.2]);
   return cam;
 }
@@ -228,6 +242,47 @@ test('signatures and comments come out whole, in every language', () =>
   ));
 
 // ---- search -------------------------------------------------------------------------------------------
+test('a class shows its text without the docstring that stands above it; banners are no summaries', () =>
+  withProject(
+    {
+      'a.py': 'class A(B):\n    """What it is.\n\n    More.\n    """\n\n    x = 1\n\n    def f(self):\n        pass\n',
+      'b.c': '/*-*************\n*  Dependencies\n***************/\n#include <x.h>\nint b;\n',
+      'c.ts': '// import { $ZodType } from "./schemas.js";\nexport const c = 1;\n',
+    },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const a = graph.syms.find((s) => s.name === 'A');
+      assert.equal(docOf(a), 'What it is.');
+      assert.equal(signature(a), 'class A(B):\n    x = 1\n\n    def f(self):\n        pass');
+      assert.deepEqual(
+        graph.files.map((f) => f.doc),
+        ['', '', ''],
+      );
+    },
+  ));
+
+test('users that are switched off are counted once each, and flat projects are ranked by files', () =>
+  withProject(
+    {
+      'lib.py': 'class Cache:\n    def get(self):\n        pass\n\n    def put(self):\n        pass\n',
+      'main.py': 'from lib import Cache\n\ndef run():\n    c = Cache()\n    c.get()\n',
+      'more.py': 'from lib import Cache\n\ndef more():\n    Cache().put()\n',
+      'tests/test_lib.py': 'from lib import Cache\n\ndef test_all():\n    c = Cache()\n    c.get()\n    c.put()\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir));
+      const { hidden } = relationsOf(
+        graph,
+        root,
+        graph.syms.find((s) => s.name === 'Cache'),
+      );
+      assert.equal(hidden[1], 2); // the function, and the file for its import
+      const { areas, byFile } = mostLeanedOn(graph);
+      assert.equal(byFile, true);
+      assert.deepEqual([areas[0][0].path, areas[0][1]], ['lib.py', 2]);
+    },
+  ));
+
 test('search: better matches come first', () => {
   const ranked = ['open', 'openFile', 'reOpen', 'reopen', 'o_p_e_n_ed'];
   const scores = ranked.map((s) => score(s, 'open'));

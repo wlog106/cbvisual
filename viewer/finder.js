@@ -14,6 +14,7 @@ export class Finder {
     this.input.addEventListener('focus', () => this.update());
     this.input.addEventListener('blur', () => this.close());
     this.input.addEventListener('keydown', (e) => this.key(e));
+    $('cancel').addEventListener('click', () => this.leave());
   }
 
   open() {
@@ -33,6 +34,9 @@ export class Finder {
     this.input.placeholder = text;
     this.input.setAttribute('aria-label', text);
     this.input.parentElement.classList.toggle('asking', Boolean(this.from));
+    $('cancel').hidden = !this.from;
+    $('cancel').title = words.cancel;
+    $('cancel').setAttribute('aria-label', words.cancel);
   }
   close() {
     this.list.hidden = true;
@@ -46,7 +50,14 @@ export class Finder {
     this.input.blur();
   }
 
-  update() {
+  /** The map was laid out again: hold on to nothing that belongs to the old one. */
+  renew(from) {
+    this.from = from;
+    this.label();
+    if (!this.list.hidden) this.update(this.current);
+  }
+
+  update(first = 0) {
     const { app } = this;
     if (!this.input.value.trim()) {
       this.close();
@@ -72,14 +83,18 @@ export class Finder {
       );
       return row;
     });
-    this.list.replaceChildren(...(rows.length ? rows : [h('p', { class: 'sub' }, app.words.noHits)]));
+    const none = h('div', { class: 'none', role: 'option', 'aria-disabled': 'true' }, app.words.noHits);
+    this.list.replaceChildren(...(rows.length ? rows : [none]));
     this.list.hidden = false;
     this.list.scrollTop = 0;
     this.input.setAttribute('aria-expanded', 'true');
-    this.move(0);
+    this.move(first);
   }
   move(to) {
-    if (!this.hits.length) return;
+    if (!this.hits.length) {
+      this.input.removeAttribute('aria-activedescendant');
+      return;
+    }
     const rows = this.list.children;
     rows[this.current]?.removeAttribute('aria-selected');
     this.current = (to + rows.length) % rows.length;

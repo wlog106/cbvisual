@@ -28,21 +28,29 @@ export function clip(g, s, width) {
     if (g.measureText(`${s.slice(0, mid)}…`).width <= width) lo = mid;
     else hi = mid - 1;
   }
+  if (/[\uD800-\uDBFF]/.test(s[lo - 1])) lo--; // not through the middle of an emoji
   return lo ? `${s.slice(0, lo).trimEnd()}…` : '';
 }
 
+/** The most of a name that fits on a line: all of it, or what tells it apart, or the start of that. */
+export function fitLine(g, name, tails, width) {
+  return [name, ...tails].find((s) => g.measureText(s).width <= width) || clip(g, tails.at(-1) || name, width);
+}
+
 /**
- * The most readable way to set a name in a box: { lines, size, turned }, or null. `tail` is what
- * tells it apart from its siblings, for when the whole name does not fit.
+ * The most readable way to set a name in a box: { lines, size, turned }, or null. `tails` are
+ * what tells it apart from its siblings, for when the whole name does not fit.
  */
-export function fitName(g, name, w, h, { weight, min, max, tail = null }) {
-  const whole = fitWhole(g, name, w, h, { weight, min, max }) || (tail && fitWhole(g, tail, w, h, { weight, min, max }));
-  if (whole) return whole;
-  // Nothing fits whole: show the start of it, along the longer side.
+export function fitName(g, name, w, h, { weight, min, max, tails = [] }) {
+  for (const s of [name, ...tails]) {
+    const whole = fitWhole(g, s, w, h, { weight, min, max });
+    if (whole) return whole;
+  }
+  // Nothing fits whole: show the start of what matters most, along the longer side.
   const turned = h > w * 1.6;
   if ((turned ? w : h) < min * 1.35) return null;
   setFont(g, weight, min);
-  const cut = clip(g, name, (turned ? h : w) * 0.92);
+  const cut = clip(g, tails.at(-1) || name, (turned ? h : w) * 0.92);
   return cut.length >= 5 ? { lines: [cut], size: min, turned } : null;
 }
 

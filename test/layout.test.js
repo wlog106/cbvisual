@@ -128,3 +128,30 @@ test('switching tests and docs on keeps the order and the colours of the code', 
   const colour = new Map(code.root.regions.map((r) => [r.path, r.hue]));
   for (const r of all.root.regions) if (colour.has(r.path)) assert.equal(r.hue, colour.get(r.path), r.path);
 });
+
+test('a map laid out like an earlier one leaves things where they are, and is still a good map', async () => {
+  const files = fakeRepo({ seed: 3, packages: 30, biggest: 40 });
+  const first = mapOf(await withProject(files, (dir) => modelOf(dir)));
+  const added = {
+    ...files,
+    'pkg/brand/new.go': 'package brand\n',
+    [`${Object.keys(files)[5].replace(/[^/]+$/, '')}zz.go`]: 'package x\n',
+  };
+  delete added[Object.keys(files)[9]];
+  const model = await withProject(added, (dir) => modelOf(dir));
+  const moved = (options) => {
+    const { root } = mapOf(model, options);
+    const old = new Map();
+    visit(first.root, (n) => old.set(n.path, n));
+    let far = 0;
+    visit(root, (n) => {
+      const o = old.get(n.path);
+      if (o && Math.hypot(n.x + n.w / 2 - o.x - o.w / 2, n.y + n.h / 2 - o.y - o.h / 2) > root.w * 0.1) far++;
+      const ratio = Math.max(n.w / n.h, n.h / n.w);
+      assert.ok(ratio < 5.5, `${n.path} is ${ratio.toFixed(1)} times longer than wide`);
+      if (n.type === 'dir') assert.equal(new Set(n.kids).size, n.count === 0 ? 0 : n.kids.length);
+    });
+    return far;
+  };
+  assert.equal(moved({ like: first.root }), 0);
+});

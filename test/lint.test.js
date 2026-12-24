@@ -55,3 +55,15 @@ run(
     'frame.srcdoc = src',
   ],
 );
+
+run(
+  'match-may-fail',
+  ['const [, a] = /x/.exec(s) || []', 'const m = /x/.exec(s)', "const [a] = s.split(':')"],
+  ['const [, a] = /x/.exec(s)', 'const [a] = s.match(/x/)', 'const { index } = RX.exec(s)'],
+);
+
+run(
+  'url-may-throw',
+  ['try { x = new URL(s); } catch { x = null; }', 'const b = new Blob([s])'],
+  ["const { pathname } = new URL(req.url, 'http://localhost')", 'try { f(); } catch { x = new URL(s); }'],
+);

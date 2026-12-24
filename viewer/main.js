@@ -15,6 +15,7 @@ import { DOUBLE_MS, Input } from './input.js';
 const NARROW = 860; // below this the panel is a sheet at the bottom; the same number is in style.css
 const PANEL = 352;
 const HISTORY = 100;
+const RETRY_MS = 1000;
 
 class App {
   constructor(model) {
@@ -31,6 +32,8 @@ class App {
     this.place = null; // what the view is in, for the breadcrumbs and for the panel when nothing is selected
     this.pair = null; // { from, to, steps } a path; { from, to } an arrow
     this.jumped = -Infinity;
+    this.version = 0; // counts layouts: a position means something on the map it was taken from only
+    this.lost = null; // name of a selected symbol that an edit took away; it may come back
     this.language = prefs.read().language in LANGUAGES ? prefs.read().language : 'en';
     this.mode = ['light', 'dark'].includes(prefs.read().mode) ? prefs.read().mode : 'auto';
     document.body.classList.toggle('folded', innerWidth <= NARROW);
@@ -46,7 +49,7 @@ class App {
     this.finder = new Finder(this);
     this.input = new Input(this);
     this.bind();
-    if (innerWidth <= NARROW) this.view.arrowCount = 14;
+    if (innerWidth <= NARROW) this.view.arrowCount = 9;
     this.setInset();
     this.view.resize();
     this.applyMode();
@@ -66,9 +69,11 @@ class App {
   }
 
   // ---- map ------------------------------------------------------------------------------------------
-  build() {
+  /** With `like`, an earlier map of the same files, everything stays as near to where it was as it can. */
+  build({ like = null } = {}) {
     this.related.clear();
-    const draw = (files) => layout(this.graph.tree(this.shown, files), { aspect: this.aspect, hues: this.hues });
+    this.version++;
+    const draw = (files) => layout(this.graph.tree(this.shown, files), { aspect: this.aspect, hues: this.hues, like });
     this.root = draw(null);
     if (this.only) {
       const n = this.findNamed(this.only);
@@ -77,6 +82,7 @@ class App {
     }
     this.view.setRoot(this.root);
     this.crumbs = ''; // they lead to folders of the old map
+    this.place = this.root;
     this.markChanges();
     this.showOnly();
   }
@@ -100,15 +106,14 @@ class App {
   /** A name for a node that also finds it in a later map of the same repository. */
   nameOf(n) {
     if (n.type !== 'sym') return { type: n.type, path: n.path };
-    const same = n.file.syms.filter((s) => fullName(s) === fullName(n));
-    return { type: 'sym', path: n.file.path, name: fullName(n), nth: same.indexOf(n) };
+    return { type: 'sym', path: n.file.path, name: fullName(n), nth: namesakes(n.file, fullName(n)).indexOf(n) };
   }
   findNamed(id) {
     if (!id) return null;
     if (id.type === 'dir') return id.path ? this.findFolder(id.path) : this.root;
     const f = this.graph.files.find((x) => x.path === id.path);
     if (!f?.parent || id.type === 'file') return f?.parent ? f : null;
-    return f.syms.filter((s) => fullName(s) === id.name)[id.nth] || null;
+    return namesakes(f, id.name)[id.nth] || null;
   }
   /** Where we stand (or are flying to), in terms that outlive this layout. */
   here() {
@@ -119,12 +124,13 @@ class App {
     const b = boxOf(place);
     const [ux, uy] = unitsOf(place);
     return {
-      root: this.root,
+      version: this.version,
       at,
-      place: this.nameOf(place),
+      place: { ...this.nameOf(place), line: place.type === 'sym' ? place.l0 : 0 },
       spot: [(at[0] - b.x) / ux, (at[1] - b.y) / uy, at[2] / this.closeness(place)],
-      selected: selected && this.nameOf(selected),
-      line: mark ? mark.line : null,
+      selected: this.lost || (selected && this.nameOf(selected)),
+      line: mark ? mark.line - firstLine(selected) : null, // it moves with what it is in
+      shown: this.shown,
       pair: this.pair && { traced: 'steps' in this.pair, from: this.nameOf(this.pair.from), to: this.nameOf(this.pair.to) },
       only: this.only,
     };
@@ -135,14 +141,17 @@ class App {
     return r.x < cam.w && r.y < cam.h && r.x + r.w > 0 && r.y + r.h > 0;
   }
   /** The view of an earlier `here()` on the map as it is now. */
-  viewFrom({ root, at, place, spot }) {
-    if (root === this.root) return at;
+  viewFrom({ version, at, place, spot }) {
+    if (version === this.version) return at;
     const { cam } = this.view;
     const n = this.findNamed(place);
-    if (!n) return cam.viewOf(this.findNamed({ type: 'file', path: place.path }) || this.root);
-    const b = boxOf(n);
-    const [ux, uy] = unitsOf(n);
-    return [b.x + spot[0] * ux, b.y + spot[1] * uy, cam.clampK(spot[2] * this.closeness(n))];
+    const f = n || this.findNamed({ type: 'file', path: place.path });
+    if (!f || (!n && place.type !== 'sym')) return cam.viewOf(f || this.root);
+    // A function that was renamed, or is half typed: stay at the line where it was.
+    const line = Math.min(place.line, f.lines - 1);
+    const b = n ? boxOf(n) : linesBox(f, line, line)[0];
+    const [ux, uy] = n ? unitsOf(n) : [f.text.em, f.text.em];
+    return [b.x + spot[0] * ux, b.y + spot[1] * uy, cam.clampK(spot[2] * (n ? this.closeness(n) : 1 / f.text.em))];
   }
   /** A zoom that means the same after the map was laid out again: lines as high, or a box that fills the view. */
   closeness(n) {
@@ -152,16 +161,25 @@ class App {
   selectFrom({ selected, line, pair }) {
     const from = pair && this.findNamed(pair.from);
     const to = pair && this.findNamed(pair.to);
-    if (from && to) this.select(null, { pair: pair.traced ? this.findPair(from, to) : { from, to } });
-    else this.select(this.findNamed(selected), { line });
+    if (from && to) {
+      this.select(null, { pair: pair.traced ? this.findPair(from, to) : { from, to } });
+      return;
+    }
+    const n = this.findNamed(selected);
+    const f = !n && selected?.type === 'sym' ? this.findNamed({ type: 'file', path: selected.path }) : null;
+    this.select(n || f, { line: n && line !== null ? firstLine(n) + line : null });
+    if (f) this.lost = selected;
   }
   /** Run something that lays the map out again, and stay with what is in the middle of the view. */
   rebuild(change) {
     const stop = this.here();
+    const asked = this.finder.from && this.nameOf(this.finder.from);
     change();
-    this.selectFrom(stop);
     this.view.cam.trip = null;
     this.view.cam.set(this.viewFrom(stop));
+    this.place = this.view.placeIn(this.view.cam.get());
+    this.selectFrom(stop);
+    this.finder.renew(asked && this.findNamed(asked));
     this.view.redraw();
   }
   /** Take in a newer model of the same repository, and point out what is different. */
@@ -170,7 +188,7 @@ class App {
     this.rebuild(() => {
       this.graph = new Graph(model);
       this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
-      this.build();
+      this.build({ like: this.root });
       this.showClasses();
     });
     this.view.flash(this.graph.files.filter((f) => f.parent && before.get(f.path) !== f.src));
@@ -183,6 +201,8 @@ class App {
     if (node && line !== null) view.mark = { file: fileOf(node), line };
     else if (!node || node !== view.selected) view.mark = null;
     this.pair = pair;
+    this.lost = null;
+    view.ends = pair && 'steps' in pair && !pair.steps ? [pair.from, pair.to] : null;
     view.trail = pair?.steps || null;
     view.tie = pair && !('steps' in pair) ? { a: pair.from, b: pair.to } : null;
     view.selected = node;
@@ -212,7 +232,11 @@ class App {
   /** Show how one node reaches another. */
   trace(from, to) {
     this.remember();
-    const pair = this.findPair(this.reveal(from), this.reveal(to));
+    // Showing the second may lay the map out again, so look both up on the map as it is after that.
+    const ends = [from, to].map((n) => this.nameOf(n));
+    this.reveal(from);
+    this.reveal(to);
+    const pair = this.findPair(...ends.map((id) => this.findNamed(id) || this.root));
     this.showPair(pair, pair.steps ? pair.steps.map((s) => s.node) : [pair.from, pair.to]);
   }
   findPair(from, to) {
@@ -272,11 +296,13 @@ class App {
     const stop = from.pop();
     if (!stop) return;
     to.push(this.here());
-    if (JSON.stringify(stop.only) !== JSON.stringify(this.only)) {
+    if (JSON.stringify([stop.only, stop.shown]) !== JSON.stringify([this.only, this.shown])) {
       this.rebuild(() => {
         this.only = stop.only;
+        this.shown = stop.shown;
         this.build();
       });
+      this.showClasses();
     }
     this.selectFrom(stop);
     this.view.fly(this.viewFrom(stop));
@@ -297,10 +323,28 @@ class App {
   }
 
   // ---- the address of a place -----------------------------------------------------------------------
-  /** pkg/api, pkg/api/server.go or pkg/api/server.go:Server.Run after the #, so it can be sent to someone. */
+  /**
+   * pkg/api, pkg/api/server.go or pkg/api/server.go:Server.Run after the #, so it can be sent to
+   * someone. Of several things with one name, the second is Server.Run~2.
+   */
+  addressOf(n) {
+    if (n.type !== 'sym') return n.path;
+    const { path, name, nth } = this.nameOf(n);
+    return `${path}:${name}${nth ? `~${nth + 1}` : ''}`;
+  }
+  nodeAt(place) {
+    const plain = this.graph.files.find((f) => f.path === place) || this.findFolder(place);
+    if (plain) return plain;
+    const f = this.graph.files.filter((x) => place.startsWith(`${x.path}:`)).sort((a, b) => b.path.length - a.path.length)[0];
+    if (!f) return null;
+    const said = place.slice(f.path.length + 1);
+    const nth = said.search(/~\d+$/);
+    const name = nth < 0 ? said : said.slice(0, nth);
+    return namesakes(f, name)[nth < 0 ? 0 : Number(said.slice(nth + 1)) - 1] || f;
+  }
   writeAddress() {
     const n = this.view.selected;
-    const place = n && (n.type === 'sym' ? `${n.file.path}:${fullName(n)}` : n.path);
+    const place = n && this.addressOf(n);
     const hash = place ? `#${encodeURIComponent(place).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : '';
     if (hash === location.hash) return;
     try {
@@ -316,10 +360,7 @@ class App {
     } catch {
       return; // not one of ours
     }
-    const [, path, name] = /^(.*?)(?::([^:/]+))?$/.exec(place);
-    if (!path) return;
-    const f = this.graph.files.find((x) => x.path === path);
-    const n = f ? f.syms.find((s) => fullName(s) === name) || f : this.findFolder(path);
+    const n = place && this.nodeAt(place);
     if (n) this.go(n);
   }
 
@@ -362,6 +403,7 @@ class App {
       $(id).setAttribute('aria-label', label);
     }
     this.view.countLines = words.lines;
+    $('offline').textContent = words.offline;
     this.showClasses();
     this.showPrefs();
     this.showOnly();
@@ -385,16 +427,26 @@ class App {
     this.view.setTheme(this.mode === 'auto' ? outside || system : this.mode);
   }
   fold(on) {
+    const whole = this.isWhole();
     document.body.classList.toggle('folded', on);
     this.setInset();
+    this.showOverflow();
+    if (whole) this.view.fly(this.view.cam.fit(this.root)); // use the room there is now
     // A sheet that opens over the selection would hide what it describes.
     if (!on && innerWidth <= NARROW && this.view.selected) this.view.fly(this.view.cam.viewOf(this.view.selected));
   }
 
+  /** Is the whole map in view, as it is after opening it? */
+  isWhole() {
+    const { cam } = this.view;
+    const [x, y, k] = cam.goal();
+    const [fx, fy, fk] = cam.fit(this.root);
+    return k <= fk * 1.02 && k >= fk * 0.9 && Math.hypot(x - fx, y - fy) * k < 30;
+  }
   resize() {
     const { cam } = this.view;
     const unseen = cam.w < 50; // the page was drawn in a frame that had no size yet
-    const whole = unseen || cam.goal()[2] <= cam.fit(this.root)[2] * 1.02;
+    const whole = unseen || this.isWhole();
     const stop = this.here();
     if (unseen) document.body.classList.toggle('folded', innerWidth <= NARROW);
     this.setInset();
@@ -405,6 +457,7 @@ class App {
     }
     cam.trip = null;
     cam.set(whole ? cam.fit(this.root) : this.viewFrom(stop));
+    this.showOverflow();
   }
 
   // ---- controls around the map ----------------------------------------------------------------------
@@ -436,6 +489,16 @@ class App {
       );
     }
     keepFocus($('layers'), () => $('layers').replaceChildren(...boxes.filter(Boolean)));
+    this.showOverflow();
+  }
+  /** On a narrow screen the switches scroll sideways, and fade out where there are more. */
+  showOverflow() {
+    const box = $('layers');
+    box.classList.toggle('more', box.scrollWidth > box.clientWidth + 1);
+  }
+  /** Say so when the map no longer follows the code. */
+  showConnection(on) {
+    $('offline').hidden = on;
   }
   showPrefs() {
     const { words } = this;
@@ -485,14 +548,26 @@ class App {
     if (key === this.crumbs) return;
     this.crumbs = key;
     this.place = place;
-    const parts = chain.flatMap((c, i) => [
-      i > 0 && h('i', {}, '/'),
-      h('button', { onclick: () => (c === this.root ? this.home() : this.go(c)) }, c.type === 'sym' ? fullName(c) : c.name),
-    ]);
-    $('crumbs').replaceChildren(...parts.filter(Boolean));
+    this.showCrumbs(chain);
     if (view.selected || this.pair) return;
     clearTimeout(this.cardTimer); // not for every box one flies through
     this.cardTimer = setTimeout(() => this.showCard(), 150);
+  }
+
+  /** The root and the last names matter most: what does not fit is left out from the middle. */
+  showCrumbs(chain) {
+    const box = $('crumbs');
+    const step = (c) => {
+      const name = c.type === 'sym' ? fullName(c) : c.name;
+      return h('button', { title: c.path || null, onclick: () => (c === this.root ? this.home() : this.go(c)) }, name);
+    };
+    const write = (list) => {
+      const slash = () => h('i', {}, '/');
+      box.replaceChildren(...list.flatMap((c, i) => [i > 0 && slash(), c ? step(c) : h('i', {}, '…')]).filter(Boolean));
+    };
+    write(chain);
+    for (let from = 2; from < chain.length && box.scrollWidth > box.clientWidth + 1; from++)
+      write([chain[0], null, ...chain.slice(from)]);
   }
 
   bind() {
@@ -549,6 +624,15 @@ function holderOf(n) {
   return n.type === 'sym' ? n.file : n.parent;
 }
 
+/** Everything in a file that has this name. What only declares it comes last. */
+function namesakes(f, name) {
+  const all = f.syms.filter((s) => fullName(s) === name);
+  return [...all.filter((s) => s.kind !== 'proto'), ...all.filter((s) => s.kind === 'proto')];
+}
+function firstLine(n) {
+  return n?.type === 'sym' ? n.l0 : 0;
+}
+
 /** The box around several nodes. */
 function around(nodes) {
   const boxes = nodes.flatMap((n) => (n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [n]));
@@ -560,15 +644,49 @@ function around(nodes) {
 /** The model sits in the page, gzipped, or next to it as data.json. */
 async function loadModel() {
   const holder = $('cbv-data');
-  if (!holder) {
-    const r = await fetch('data.json');
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
-  }
+  if (!holder) return (await fetchModel()).model;
   const bytes = Uint8Array.from(atob(holder.textContent), (c) => c.charCodeAt(0));
   holder.remove();
   const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   return JSON.parse(text);
+}
+
+async function fetchModel() {
+  const r = await fetch('data.json');
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return { model: await r.json(), version: r.headers.get('ETag') };
+}
+
+/**
+ * Follow a served map. The server says which version it has whenever we connect and whenever that
+ * changes; we fetch until ours is that one, one request at a time, so nothing is missed or undone.
+ */
+function follow(app, have) {
+  let want = have;
+  let busy = false;
+  const catchUp = async () => {
+    if (busy) return;
+    busy = true;
+    while (want !== have) {
+      try {
+        const { model, version } = await fetchModel();
+        if (version !== have) app.update(model);
+        have = version;
+        if (version !== want) want = version; // it has moved on, and will say so again
+      } catch (e) {
+        console.error(e);
+        await new Promise((done) => setTimeout(done, RETRY_MS));
+      }
+    }
+    busy = false;
+  };
+  const events = new EventSource('events');
+  events.addEventListener('version', (e) => {
+    app.showConnection(true);
+    want = e.data;
+    catchUp();
+  });
+  events.addEventListener('error', () => app.showConnection(false));
 }
 
 async function start() {
@@ -577,14 +695,12 @@ async function start() {
   title.textContent = document.title;
   note.textContent = words.loading;
   try {
-    const model = await loadModel();
+    const live = Boolean($('cbv-live'));
+    const { model, version } = live ? await fetchModel() : { model: await loadModel() };
     await new Promise((done) => setTimeout(done)); // let the message paint before the long part
     self.cbv = new App(model);
     $('boot').remove();
-    if ($('cbv-live')) {
-      const refresh = async () => self.cbv.update(await loadModel());
-      new EventSource('events').addEventListener('change', refresh);
-    }
+    if (live) follow(self.cbv, version);
   } catch (e) {
     console.error(e);
     note.textContent = `${words.failed}: ${e.message}`;

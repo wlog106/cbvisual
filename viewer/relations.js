@@ -4,17 +4,16 @@ import { CODE, TEST, fileOf, filesIn, holds, siblings, within } from './graph.js
 
 /** Is this node on the map right now, or in a class of files that is switched off? */
 export function isShown(n, root) {
-  const f = fileOf(n);
-  return f.type === 'file' ? f.parent !== null : within(f, root);
+  return within(fileOf(n), root); // also not when it belongs to an older map
 }
 
 /**
  * @returns {{ out: [node, count][], in: [node, count][], subs: node[], bases: node[], hidden: number[] }}
- * most used first; `hidden` counts users in files that are not on the map, by class of file */
+ * most used first; `hidden` counts users that are not on the map, by class of file */
 export function relationsOf(graph, root, n) {
   const out = new Map();
   const inn = new Map();
-  const hidden = [0, 0, 0, 0];
+  const hidden = [new Set(), new Set(), new Set(), new Set()];
   const add = (m, node, count) => m.set(node, (m.get(node) || 0) + count);
 
   if (n.type === 'sym') {
@@ -25,7 +24,7 @@ export function relationsOf(graph, root, n) {
       for (const [t, count] of s.in) {
         if (own.has(t)) continue;
         if (isShown(t, root)) add(inn, t, count);
-        else hidden[fileOf(t).cls]++;
+        else hidden[fileOf(t).cls].add(t);
       }
     }
   } else if (n.type === 'file') {
@@ -33,10 +32,11 @@ export function relationsOf(graph, root, n) {
       if (a === n && b.parent) add(out, b, count);
       if (b !== n) continue;
       if (a.parent) add(inn, a, count);
-      else hidden[a.cls]++;
+      else hidden[a.cls].add(a);
     }
   } else {
     for (const [a, b, count] of graph.fileEdges) {
+      if (!a.parent && within(b, n) && !a.path.startsWith(`${n.path}/`)) hidden[a.cls].add(a);
       if (!a.parent || !b.parent) continue;
       const from = within(a, n);
       const to = within(b, n);
@@ -46,7 +46,7 @@ export function relationsOf(graph, root, n) {
   }
   const sorted = (m) => [...m].sort((a, b) => b[1] - a[1]);
   const kin = (list) => (list || []).filter((s) => isShown(s, root));
-  return { out: sorted(out), in: sorted(inn), subs: kin(n.subs), bases: kin(n.bases), hidden };
+  return { out: sorted(out), in: sorted(inn), subs: kin(n.subs), bases: kin(n.bases), hidden: hidden.map((s) => s.size) };
 }
 
 /** The box that stands for a file when seen from folder n: its coloured area, or a sibling of n. */
@@ -96,15 +96,21 @@ export function publicFace(folder) {
   return face.sort((a, b) => b[1] - a[1]);
 }
 
-/** Areas ranked by how many folders of code use them, whatever is switched on. */
+/**
+ * Areas ranked by how many folders of code use them, whatever is switched on. Where the code lies in
+ * a handful of folders that says nothing, and files are counted instead.
+ * @returns {{ areas: [node, count][], byFile: boolean }}
+ */
 export function mostLeanedOn(graph) {
+  const byFile = new Set(graph.files.filter((f) => f.cls === CODE).map((f) => f.dir)).size < 6;
   const users = new Map();
   for (const [a, b] of graph.fileEdges) {
     if (!b.region || b.region === a.region || a.cls !== CODE) continue;
     if (!users.has(b.region)) users.set(b.region, new Set());
-    users.get(b.region).add(a.dir);
+    users.get(b.region).add(byFile ? a : a.dir);
   }
-  return [...users].map(([r, s]) => [r, s.size]).sort((a, b) => b[1] - a[1] || b[0].weight - a[0].weight);
+  const areas = [...users].map(([r, s]) => [r, s.size]).sort((a, b) => b[1] - a[1] || b[0].weight - a[0].weight);
+  return { areas, byFile };
 }
 
 /**

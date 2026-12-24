@@ -20,17 +20,18 @@ function membersOf(graph, n) {
 
 /**
  * @returns {{ node: object, how: 'start' | 'uses' | 'implemented' }[] | null} the steps from `from`
- * to `to`, both included. Chains of functions are preferred to ones that pass through a type.
+ * to `to`, both included. Unless one uses the other directly, chains of functions are preferred to
+ * ones that pass through a type.
  */
 export function findPath(graph, root, from, to) {
   const starts = membersOf(graph, from);
   const goals = membersOf(graph, to);
+  // When the goal holds the start, what is meant is the rest of it.
+  if ([...starts].every((s) => goals.has(s))) for (const s of starts) goals.delete(s);
   const code = (set) => new Set([...set].filter(isCode));
-  return (
-    walk(root, code(starts), code(goals), isCode) ||
-    walk(root, code(starts), goals, isCode) ||
-    walk(root, starts, goals, () => true)
-  );
+  const any = walk(root, starts, goals, () => true);
+  if (!any || any.length === 2) return any; // it says so itself: no detour needed
+  return walk(root, code(starts), code(goals), isCode) || walk(root, code(starts), goals, isCode) || any;
 }
 
 function walk(root, starts, goals, allowed) {

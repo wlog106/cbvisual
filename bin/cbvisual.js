@@ -13,7 +13,7 @@ const HELP = `cbvisual <folder> [options]
       --serve        show the map in the browser and redraw it when the code changes
       --port <n>     port for --serve (default: 4170)
       --since <rev>  mark what changed since a git revision, e.g. main or HEAD~5
-            --name <name>  title of the map (default: the folder's name)
+      --name <name>  title of the map (default: the folder's name)
       --force        replace files that are not maps
   -v, --verbose      list the files that were left out
   -h, --help         show this text

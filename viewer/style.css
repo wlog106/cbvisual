@@ -104,10 +104,11 @@ label:has(input:focus-visible) {
 #layers,
 #zoom,
 #info,
-#only,
 #peek,
 #tip {
   position: fixed;
+}
+:is(#bar, #find, #layers, #zoom, #info, #only, #offline, #peek, #tip) {
   background: var(--panel);
   border-radius: 6px;
   box-shadow:
@@ -159,6 +160,10 @@ label:has(input:focus-visible) {
 #crumbs button {
   padding: 6px 5px;
   border-radius: 4px;
+  flex: none;
+}
+/* Only the last name may be cut, when it is longer than the bar. */
+#crumbs button:last-child {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 0 1 auto;
@@ -210,8 +215,14 @@ body.folded #find {
   color: var(--mute);
   pointer-events: none;
 }
-#find:focus-within #slash {
+#find:focus-within #slash,
+#find.asking #slash {
   display: none;
+}
+#cancel {
+  position: absolute;
+  right: 3px;
+  top: 3px;
 }
 #hits {
   position: absolute;
@@ -233,8 +244,9 @@ body.folded #find {
   margin: 0;
   cursor: pointer;
 }
-#hits p {
-  margin: 8px 10px;
+#hits .none {
+  padding: 8px 10px;
+  color: var(--mute);
 }
 
 /* ---- panel ---- */
@@ -578,16 +590,28 @@ body.folded #zoom {
   right: var(--gap);
 }
 
-/* ---- only a part of the repository is shown ---- */
-#only {
+/* ---- the map stopped following the code, or shows only a part of it ---- */
+#notes {
+  position: fixed;
   left: var(--gap);
   top: calc(40px + 2 * var(--gap));
+  max-width: calc(100% - var(--side) - 5 * var(--gap));
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+#only,
+#offline {
   display: flex;
   align-items: center;
   gap: 4px;
-  max-width: calc(100% - var(--side) - 5 * var(--gap));
-  padding-left: 12px;
+  max-width: 100%;
+  padding: 0 0 0 12px;
   height: 36px;
+}
+#offline {
+  padding-right: 12px;
+  color: var(--out);
 }
 #only span {
   overflow: hidden;
@@ -713,9 +737,13 @@ body.folded #zoom {
   #fold svg {
     transform: rotate(90deg);
   }
-  #only {
+  #notes {
     top: 116px;
     max-width: calc(100% - 2 * var(--gap));
+  }
+  #cancel {
+    top: 0;
+    right: 0;
   }
   /* The sheet, or the line about what was tapped, takes the place of the switches. */
   body:not(.folded) #layers,
@@ -744,7 +772,9 @@ body.folded #zoom {
   }
   #layers {
     overflow-x: auto;
-    /* A fade at the edge says that there is more to the side. */
+  }
+  /* A fade at the edge says that there is more to the side. */
+  #layers.more {
     mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
   }
   body.folded #layers {

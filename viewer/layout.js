@@ -1,7 +1,7 @@
 // Every node gets a fixed place in one plane. A folder is split among its children by an ordered
 // treemap, so anything earlier in the dependency order ends up above or to the left. A file's text
 // is set in newspaper columns inside its box; that text is what you read when zoomed in.
-import { addTo, arrange, isProgram, linksOf } from './graph.js';
+import { addTo, arrange, dirsIn, isProgram, linksOf } from './graph.js';
 
 export const LINE = 1.5; // line pitch of the code font, in em
 export const GLYPH = 0.6; // advance of one character, in em
@@ -10,11 +10,16 @@ const THIN = 3.6; // a box this many times longer than wide is a sliver
 const WORLD = 800;
 const TAB = 4;
 
-/** `hues` remembers the colour of each area by path, so that it keeps it from one layout to the next. */
-export function layout(root, { aspect = 1.4, hues = new Map() } = {}) {
+/**
+ * `hues` remembers the colour of each area by path, so that it keeps it from one layout to the next.
+ * `like` is an earlier map: its folders are divided the same way again, as far as that still works.
+ */
+export function layout(root, { aspect = 1.4, hues = new Map(), like = null } = {}) {
   weigh(root);
   const r = Math.sqrt(Math.min(2, Math.max(0.55, aspect)));
-  place(root, 0, 0, WORLD * r, WORLD / r);
+  const old = new Map();
+  if (like) for (const d of [like, ...dirsIn(like)]) old.set(d.path, d.cuts);
+  place(root, 0, 0, WORLD * r, WORLD / r, old);
   paint(root, hues);
   return root;
 }
@@ -44,7 +49,7 @@ function weigh(n) {
   return n.weight;
 }
 
-function place(n, x, y, w, h) {
+function place(n, x, y, w, h, old) {
   n.x = x;
   n.y = y;
   n.w = w;
@@ -56,57 +61,109 @@ function place(n, x, y, w, h) {
   if (!n.kids.length) return;
   n.kids = arrange(n.kids, n.order);
   n.links = linksOf(n.edges);
-  const boxes = settle(n.kids, w - 2 * pad, h - n.head - pad);
-  n.kids.forEach((k, i) => {
-    const b = boxes[i];
+  const { boxes, cuts } = settle(n.kids, w - 2 * pad, h - n.head - pad, old.get(n.path));
+  n.cuts = cuts;
+  n.kids = leavesOf(cuts).map((item) => item.kid);
+  for (const k of n.kids) {
+    const b = boxes.get(k);
     const gx = Math.min(pad * 0.55, b.w * 0.12);
     const gy = Math.min(pad * 0.55, b.h * 0.12);
-    place(k, x + pad + b.x + gx, y + n.head + b.y + gy, b.w - 2 * gx, b.h - 2 * gy);
-  });
+    place(k, x + pad + b.x + gx, y + n.head + b.y + gy, b.w - 2 * gx, b.h - 2 * gy, old);
+  }
 }
 
 /**
  * Divide a rectangle among siblings. A small one caught between two giants comes out as a sliver,
  * which can be neither read nor clicked, so slivers get more room until they are boxes.
  */
-function settle(kids, w, h) {
-  const items = kids.map((k, i) => ({ i, weight: k.weight }));
+function settle(kids, w, h, before = null) {
   const total = kids.reduce((t, k) => t + k.weight, 0);
-  let best = null;
-  for (let round = 0; round < 14; round++) {
-    const boxes = [];
-    split(items, 0, 0, w, h, boxes);
-    const thin = boxes.map((b) => Math.max(b.w / b.h, b.h / b.w));
-    const worst = Math.max(...thin);
-    // Room given to slivers is taken from the size a box should have by its amount of code.
-    const grown = Math.max(...boxes.map((b, i) => ((b.w * b.h) / (w * h) / kids[i].weight) * total));
-    const cost = Math.max(1, worst / THIN) ** 2 + 0.35 * Math.max(0, grown - 1.3);
-    if (!best || cost < best.cost) best = { boxes, cost };
-    if (worst <= THIN) break;
-    for (const it of items) if (thin[it.i] > THIN) it.weight *= Math.min(2, Math.sqrt(thin[it.i] / THIN) + 0.1);
-  }
-  return best.boxes;
+  const attempt = (divide) => {
+    const items = kids.map((kid) => ({ kid, weight: kid.weight }));
+    let best = null;
+    for (let round = 0; round < 14; round++) {
+      const cuts = divide(items);
+      const boxes = new Map();
+      lay(cuts, 0, 0, w, h, boxes);
+      const thin = new Map([...boxes].map(([k, b]) => [k, Math.max(b.w / b.h, b.h / b.w)]));
+      const worst = Math.max(...thin.values());
+      // Room given to slivers is taken from the size a box should have by its amount of code.
+      const grown = Math.max(...[...boxes].map(([k, b]) => ((b.w * b.h) / (w * h) / k.weight) * total));
+      const cost = Math.max(1, worst / THIN) ** 2 + 0.35 * Math.max(0, grown - 1.3);
+      if (!best || cost < best.cost) best = { boxes, cuts, cost, worst };
+      if (worst <= THIN) break;
+      for (const it of items) {
+        const t = thin.get(it.kid);
+        if (t > THIN) it.weight *= Math.min(2, Math.sqrt(t / THIN) + 0.1);
+      }
+    }
+    return best;
+  };
+  const again = before && attempt((items) => graft(before, items));
+  return again && again.worst <= THIN * 1.3 ? again : attempt((items) => split(items, w, h));
 }
 
 /**
  * Ordered binary treemap. Each step cuts the list in two, across or down, and looks a few cuts
  * ahead for the arrangement whose boxes end up closest to square.
  */
-function split(items, x, y, w, h, boxes) {
-  if (items.length === 1) {
-    boxes[items[0].i] = { x, y, w, h };
+function split(items, w, h) {
+  if (items.length === 1) return items[0];
+  const { cut, across, p } = plan(items, w, h, items.length <= 24 ? 3 : 2);
+  const [w1, h1, w2, h2] = across ? [w * p, h, w * (1 - p), h] : [w, h * p, w, h * (1 - p)];
+  return { across, a: split(items.slice(0, cut), w1, h1), b: split(items.slice(cut), w2, h2) };
+}
+
+function leavesOf(cuts) {
+  return cuts.kid ? [cuts] : [...leavesOf(cuts.a), ...leavesOf(cuts.b)];
+}
+function weightOf(cuts) {
+  return cuts.kid ? cuts.weight : weightOf(cuts.a) + weightOf(cuts.b);
+}
+
+/** Give every item of a cut-up list its box. A cut without a direction goes across the longer side. */
+function lay(cuts, x, y, w, h, boxes) {
+  if (cuts.kid) {
+    boxes.set(cuts.kid, { x, y, w, h });
     return;
   }
-  const { cut, across, p } = plan(items, w, h, items.length <= 24 ? 3 : 2);
-  const a = items.slice(0, cut);
-  const b = items.slice(cut);
-  if (across) {
-    split(a, x, y, w * p, h, boxes);
-    split(b, x + w * p, y, w * (1 - p), h, boxes);
+  cuts.across ??= w > h;
+  const a = weightOf(cuts.a);
+  const p = a / (a + weightOf(cuts.b));
+  if (cuts.across) {
+    lay(cuts.a, x, y, w * p, h, boxes);
+    lay(cuts.b, x + w * p, y, w * (1 - p), h, boxes);
   } else {
-    split(a, x, y, w, h * p, boxes);
-    split(b, x, y + h * p, w, h * (1 - p), boxes);
+    lay(cuts.a, x, y, w, h * p, boxes);
+    lay(cuts.b, x, y + h * p, w, h * (1 - p), boxes);
   }
+}
+
+/** The cuts of an earlier map with the items of this one: what is new shares the place of what comes before it. */
+function graft(before, items) {
+  const left = new Map(items.map((it) => [it.kid.path, it]));
+  const take = (cuts) => {
+    if (cuts.kid) {
+      const it = left.get(cuts.kid.path);
+      left.delete(cuts.kid.path);
+      return it || null;
+    }
+    const [a, b] = [take(cuts.a), take(cuts.b)];
+    return a && b ? { across: cuts.across, a, b } : a || b;
+  };
+  let tree = take(before);
+  const put = (cuts, next, it, after) => {
+    if (cuts === next) return { across: null, a: after ? cuts : it, b: after ? it : cuts };
+    if (cuts.kid) return cuts;
+    return { across: cuts.across, a: put(cuts.a, next, it, after), b: put(cuts.b, next, it, after) };
+  };
+  items.forEach((it, i) => {
+    if (!left.has(it.kid.path)) return;
+    if (!tree) tree = it;
+    else if (i) tree = put(tree, items[i - 1], it, true);
+    else tree = put(tree, leavesOf(tree)[0], it, false);
+  });
+  return tree;
 }
 
 function plan(items, w, h, look) {

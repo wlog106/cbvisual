@@ -30,7 +30,7 @@ export function score(s, p) {
  * in the name or the path, `config.Load` may be a package and a name, `bucket.go:65` is a line.
  */
 export function search(graph, root, query, limit = 40) {
-  const [, text, line] = /^(.*?)(?::(\d+))?$/.exec(query.trim());
+  const [, text, line] = /^(.*?)(?::(\d+))?$/s.exec(query.trim()) || [];
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const solid = [];

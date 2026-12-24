@@ -51,6 +51,23 @@ export class Camera {
     const min = 0.4 * Math.min(this.w / this.root.w, this.h / this.root.h);
     return Math.min(MAX_EM / this.smallest, Math.max(min, k));
   }
+  /** Zoom by a factor, but not until the screen shows a few huge letters, or the gap between two files. */
+  closer(factor, was, x, y) {
+    const k = this.clampK(was * factor);
+    if (factor <= 1) return k;
+    let near = null;
+    let least = Infinity;
+    const look = (n) => {
+      const d = Math.hypot(Math.max(n.x - x, 0, x - n.x - n.w), Math.max(n.y - y, 0, y - n.y - n.h));
+      if (d >= least) return;
+      if (n.type === 'dir') n.kids.forEach(look);
+      else [near, least] = [n, d];
+    };
+    look(this.root);
+    if (!near) return k;
+    const limit = Math.min(MAX_EM / near.text.em, (Math.min(this.w, this.h) * 0.3) / least);
+    return Math.min(k, Math.max(was, limit));
+  }
 
   /** The view that fits a box between the panels. */
   fit(b, k = null, share = 0.94) {
@@ -75,7 +92,7 @@ export class Camera {
   zoomAt(px, py, factor) {
     const [x, y] = this.at(px, py);
     this.trip = null;
-    this.k = this.clampK(this.k * factor);
+    this.k = this.closer(factor, this.k, x, y);
     this.x = x - px / this.k;
     this.y = y - py / this.k;
     this.hold();
@@ -84,9 +101,9 @@ export class Camera {
   zoomed(factor, [px, py] = this.middle()) {
     // Pressed again in mid-flight: go on from where that flight is heading.
     const [cx, cy, was] = this.goal();
-    const k = this.clampK(was * factor);
+    const k = this.closer(factor, was, cx + (px - this.w / 2) / was, cy + (py - this.h / 2) / was);
     const away = 1 / k - 1 / was;
-    return [cx + (this.w / 2 - px) * away, cy + (this.h / 2 - py) * away, k];
+    return this.held([cx + (this.w / 2 - px) * away, cy + (this.h / 2 - py) * away, k]);
   }
   /** The view we are in, or on the way to. */
   goal() {
@@ -98,13 +115,14 @@ export class Camera {
     this.y -= dy / this.k;
     this.hold();
   }
-  /** Always leave a quarter of the viewport on the map. */
   hold() {
+    this.set(this.held(this.get()));
+  }
+  /** The nearest view that has a quarter of the viewport on the map. */
+  held([x, y, k]) {
     const { root } = this;
-    const vw = this.w / this.k;
-    const vh = this.h / this.k;
-    this.x = clamp(this.x, root.x - vw * 0.75, root.x + root.w - vw * 0.25);
-    this.y = clamp(this.y, root.y - vh * 0.75, root.y + root.h - vh * 0.25);
+    const [vw, vh] = [this.w / k / 4, this.h / k / 4];
+    return [clamp(x, root.x - vw, root.x + root.w + vw), clamp(y, root.y - vh, root.y + root.h + vh), k];
   }
 
   fly(to) {

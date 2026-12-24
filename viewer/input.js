@@ -180,7 +180,7 @@ export class Input {
   up(e) {
     if (!this.fingers.delete(e.pointerId)) return;
     this.map.classList.remove('grab');
-    if (this.fingers.size < 2) this.pinch = null;
+    this.pinch = this.fingers.size > 1 ? this.spread() : null; // two of three may be left
     if (this.fingers.size || !this.press) return;
     const { p, moved } = this.press;
     this.press = null;
@@ -207,6 +207,7 @@ export class Input {
     }
     const n = view.pick(...p);
     if (asking && n && n !== app.root) {
+      this.leave();
       app.finder.take(n);
       return;
     }
