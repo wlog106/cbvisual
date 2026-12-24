@@ -300,7 +300,7 @@ test('input that once took minutes, or for ever', async () => {
       const { skipped } = await analyse(dir);
       assert.ok(Date.now() - started < 15_000, `${Date.now() - started} ms`);
       const partly = skipped.filter(([, why]) => /takes too long/.test(why)).map(([f]) => f);
-            assert.ok(partly.includes('words.c'), 'the reason is given');
+      assert.ok(partly.includes('words.c'), 'the reason is given');
       assert.ok(!skipped.some(([f]) => f.startsWith('inc/')), 'a long chain of headers is no reason to give up');
     });
   } finally {
