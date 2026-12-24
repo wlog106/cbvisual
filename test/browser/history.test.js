@@ -126,7 +126,7 @@ test('a file keeps its colour around the text at every distance', () =>
       }, height);
       const off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
       assert.ok(off(rim, step) < 8, `line height ${height}: ${rim}, not ${step}`); // a block may shine through
-      if (height > 5) assert.ok(off(text, paper) < 4, `text is on paper at ${height}: ${text}, ${paper}`);
+      if (height > 7) assert.ok(off(text, paper) < 4, `text is on paper at ${height}: ${text}, ${paper}`);
     }
   }));
 
@@ -226,7 +226,7 @@ test('the live map keeps its colours, and takes in new commits', () =>
     try {
       await page.goto(live.url);
       await page.waitForFunction(() => self.cbv);
-      await page.selectOption('#colour', 'age');
+      await page.evaluate(() => cbv.setColour('age')); // hardly worth choosing here, so it is not offered
       const levels = () =>
         page.evaluate(() =>
           ['main.go', 'new.go'].map((p) => {

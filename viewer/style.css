@@ -114,7 +114,7 @@ label:has(input:focus-visible) {
 #tip {
   position: fixed;
 }
-:is(#bar, #find, #layers, #legend, #zoom, #info, #only, #offline, #peek, #tip) {
+:is(#bar, #find, #layers, #legend, #zoom, #info, #only, #offline, #missing, #peek, #tip) {
   background: var(--panel);
   border-radius: 6px;
   box-shadow:
@@ -267,7 +267,7 @@ body.folded #find {
   position: absolute;
   right: 3px;
   top: 3px;
-  z-index: 1;
+  z-index: 2;
 }
 #card {
   flex: 1;
@@ -288,7 +288,13 @@ body.folded :is(#card, #prefs) {
   font-size: 23px;
   line-height: 1.15;
   font-weight: 700;
-  margin: 1px 34px 3px 0;
+  /* It stays while the rest scrolls, or numbers would lie under the button to fold the panel. */
+  position: sticky;
+  top: -14px;
+  z-index: 1;
+  margin: -14px -16px 0;
+  padding: 14px 50px 4px 16px;
+  background: var(--panel);
   overflow-wrap: anywhere;
 }
 #card h2 {
@@ -387,6 +393,12 @@ body.folded :is(#card, #prefs) {
 .row:hover,
 .row[aria-selected='true'] {
   background: var(--well);
+}
+.row.plain {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+#card.still .row:hover {
+  background: none;
 }
 .row b {
   font-weight: 500;
@@ -541,6 +553,7 @@ body.folded :is(#card, #prefs) {
 #prefs label:has(:checked) {
   background: var(--well);
   color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 #prefs input {
   position: absolute;
@@ -628,6 +641,9 @@ body.folded #layers {
   max-width: calc(100% - var(--side) - 184px - 4 * var(--gap)); /* beside #mini */
   padding: 7px 12px 8px;
   font-size: 14px;
+}
+body.reading #legend {
+  display: none; /* it would lie on the code */
 }
 body.folded #legend {
   max-width: calc(100% - 184px - 3 * var(--gap));
@@ -749,6 +765,7 @@ kbd {
   justify-items: start;
 }
 #only,
+#missing,
 #offline {
   display: flex;
   align-items: center;
@@ -870,9 +887,6 @@ kbd {
     width: 44px;
     height: 44px;
   }
-  #bar .ico {
-    width: 38px;
-  }
   #fold {
     right: 0;
     top: 0;
@@ -916,9 +930,6 @@ kbd {
     width: 22px;
     border-radius: 0;
   }
-  body.reading #legend {
-    display: none;
-  }
   body.folded.peeking #peek {
     display: flex;
     gap: 0 8px;
@@ -946,8 +957,14 @@ kbd {
     bottom: var(--gap);
     max-width: calc(100% - 44px - 3 * var(--gap));
   }
+  #crumbs button,
+  .actions button,
+  #colour {
+    min-height: 44px;
+    min-width: 44px;
+  }
   #layers label {
-    height: 38px;
+    height: 44px;
     padding: 0 9px;
   }
   #layers small {
@@ -961,6 +978,33 @@ kbd {
     min-height: 44px;
   }
   #prefs label {
-    padding: 9px 12px;
+    padding: 12px;
+  }
+}
+/* A phone held sideways. The same height is SIDEWAYS in main.js. */
+@media (max-width: 860px) and (max-height: 480px) {
+  #find,
+  body.folded #find {
+    left: 50%;
+  }
+  #hits {
+    max-height: calc(100vh - 70px);
+  }
+  #bar {
+    top: var(--gap);
+    max-width: calc(50% - 1.5 * var(--gap));
+  }
+  #notes {
+    top: 66px;
+  }
+  body:not(.folded) #info {
+    left: auto;
+    top: 0;
+    width: 46%;
+    height: auto;
+    border-radius: 0;
+  }
+  body:not(.folded) #find {
+    display: none;
   }
 }

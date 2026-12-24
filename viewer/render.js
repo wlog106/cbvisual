@@ -25,6 +25,7 @@ export class View extends Marks {
     this.root = null;
     this.selected = null; // stays until another click
     this.hover = null; // under the pointer
+    this.anchor = null; // where one is zooming in with the wheel: what is there is what one is after
     this.settled = null; // where the pointer last came to rest: its arrows are drawn
     this.hint = null; // pointed at in the panel
     this.link = null; // reference under the pointer, while reading
@@ -57,6 +58,10 @@ export class View extends Marks {
     this.root = root;
     this.cam.root = root;
     this.hover = this.settled = this.hint = this.link = this.over = null; // things on the old map
+    this.arrows = [];
+    this.lines = [];
+    this.tags = [];
+    this.away = new Map();
     let smallest = Infinity;
     const visit = (n) => (n.type === 'dir' ? n.kids.forEach(visit) : (smallest = Math.min(smallest, n.text.em)));
     visit(root);
@@ -131,6 +136,7 @@ export class View extends Marks {
     });
   }
   fly(to) {
+    this.anchor = null;
     this.cam.fly(to);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) this.cam.land();
     this.redraw();
@@ -164,10 +170,10 @@ export class View extends Marks {
     return hit || n;
   }
   /** The smallest box around the middle of a view that still fills a good part of it. */
-  placeIn([cx, cy, k]) {
+  placeIn([cx, cy, k], spot = null) {
     const { cam, root } = this;
     if (k <= cam.fit(root)[2] * 1.05) return root;
-    const [px, py] = cam.middle();
+    const [px, py] = spot || cam.middle();
     const x = cx + (px - cam.w / 2) / k;
     const y = cy + (py - cam.h / 2) / k;
     const large = (b) => b.w * k > cam.w * 0.42 || b.h * k > cam.h * 0.5;
@@ -262,6 +268,7 @@ export class View extends Marks {
     const isNear = (l) => !veil || above.has(l.node) || isIn(l.node, keep);
     for (const l of this.labels) if (!isNear(l)) this.drawLabel(l, 1 - veil * 0.9);
     for (const l of this.labels) if (isNear(l)) this.drawLabel(l, 1);
+    if (this.trail) this.placeSteps();
     this.drawTags();
     if (this.trail) this.drawSteps();
     if (this.hint) this.outline(this.hint, theme.pick, 2.5);
@@ -362,7 +369,7 @@ export class View extends Marks {
       g.fillStyle = lines;
       fillBox(g, r, 3);
     }
-    if (this.heat && lh > 2.5) this.layPaper(f, r, lh);
+    if (this.heat && lh > 5.5) this.layPaper(f, r, lh);
     if (Math.min(r.w, r.h) >= 16) {
       this.drawBlocks(f, lh);
       if (lh > 0.32 && lh < TEXT_ON) this.drawShapes(f, lh);
@@ -381,7 +388,7 @@ export class View extends Marks {
     const top = Math.max(r.y + edge, y - lh * 0.5);
     const right = Math.min(r.x + r.w - edge, x + f.text.cols * colW);
     [g.fillStyle] = theme.heat;
-    g.globalAlpha = smooth(2.5, 5, lh);
+    g.globalAlpha = smooth(5.5, TEXT_ON, lh);
     g.fillRect(r.x + edge, top, Math.max(0, right - r.x - edge), Math.max(0, r.y + r.h - edge - top));
     g.globalAlpha = 1;
   }
@@ -435,6 +442,7 @@ export class View extends Marks {
     const { g, theme } = this;
     const { gw } = this.textFrame(f);
     const ends = silhouette(f);
+    const { room } = f.text;
     const step = Math.max(1, Math.ceil(1.7 / lh)); // from far away, a sample of the lines will do
     const height = Math.max(0.8, lh * 0.48);
     const hue = this.hueOf(f);
@@ -442,7 +450,7 @@ export class View extends Marks {
     g.fillStyle = this.heat ? theme.ink : hue === null ? theme.mute : this.tint('bar', hue);
     this.eachLine(f, lh, step, (l, left, y) => {
       const a = ends[l * 2];
-      const b = Math.min(ends[l * 2 + 1], f.wide);
+      const b = Math.min(ends[l * 2 + 1], room);
       if (b > a) g.fillRect(left + a * gw, y + lh * 0.28, (b - a) * gw, height);
     });
     g.globalAlpha = 1;
@@ -453,6 +461,7 @@ export class View extends Marks {
     const { colW, gw } = this.textFrame(f);
     const lines = tokenize(f);
     const inks = TOKENS.map((name) => theme.code[name]);
+    const { room } = f.text;
     const gutter = f.text.gutter * gw;
     g.font = `${f.text.em * cam.k}px ${CODE_FONT}`;
     g.textRendering = 'optimizeSpeed'; // no ligatures: := has to stay two characters
@@ -461,7 +470,7 @@ export class View extends Marks {
       const mid = y + lh / 2;
       if (this.mark?.file === f && this.mark.line === l) {
         g.fillStyle = theme.out;
-        g.globalAlpha = 0.2;
+        g.globalAlpha = 0.1;
         g.fillRect(left - gutter, y, colW - 2 * gw, lh);
         g.globalAlpha = 1;
       }
@@ -472,20 +481,18 @@ export class View extends Marks {
         if (x > cam.w) break;
         if (token !== ink) g.fillStyle = inks[(ink = token)];
         const columns = widthOf(text, column);
-        if (column + columns > f.wide) {
+        if (column + columns > room) {
           // Too long for its column. Say so, also when this token would start past the end.
-          const from = Math.min(column, f.wide - 1);
-          g.fillText(`${column < f.wide ? cutAt(text, f.wide - column - 1) : ''}…`, left + from * gw, mid);
+          const from = Math.min(column, room - 1);
+          g.fillText(`${column < room ? cutAt(text, room - column - 1) : ''}…`, left + from * gw, mid);
           break;
         }
         if (x + columns * gw > 0) g.fillText(text, x, mid);
       }
       if (lh < 9) return;
       g.fillStyle = theme.code.com;
-      g.globalAlpha = 0.8;
       g.textAlign = 'right';
       g.fillText(String(l + 1), left - gw * 1.4, mid);
-      g.globalAlpha = 1;
     });
     g.textRendering = 'auto';
   }
@@ -652,7 +659,7 @@ export class View extends Marks {
   /** What is under a name while colours are those of the history. */
   rimOf(n) {
     if (n.type !== 'file') return this.paperOf(n);
-    return this.cam.lineHeight(n) > 3.5 && !hasHeader(n, this.cam.k) ? this.theme.heat[0] : this.paperOf(n);
+    return this.cam.lineHeight(n) > 6 && !hasHeader(n, this.cam.k) ? this.theme.heat[0] : this.paperOf(n);
   }
 
   drawCentre({ node: n, r, hue, fit }) {

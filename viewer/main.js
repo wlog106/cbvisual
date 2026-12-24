@@ -20,6 +20,7 @@ const NARROW = 860; // below this the panel is a sheet at the bottom; the same n
 const PANEL = 352;
 const HISTORY = 100;
 const RETRY_MS = 1000;
+const SIDEWAYS = 480; // a phone held sideways: the bars share one row, the sheet comes from the right; also in style.css
 
 class App {
   constructor(model) {
@@ -38,6 +39,10 @@ class App {
     this.pair = null; // { from, to, steps } a path; { from, to } an arrow
     this.jumped = -Infinity;
     this.version = 0; // counts layouts: a position means something on the map it was taken from only
+    this.isReady = false; // still on the way to the place in the address
+    this.steps = 0; // how many entries this page has made in the history of the browser
+    this.catching = false; // the history of the browser is on its way to where we are
+    this.written = location.hash; // the address as we wrote it: another one was typed
     this.lost = null; // name of a selected symbol that an edit took away; it may come back
     this.language = prefs.read().language in LANGUAGES ? prefs.read().language : 'en';
     this.mode = ['light', 'dark'].includes(prefs.read().mode) ? prefs.read().mode : 'auto';
@@ -69,7 +74,9 @@ class App {
     this.view.cam.set(this.view.cam.fit(this.root));
     this.readAddress();
     this.view.cam.land();
-    this.past.length = 0;
+    this.isReady = true;
+    this.steps = history.state?.step ?? 0; // another one than 0 if the page was loaded again
+    this.note('replaceState', { isStart: true });
     this.showHistory();
   }
 
@@ -113,8 +120,13 @@ class App {
     const sheet = innerWidth <= NARROW;
     this.covered = sheet || this.folded ? 0 : PANEL;
     const legend = this.view.heat && (!sheet || this.folded) ? $('legend').offsetHeight + 14 : 0;
-    if (sheet) this.view.cam.inset = { l: 0, r: 0, t: 104, b: this.folded ? 64 + legend : innerHeight * 0.42 };
-    else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 + legend };
+    if (sheet) {
+      const isShort = innerHeight <= SIDEWAYS;
+      const top = (isShort ? 58 : 104) + (this.only ? 48 : 0);
+      const foot = 64 + legend;
+      this.view.cam.inset = { l: 0, r: 0, t: top, b: this.folded ? foot : innerHeight * 0.42 };
+      if (isShort && !this.folded) this.view.cam.inset = { l: 0, r: innerWidth * 0.46, t: top, b: 8 };
+    } else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 + legend };
   }
 
   // ---- keeping one's place ------------------------------------------------------------------------
@@ -203,7 +215,9 @@ class App {
     this.rebuild(() => {
       this.graph = new Graph(model);
       this.heats = heatsOf(this.graph);
-      this.view.heat &&= this.heats.includes(this.view.heat.by) ? new Heat(this.graph, this.view.heat.by) : null;
+      const { heat } = this.view;
+      if (heat) this.view.heat = model.history ? new Heat(this.graph, heat.by) : null;
+      if (this.view.heat && !this.heats.includes(heat.by)) this.heats.push(heat.by); // it was chosen, so it stays
       this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
       this.build({ like: this.root });
       this.showClasses();
@@ -214,6 +228,7 @@ class App {
   // ---- moving around --------------------------------------------------------------------------------
   select(n, { pair = null, line = null } = {}) {
     const { view } = this;
+    $('missing').hidden = true;
     const node = n === this.root ? null : n;
     if (node && line !== null) view.mark = { file: fileOf(node), line };
     else if (!node || node !== view.selected) view.mark = null;
@@ -294,6 +309,7 @@ class App {
       this.build();
     });
     if (n) this.select(this.findNamed(this.only));
+    this.setInset();
     this.view.fly(this.view.cam.fit(this.root));
   }
   home() {
@@ -305,15 +321,61 @@ class App {
     this.view.fly(this.view.cam.zoomed(factor));
   }
   remember() {
+    if (!this.isReady) return; // where the address leads is where one starts
     this.past.push(this.here());
     if (this.past.length > HISTORY) this.past.shift();
     this.future.length = 0;
+    this.steps++;
+    this.note('pushState');
     this.showHistory();
   }
-  travel(from, to) {
+  /** The browser's own Back leads through the same places as ours. `how` is the method of its history to use. */
+  note(how, { hash = location.hash, isStart = false } = {}) {
+    if (!isStart && how === 'replaceState' && this.isBehind()) return;
+    try {
+      history[how]({ step: this.steps }, '', hash || location.pathname + location.search);
+    } catch {
+      // A page inside another page may not have an address of its own.
+    }
+    this.written = location.hash;
+  }
+  /** After our own Back the browser follows a moment later: until then its entry is that of another place. */
+  isBehind() {
+    return Boolean(history.state) && history.state.step !== this.steps;
+  }
+  /** However often Back is clicked meanwhile, one step of the browser is under way. */
+  catchUp() {
+    if (this.catching) return;
+    this.catching = this.isBehind();
+    if (this.catching) history.go(this.steps - history.state.step);
+    else this.writeAddress();
+  }
+  /** The browser went to another of its entries. */
+  follow({ step }) {
+    this.written = location.hash;
+    if (this.catching) {
+      this.catching = false;
+      this.catchUp();
+      return;
+    }
+    while (this.steps > step && this.past.length) this.travel(this.past, this.future, -1);
+    while (this.steps < step && this.future.length) this.travel(this.future, this.past, 1);
+    if (this.steps === step) {
+      this.writeAddress();
+      return;
+    }
+    // From before the page was loaded again: all that is left of that place is its address.
+    this.steps = step;
+    const n = this.nodeAt(addressIn(location.hash) ?? '');
+    const node = n && this.reveal(n);
+    this.select(node);
+    this.view.fly(node && node !== this.root ? this.view.cam.viewOf(node) : this.view.cam.fit(this.root));
+  }
+  travel(from, to, by) {
     const stop = from.pop();
     if (!stop) return;
     to.push(this.here());
+    this.steps += by;
     if (JSON.stringify([stop.only, stop.shown]) !== JSON.stringify([this.only, this.shown])) {
       this.rebuild(() => {
         this.only = stop.only;
@@ -327,10 +389,14 @@ class App {
     this.showHistory();
   }
   back() {
-    this.travel(this.past, this.future);
+    if (!this.past.length) return;
+    this.travel(this.past, this.future, -1);
+    this.catchUp();
   }
   forward() {
-    this.travel(this.future, this.past);
+    if (!this.future.length) return;
+    this.travel(this.future, this.past, 1);
+    this.catchUp();
   }
   /** For clicks that put something else under the pointer: a double-click must not hit that too. */
   once(fn) {
@@ -364,22 +430,19 @@ class App {
     const n = this.view.selected;
     const place = n && this.addressOf(n);
     const hash = place ? `#${encodeURIComponent(place).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : '';
-    if (hash === location.hash) return;
-    try {
-      history.replaceState(null, '', hash || location.pathname + location.search);
-    } catch {
-      // A page inside another page may not have an address of its own.
-    }
+    if (hash !== location.hash) this.note('replaceState', { hash });
   }
   readAddress() {
-    let place;
-    try {
-      place = decodeURIComponent(location.hash.slice(1));
-    } catch {
-      return; // not one of ours
-    }
-    const n = place && this.nodeAt(place);
-    if (n) this.go(n);
+    const place = addressIn(location.hash);
+    this.written = location.hash;
+    if (!place) return;
+    const [, path, line] = /^(.*):(\d+)$/.exec(place) || [];
+    const f = path && this.graph.files.find((x) => x.path === path);
+    const n = this.nodeAt(place);
+    if (f && line > 0 && line <= f.lines) this.goLine(f, line - 1);
+    else if (n) this.go(n);
+    $('missing').hidden = Boolean(n);
+    $('missing').textContent = this.words.missing(place.slice(0, 200));
   }
 
   // ---- choices --------------------------------------------------------------------------------------
@@ -623,7 +686,7 @@ class App {
   /** Breadcrumbs, and a panel about where we are when nothing is selected. */
   showPlace() {
     const { view } = this;
-    let place = view.placeIn(view.cam.get());
+    let place = view.placeIn(view.cam.get(), view.anchor);
     // What was picked stays the end of the line until one moves away from it, or further in.
     const picked = view.selected;
     if (picked && this.sees(picked)) {
@@ -678,7 +741,12 @@ class App {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', mode);
     new MutationObserver(mode).observe(document.documentElement, { attributeFilter: ['data-theme'] });
     addEventListener('resize', () => this.resize());
-    addEventListener('hashchange', () => this.readAddress());
+    addEventListener('popstate', (e) => e.state && this.follow(e.state));
+    addEventListener('hashchange', () => {
+      if (location.hash === this.written) return;
+      this.note('replaceState'); // typed, so the browser has made an entry of its own
+      this.readAddress();
+    });
     // The map is painted once by hand, so it has to be told when its fonts arrive.
     Promise.all([
       document.fonts.load(`700 16px ${UI_FONT}`),
@@ -694,9 +762,12 @@ class App {
   }
 }
 
-/** Two shapes only, so that everybody with a wide window sees the same map. */
+/** Few shapes only, so that everybody with a wide window sees the same map. */
 function shapeOfWindow() {
-  return innerWidth > innerHeight * 0.9 ? 1.4 : 0.62;
+  if (innerWidth <= NARROW && innerHeight <= SIDEWAYS) return 2.4;
+  const share = innerWidth / innerHeight;
+  if (share > 1.15) return 1.4;
+  return share > 0.72 ? 0.85 : 0.62;
 }
 
 /** Replace the contents of a box, and give the focus back to the control that had it. */
@@ -717,6 +788,15 @@ function isPart(n, whole) {
 }
 function holderOf(n) {
   return n.type === 'sym' ? n.file : n.parent;
+}
+
+/** What stands after the # of an address, or null if that is not one of ours. */
+function addressIn(hash) {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return null;
+  }
 }
 
 /** Everything in a file that has this name. What only declares it comes last. */

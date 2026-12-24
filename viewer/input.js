@@ -45,7 +45,7 @@ export class Input {
     const f = n && (n.type === 'sym' ? n.file : n);
     if (!f || f.type !== 'file' || !view.readable(f)) return null;
     const at = view.lineAt(f, ...view.cam.at(x, y));
-    if (!at || at.column < 0 || at.column >= f.wide) return null;
+    if (!at || at.column < 0 || at.column >= f.text.room) return null;
     const ref = refAtPoint(f, at.line, at.column);
     return ref && { ...ref, file: f };
   }
@@ -56,9 +56,9 @@ export class Input {
     const f = n && (n.type === 'sym' ? n.file : n);
     if (!f || f.type !== 'file' || !view.readable(f)) return null;
     const at = view.lineAt(f, ...view.cam.at(x, y));
-    if (!at || at.column < f.wide * 0.6 || at.column > f.wide + 1) return null;
+    if (!at || at.column < f.text.room * 0.6 || at.column > f.text.room + 1) return null;
     const text = lineText(f, at.line);
-    return widthOf(text) > f.wide ? text.trimStart().slice(0, 2000) : null;
+    return widthOf(text) > f.text.room ? text.trimStart().slice(0, 2000) : null;
   }
 
   // ---- hovering -------------------------------------------------------------------------------------
@@ -196,6 +196,7 @@ export class Input {
     this.press.moved = true;
     this.leave();
     this.map.classList.add('grab');
+    view.anchor = null;
     view.cam.pan(p[0] - from[0], p[1] - from[1]);
     view.redraw();
   }
@@ -266,6 +267,7 @@ export class Input {
       const by = -(e.deltaX || e.deltaY) * unit;
       view.cam.pan(...(view.reading > 0.5 ? [0, by] : [by, 0])); // text is read downwards
     } else {
+      view.anchor = e.currentTarget === this.map ? p : null;
       const turn = Math.max(-160, Math.min(160, e.deltaY * unit));
       view.cam.zoomAt(...p, Math.exp(-turn * (e.ctrlKey ? 0.011 : 0.0022))); // ctrl: a trackpad pinch
     }
@@ -319,6 +321,7 @@ export class Input {
     if ((pan && free) || '+=-0'.includes(e.key)) this.leave(); // what was under the pointer moves away
     if (pan && free) {
       e.preventDefault();
+      view.anchor = null;
       view.cam.pan(...pan);
       view.redraw();
     } else if (e.key === '+' || e.key === '=') app.zoom(1.8);

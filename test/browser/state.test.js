@@ -453,7 +453,7 @@ test('the numbers in the panel are those of the model', () =>
           const count = title.querySelector('small:not(.unit)');
           if (count) got[title.firstChild.textContent] = Number(count.textContent.replace(/,/g, ''));
         }
-        const off = [...document.querySelectorAll('#card > .sub')]
+        const off = [...document.querySelectorAll('#card > :is(.sub, .more)')]
           .map((e) => /^([\d,]+) more in/.exec(e.textContent))
           .filter(Boolean);
         return [got['Used by'] || 0, got.Uses || 0, off.reduce((t, m) => t + Number(m[1]), 0)].join();

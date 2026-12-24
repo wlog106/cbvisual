@@ -260,8 +260,10 @@ export class Marks {
   drawTags() {
     const { g, cam } = this;
     this.tags = [];
-    const busy = [...this.labels.map((l) => l.box), ...this.away.values()];
-    const isFree = (x, y, w, h) => x >= 4 && y >= 4 && x + w <= cam.w - cam.inset.r && y + h <= cam.h - 4;
+    const { l: left, r: right, t: top, b: foot } = cam.inset;
+    const badges = this.trail ? this.badges : [];
+    const busy = [...this.labels.map((x) => x.box), ...this.away.values(), ...badges];
+    const isFree = (x, y, w, h) => x >= left + 4 && y >= top && x + w <= cam.w - right && y + h <= cam.h - foot;
     const ends = new Set(this.arrows.flatMap(({ a, b }) => [a, b]));
     setFont(g, 600, TAG_SIZE);
     g.textBaseline = 'middle';
@@ -384,28 +386,41 @@ export class Marks {
       if (i) this.want(this.trail[i - 1].node, node, look);
     });
   }
-  /** The steps of a path, numbered as in the panel. They lie over the names. */
-  drawSteps() {
-    const { g, theme, cam } = this;
-    const near = 24;
-    const spots = [];
-    this.trail.forEach(({ node }) => {
-      const r = cam.rect(node);
-      const spot = { x: r.x + Math.min(r.w / 2, 60), y: r.y + Math.min(r.h / 2, 60) };
-      while (spots.some((s) => Math.hypot(s.x - spot.x, s.y - spot.y) < near)) spot.x += near;
-      spots.push(spot);
+  /** The steps of a path, numbered as in the panel. */
+  placeSteps() {
+    const { g, cam } = this;
+    const all = [];
+    this.trail.forEach(({ node }, i) => {
+      const r = this.partInView(node);
+      if (!r) return;
+      // At a corner, where no name is. Steps in one place share a badge.
+      const [x, y] = [Math.max(r.x, 14), Math.max(r.y, cam.inset.t + 2)];
+      const same = all.find((b) => Math.abs(b.x - x) < 26 && Math.abs(b.y - y) < 24);
+      if (same) same.steps.push(i + 1);
+      else all.push({ x, y, steps: [i + 1] });
     });
+    setFont(g, 700, 13);
+    this.badges = all.map(({ x, y, steps }) => {
+      const isRun = steps.length > 2 && steps.at(-1) - steps[0] === steps.length - 1;
+      const text = isRun ? `${steps[0]}–${steps.at(-1)}` : steps.join(' ');
+      const w = Math.max(22, g.measureText(text).width + 12);
+      return { x: x - 11, y: y - 11, w, h: 22, text };
+    });
+  }
+  /** They lie over the names. */
+  drawSteps() {
+    const { g, theme } = this;
     setFont(g, 700, 13);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    spots.forEach(({ x, y }, i) => {
+    for (const { x, y, w, h, text } of this.badges) {
       g.fillStyle = theme.out;
       g.beginPath();
-      g.arc(x, y, 11, 0, Math.PI * 2);
+      g.roundRect(x, y, w, h, h / 2);
       g.fill();
       g.fillStyle = theme.onOut;
-      g.fillText(String(i + 1), x, y + 0.5);
-    });
+      g.fillText(text, x + w / 2, y + h / 2 + 0.5);
+    }
   }
 
   // ---- the veil --------------------------------------------------------------------------------------------

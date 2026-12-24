@@ -16,6 +16,18 @@ export class Panel {
     this.app = app;
     this.box = $('card');
     this.about = ''; // what the card is about
+    this.mouse = [0, 0];
+    this.still = null; // where the mouse was when the card changed under it: only a mouse that moves points at something
+    addEventListener(
+      'pointermove',
+      (e) => {
+        this.mouse = [e.clientX, e.clientY];
+        if (!this.still || Math.hypot(e.clientX - this.still[0], e.clientY - this.still[1]) < 3) return;
+        this.still = null;
+        this.box.classList.remove('still');
+      },
+      true,
+    );
     this.opened = new Map(); // title of a section -> rows shown, while it is about that
   }
 
@@ -36,6 +48,8 @@ export class Panel {
     this.box.replaceChildren(...content.flat(Infinity).filter(Boolean));
     if (focused) this.box.querySelector('h1').focus(); // or the keyboard would start from the top of the page
     this.box.scrollTop = top;
+    this.still = this.mouse;
+    this.box.classList.add('still');
     this.peek(node);
   }
   /** On a phone the panel is folded away; one line says what was tapped. */
@@ -85,7 +99,9 @@ export class Panel {
   row(n, { count = '', note = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
     const { app } = this;
     const hint = (node) => () => {
-      app.view.hint = node && isShown(node, app.root) ? node : null;
+      const hinted = node && !this.still && isShown(node, app.root) ? node : null;
+      if (hinted === app.view.hint) return;
+      app.view.hint = hinted;
       app.view.redraw();
     };
     return h(
@@ -94,7 +110,7 @@ export class Panel {
         class: 'row',
         title: n.type === 'sym' && signOf(n) ? titleOf(n) : null,
         onclick: () => app.once(go),
-        onpointerenter: hint(n),
+        onpointermove: hint(n),
         onpointerleave: hint(null),
       },
       this.chip(n),
@@ -128,7 +144,7 @@ export class Panel {
   }
   /** One of the things that a file or a class holds. */
   listed(s) {
-    return this.row(s, { name: [s.name, h('em', {}, signOf(s))], count: s.weight ? num(s.weight) : '' });
+    return this.row(s, { name: [s.name, h('em', {}, signOf(s))], count: num(s.weight || 0) });
   }
   relations(n) {
     const { app } = this;
@@ -142,7 +158,7 @@ export class Panel {
     };
     return [
       this.section(words.usedBy, rel.in, make, { tone: 'in', unit: words.counted }),
-      rel.hidden.map((k, c) => k > 0 && h('p', { class: 'sub' }, this.absent(k, c))),
+      rel.hidden.map((k, c) => k > 0 && this.absent(k, c)),
       !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && h('p', { class: 'sub' }, words.unused),
       this.section(words.uses, rel.out, make, { tone: 'out', unit: words.counted }),
     ];
@@ -150,7 +166,9 @@ export class Panel {
   /** Why some users are not on the map: their class is off, or only a part of the repository is shown. */
   absent(count, cls) {
     const { words, shown } = this.app;
-    return shown[cls] ? words.outside(count, words[CLASS_NAME[cls]]) : words.hidden(count, words[CLASS_NAME[cls]]);
+    const kind = words[CLASS_NAME[cls]];
+    if (shown[cls]) return h('p', { class: 'sub' }, words.outside(count, kind));
+    return h('button', { class: 'more', onclick: () => this.app.setClass(cls, true) }, words.hidden(count, kind));
   }
   /** Who implements or extends a type or method, and what it implements or extends itself. */
   family(n) {
@@ -264,7 +282,9 @@ export class Panel {
       this.changes(n),
       app.view.heat && this.restless(n),
       this.relations(n),
-      this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path })),
+      this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path }), {
+        unit: words.counted,
+      }),
       this.libraries(n),
     ];
   }
@@ -279,7 +299,7 @@ export class Panel {
       this.prose(n.doc),
       this.actions(n),
       this.changes(n),
-      this.section(words.contents, all, (s) => this.listed(s), { max: 14 }),
+      this.section(words.contents, all, (s) => this.listed(s), { max: 14, unit: words.counted }),
       this.relations(n),
       this.libraries(n),
     ];
@@ -296,14 +316,14 @@ export class Panel {
         h('button', { onclick: () => app.go(n.file) }, `${n.file.path}:${n.line + 1}`),
       ),
       this.prose(doc),
-      h('pre', {}, signature(n)),
+      signature(n) !== n.name && h('pre', {}, signature(n)),
       this.actions(n),
       this.section(
         app.words.parts,
         (n.parts || []).filter((s) => s !== n),
         (s) => this.row(s, { name: s.file.name, note: s.file.dir }),
       ),
-      this.section(app.words.members, membersIn(n), (s) => this.listed(s), { max: 14 }),
+      this.section(app.words.members, membersIn(n), (s) => this.listed(s), { max: 14, unit: app.words.counted }),
       this.family(n),
       this.relations(n),
     ];
@@ -311,7 +331,12 @@ export class Panel {
   path({ from, to, steps }) {
     const { app } = this;
     const { words } = app;
-    const again = h('div', { class: 'actions' }, h('button', { onclick: () => app.trace(to, from) }, words.reverse));
+    const again = h(
+      'div',
+      { class: 'actions' },
+      h('button', { onclick: () => app.trace(to, from) }, words.reverse),
+      h('button', { id: 'done', onclick: () => app.select(null) }, words.done),
+    );
     if (!steps) return [this.heading(words.path), h('p', {}, words.noPath(titleOf(from), titleOf(to))), again];
     const rows = steps.map(({ node, how }, i) => {
       const next = steps[i + 1];
@@ -414,18 +439,19 @@ export class Panel {
     });
     const make = ([a, b, n]) => {
       const over = (on) => () => {
+        if (on && (this.still || (view.over?.a === a && view.over.b === b))) return;
         view.over = on ? { a, b } : null;
         view.redraw();
       };
       return h(
         'button',
         {
-          class: 'row',
+          class: view.heat ? 'row plain' : 'row',
           onclick: () => app.once(() => app.showArrow(a, b, { fly: true })),
-          onpointerenter: over(true),
+          onpointermove: over(true),
           onpointerleave: over(false),
         },
-        this.chip(a),
+        !view.heat && this.chip(a),
         h('b', {}, a.name === b.name ? `${lastTwo(a)} → ${lastTwo(b)}` : `${a.name} → ${b.name}`),
         h('span', {}, num(n)),
       );
@@ -480,7 +506,9 @@ function contentsOf(f) {
       continue;
     out.set(name, s);
   }
-  return [...out.values()].sort((a, b) => a.l0 - b.l0);
+  // What does something comes before what it does it with.
+  const rank = (s) => (isTypeSymbol(s) ? 0 : isFunction(s) ? 1 : 2);
+  return [...out.values()].sort((a, b) => rank(a) - rank(b) || a.l0 - b.l0);
 }
 
 /** What a class holds, as it is written. */

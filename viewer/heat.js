@@ -2,10 +2,18 @@
 export const HOTTEST = 4; // levels go from 0, still for long, to this
 const AGES = [1, 7, 30, 90, 365, 1095]; // days
 const COUNTS = [1, 3, 7, 15]; // commits
+const ONE_COLOUR = 0.85; // where more files than this share a step, the colours tell nothing
 
 /** Which ways of colouring say something about this repository; none without its history. */
 export function heatsOf(graph) {
-  return graph.model.history ? ['age', 'count'].filter((by) => new Heat(graph, by).limits.length) : [];
+  if (!graph.model.history) return [];
+  return ['age', 'count'].filter((by) => {
+    const heat = new Heat(graph, by);
+    if (!heat.limits.length) return false;
+    const levels = graph.files.filter((f) => f.history).map((f) => heat.levelOf(f));
+    const most = Math.max(...[0, 1, 2, 3, HOTTEST].map((level) => levels.filter((x) => x === level).length));
+    return levels.length < 8 || most <= levels.length * ONE_COLOUR;
+  });
 }
 
 export class Heat {

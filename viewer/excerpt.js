@@ -11,8 +11,13 @@ const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 
 export function signature(s) {
   const lines = s.file.src.split('\n');
+  // A class in C# is long, and what is in it is listed anyway: its first line says what it is.
+  if (s.file.lang === 'csharp' && /^(class|struct|interface|record)$/.test(s.kind)) {
+    const head = lines.slice(s.line, Math.min(s.l1, s.line + MAX_LINES) + 1).join('\n');
+    return dedent(/^[^{;]*/.exec(head)[0].trimEnd().split('\n'));
+  }
   if (!isFunction(s) && !/^(macro|proto|delegate)$/.test(s.kind)) {
-    const all = lines.slice(s.l0, s.l1 + 1);
+    const all = lines.slice(s.l0, s.l1 + 1).filter((l) => !/^\s*\/\/\//.test(l));
     const own = s.file.lang === 'python' ? withoutDocstring(all) : all; // that is shown above it
     return dedent(own.slice(0, MAX_LINES)) + (own.length > MAX_LINES ? '\n…' : '');
   }

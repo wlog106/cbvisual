@@ -231,7 +231,9 @@ function setText(f) {
   const em = Math.min(best.em, 0.055 * m); // a file of three lines need not shout
   // Spread the columns when the text does not need the whole width.
   const spread = Math.min(1.5, w / (best.cols * colW * em));
-  f.text = { x: f.x + pad, y: f.y + f.head, em, per: best.per, cols: best.cols, colW: colW * em * spread, gutter };
+  // How many letters of a line there is room for: more than most lines have where the columns are spread.
+  const room = Math.max(f.wide, Math.floor((colW * spread) / GLYPH) - gutter - 3);
+  f.text = { x: f.x + pad, y: f.y + f.head, em, per: best.per, cols: best.cols, colW: colW * em * spread, gutter, room };
 }
 
 function lineWidths(s) {

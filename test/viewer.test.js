@@ -76,8 +76,7 @@ for (const [name, t] of Object.entries(THEMES)) {
     for (const h of HUES) {
       for (const paper of ['land', 'inner', 'sheet', 'func', 'type']) need(`name on ${paper} ${h}`, t.name(h), t[paper](h), 4.5);
       for (const paper of ['sheet', 'func']) {
-        for (const [token, ink] of Object.entries(t.code))
-          need(`${token} on ${paper} ${h}`, ink, t[paper](h), token === 'com' ? 4 : 4.5);
+        for (const [token, ink] of Object.entries(t.code)) need(`${token} on ${paper} ${h}`, ink, t[paper](h), 4.5);
         need(`count on ${paper} ${h}`, t.mute, t[paper](h), 4);
       }
       need(`arrow out on land ${h}`, t.out, t.sheet(h), 3);

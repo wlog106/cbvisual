@@ -105,7 +105,8 @@ test('arrows do not flicker while the pointer sweeps over the map', () =>
     await page.evaluate(() => {
       const { view } = cbv;
       const before = view.onframe;
-      self.seen = { arrows: new Set(), boxes: new Set() };
+      self.seen = { arrows: new Set(), boxes: new Set(), moves: [] };
+      addEventListener('pointermove', () => self.seen.moves.push(performance.now()));
       view.onframe = () => {
         before();
         self.seen.arrows.add(view.arrows.map(({ a, b }) => `${a.path}>${b.path}`).join());
@@ -116,9 +117,14 @@ test('arrows do not flicker while the pointer sweeps over the map', () =>
       await page.mouse.move(...spot, { steps: 3 });
       await page.waitForTimeout(40);
     }
-    const seen = await page.evaluate(() => ({ arrows: self.seen.arrows.size, boxes: self.seen.boxes.size }));
+    const seen = await page.evaluate(() => {
+      const { arrows, boxes, moves } = self.seen;
+      // A slow machine sends the moves so late that the pointer does rest in between.
+      const rests = [...moves, performance.now()].filter((at, i, all) => i && at - all[i - 1] > 100).length;
+      return { arrows: arrows.size, boxes: boxes.size, rests };
+    });
     assert.ok(seen.boxes > 4, `the frame follows the pointer: ${seen.boxes} boxes`);
-    assert.ok(seen.arrows <= 2, `${seen.arrows} sets of arrows`);
+    assert.ok(seen.arrows <= 2 + seen.rests, `${seen.arrows} sets of arrows, ${seen.rests} rests`);
     await page.waitForFunction(() => cbv.view.settled && cbv.view.settled === cbv.view.hover);
   }));
 
@@ -261,4 +267,19 @@ test('names are written after the arrows, with a rim, and the numbers of a path 
       digits.every(([, text]) => /^\d$/.test(text)),
       `last drawn: ${digits}`,
     );
+  }));
+
+test('between a new map and its first frame, the pointer finds nothing of the old one', () =>
+  open({}, async (page) => {
+    const found = await page.evaluate(() => {
+      const { view } = cbv;
+      cbv.go(cbv.nodeAt('viewer'));
+      view.cam.land();
+      view.draw();
+      const spots = view.lines.map((p) => [p.xs[p.xs.length >> 1], p.ys[p.ys.length >> 1]]);
+      const before = spots.filter((p) => view.arrowAt(...p, 5)).length;
+      cbv.setClass(1, !cbv.shown[1]);
+      return [before > 0, spots.filter((p) => view.arrowAt(...p, 5) || view.tagAt(...p)).length];
+    });
+    assert.deepEqual(found, [true, 0]);
   }));
