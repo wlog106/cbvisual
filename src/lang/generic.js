@@ -57,7 +57,7 @@ function parseC(f, world, ctx) {
 }
 
 export function analyseGeneric(table) {
-  const files = table.files.filter((f) => f.lang && f.lang !== 'go');
+  const files = table.files.filter((f) => WALK[FAMILY[f.lang]]);
   const world = new World(table, files);
   const inC = files.filter((f) => FAMILY[f.lang] === 'c');
   world.branches = new Branches(inC);

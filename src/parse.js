@@ -16,8 +16,12 @@ const GRAMMAR = {
   tsx: 'tsx',
   rust: 'rust',
   java: 'java',
+  csharp: 'c-sharp',
   bash: 'bash',
 };
+
+/** Words that stand for a value but have no name in the grammar. */
+const VALUES = { csharp: new Set(['this', 'base']) };
 
 /** patience: ms for one file. Text that is not in the language at all can take minutes. */
 export const limits = { patience: 8000 };
@@ -49,11 +53,12 @@ export function parse(lang, src) {
     throw new Unreadable('takes too long to parse');
   }
   const c = tree.walk();
+  const values = VALUES[lang];
   const conv = (p) => {
     const o = { t: c.nodeType, s: c.startIndex, e: c.endIndex, f: c.currentFieldName || null, k: [], p };
     if (c.gotoFirstChild()) {
       do {
-        if (c.nodeIsNamed) o.k.push(conv(o));
+        if (c.nodeIsNamed || values?.has(c.nodeType)) o.k.push(conv(o));
       } while (c.gotoNextSibling());
       c.gotoParent();
     }

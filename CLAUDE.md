@@ -26,6 +26,9 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   and imports) and `resolve.js` (what a name means, once all files are read). `c.js`, `python.js`, `javascript.js`,
   `java.js`, `rust.js` and `bash.js` walk the syntax trees; `preprocessor.js` decides which `#if` branch counts. When a
   name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.
+- C# goes by namespace and not by file, so it has two passes of its own: `csharp-declare.js` reads what there is,
+  `csharp.js` what the code says, with `csharp-calls.js` for overloads, `csharp-types.js` for what can be given for what,
+  `csharp-names.js` for what a name means, `csharp-library.js` for .NET's own types, `csharp-if.js` for project files.
 - `src/git.js` is the only file that runs git, with everything switched off that could run other programs. `src/diff.js`
   finds changed lines, `src/history.js` when and how often files changed, `src/serve.js` serves the live map.
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.

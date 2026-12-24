@@ -295,5 +295,6 @@ export const LANG_NAMES = {
   tsx: 'TSX',
   rust: 'Rust',
   java: 'Java',
+  csharp: 'C#',
   bash: 'Shell',
 };

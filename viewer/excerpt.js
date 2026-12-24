@@ -1,8 +1,10 @@
 // Pieces of source text shown in the panel: a symbol's signature and the comment above it.
-const COMMENT = /^(\/\/|\/\*|\*|--|#(?!\s*(include|define|if|ifdef|ifndef|endif|elif|else|pragma|undef|\[)))/;
+const COMMENT =
+  /^(\/\/|\/\*|\*|--|#(?!\s*(include|define|if|ifdef|ifndef|endif|elif|else|pragma|undef|region|endregion|nullable|\[)))/;
 const NOT_PROSE = /^(\/\/go:|\/\/\s*nolint|#\[|(\/\/|#)\s*[-=*#]{4})/;
 const MARKS = /^(\/\*+!?|\/\/[/!]?|\*(?!\/)|#+|--)\s?|\*+\/$/g;
 const MAX_LINES = 14;
+const MAX_TAGGED = 80; // lines of a comment in C#, whose first part is what is wanted
 const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 
 export function signature(s) {
@@ -43,13 +45,31 @@ function dedent(lines) {
 export function docOf(s) {
   const lines = s.file.src.split('\n');
   if (s.file.lang === 'python') return docstring(lines.slice(s.line, s.line + 20).join('\n'));
+  const isTagged = s.file.lang === 'csharp';
   const out = [];
-  for (let i = s.l0 - 1; i >= 0 && out.length < MAX_LINES; i--) {
+  for (let i = s.l0 - 1; i >= 0 && out.length < (isTagged ? MAX_TAGGED : MAX_LINES); i--) {
     const l = lines[i].trim();
     if (!COMMENT.test(l) && !l.endsWith('*/')) break;
     if (!NOT_PROSE.test(l)) out.unshift(l.replace(MARKS, '').replace(/^[@\\]brief\s+/, ''));
   }
-  return shorten(flow(out));
+  return shorten(flow(isTagged ? untagged(out.join('\n')).split('\n') : out));
+}
+
+/** What a comment in C# says, without the tags that it says it in. */
+function untagged(text) {
+  const [, summary = text] = /<summary>([\s\S]*?)(?:<\/summary>|$)/.exec(text) || [];
+  return summary
+    .replace(/<(see|seealso|paramref|typeparamref)\s+\w+="(?:\w:)?([^"]*)"\s*\/>/g, (_, tag, what) =>
+      /^https?:/.test(what)
+        ? what
+        : what
+            .replace(/[{(`].*/, '')
+            .split('.')
+            .at(-1),
+    )
+    .replace(/<\/?(para|list|item|code|br)\b[^>]*>/g, '\n')
+    .replace(/<\/?[a-z]+\b[^>]*>/g, '')
+    .replace(/&(lt|gt|amp|quot|apos);/g, (_, name) => ({ lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" })[name]);
 }
 
 function docstring(text) {

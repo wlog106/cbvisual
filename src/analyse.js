@@ -3,6 +3,7 @@ import { scan } from './scan.js';
 import { initParser } from './parse.js';
 import { Table } from './table.js';
 import { analyseGo } from './lang/go.js';
+import { analyseCsharp } from './lang/csharp.js';
 import { analyseGeneric } from './lang/generic.js';
 
 /** options: see scan(). */
@@ -21,6 +22,7 @@ export async function arrowsOf(files, packages, aside = []) {
   table.packages = packages;
   table.manifests = [...files, ...aside];
   analyseGo(table);
+  analyseCsharp(table);
   analyseGeneric(table);
   return table;
 }

@@ -5,7 +5,14 @@
 // library), `def` for a name that is being defined and `unknown` where the oracle has no answer.
 // Each definition is [file, offset, kind, shown, owner]. `isTrait`: it is a method of a trait, and the map
 // may well know the one of the type.
-const FAMILY = { ts: /^(javascript|typescript|tsx)$/, py: /^python$/, c: /^(c|cpp)$/, rust: /^rust$/, java: /^java$/ };
+const FAMILY = {
+  ts: /^(javascript|typescript|tsx)$/,
+  py: /^python$/,
+  c: /^(c|cpp)$/,
+  rust: /^rust$/,
+  java: /^java$/,
+  cs: /^csharp$/,
+};
 
 export function compare(table, truth) {
   const seen = new Set(truth.seen);

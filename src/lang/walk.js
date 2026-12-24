@@ -10,6 +10,7 @@ export const FAMILY = {
   tsx: 'js',
   rust: 'rs',
   java: 'java',
+  csharp: 'cs',
   bash: 'sh',
 };
 

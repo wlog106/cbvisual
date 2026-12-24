@@ -15,6 +15,13 @@ function parsed(src) {
   }
 }
 
+// Java and C# have it inside a class.
+const MAIN = {
+  java: /^\s*public\s+static\s+void\s+main\s*\(/m,
+  csharp:
+    /^\s*((public|private|internal|static|async|unsafe)\s+)*static\s+((async|unsafe)\s+)*(void|int|Task(<int>)?)\s+Main\s*\(/m,
+};
+
 /** Marks files with `entry`. */
 export function markEntries(files) {
   const byPath = new Map(files.map((f) => [f.path, f]));
@@ -45,6 +52,7 @@ export function markEntries(files) {
       const scripts = /\bconsole_scripts\b([^\]]*?)(\]|\n\[|\n\n|$)/.exec(f.src)?.[1] || '';
       for (const [, module] of scripts.matchAll(MODULE)) markModule(f.dir, module);
     } else if (f.lang === 'python') f.entry ||= base === '__main__.py' || RUN_BY_NAME.test(f.src.replace(LONG_STRING, ''));
+    else if (MAIN[f.lang]) f.entry ||= MAIN[f.lang].test(f.src);
     else if (f.lang && f.lang !== 'bash') f.entry ||= f.src.startsWith('#!');
   }
 }

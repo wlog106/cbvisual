@@ -14,6 +14,7 @@ const SHORT_FORM = /(^|[\s(])(e\.g|i\.e|cf|vs|approx|incl|resp|dr|mr|mrs|ms|st|[
 const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge/i;
 const TAG =
   /<\/?(p|a|b|i|u|em|code|pre|tt|strong|ul|ol|li|dl|dt|dd|br|hr|h\d|div|span|table|tr|td|th|blockquote|sup|sub|img)\b[^<>]*>/gi;
+const CREF = /<(?:see|paramref|typeparamref|seealso)\s+(?:cref|name|langword|href)="([^"]*)"\s*\/>/g;
 const ENTITY = { nbsp: ' ', lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 /** A comment without what only its reader for web pages understands: {@link Foo}, <p>, &nbsp; */
 const plain = (s) =>
@@ -41,6 +42,25 @@ export function summarise(f) {
         src,
       );
     return m ? comment(`/**${m[1]}*/`) : '';
+  }
+  if (f.lang === 'csharp') {
+    // As in Java: above the first type, but for its attributes.
+    const m =
+      /((?:^[ \t]*\/\/\/.*\n)+)(?:\s*\[[^\n]*\]\s*\n|\s*#.*\n)*\s*(?:\w+\s+)*?(?:class|interface|enum|struct|record|delegate)\b/m.exec(
+        src,
+      );
+    const text = m && /<summary>([\s\S]*?)<\/summary>/.exec(m[1].replace(/^[ \t]*\/\/\/ ?/gm, ''))?.[1];
+    return text
+      ? comment(
+          text.replace(CREF, (_, what) =>
+            what
+              .replace(/^\w:/, '')
+              .replace(/[{(].*/, '')
+              .split('.')
+              .at(-1),
+          ),
+        )
+      : '';
   }
   if (f.lang === 'go') {
     const m = /((?:^\/\/[^\n]*\n)+|\/\*[\s\S]*?\*\/\n)package /m.exec(src);

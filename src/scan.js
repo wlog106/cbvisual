@@ -32,6 +32,7 @@ const CODE_EXT = {
   tsx: 'tsx',
   rs: 'rust',
   java: 'java',
+  cs: 'csharp',
   sh: 'bash',
   bash: 'bash',
   bats: 'bash',
@@ -39,7 +40,7 @@ const CODE_EXT = {
 const TEXT_EXT = new Set(
   (
     'md markdown rst txt adoc yaml yml json toml ini cfg conf env sql proto html css scss ' +
-    'tmpl tpl xml cmake mk nix ps1 lua rb php cs kt swift zig asm s S ld service dockerfile graphql tf vue svelte'
+    'tmpl tpl xml cmake mk nix ps1 lua rb php kt swift zig asm s S ld service dockerfile graphql tf vue svelte csproj props targets'
   ).split(' '),
 );
 const TEXT_NAME =
@@ -61,16 +62,19 @@ const TEST_NAME = new RegExp(
     '[.-](test|cy)\\.[a-z]+$', // a.test.ts, a-test.js, a.cy.ts
     '[._-]spec\\.([cm]?[jt]sx?|rb|lua)$', // a.spec.ts, a_spec.rb; resource_spec.go is a specification
     '[a-z](Test|Tests|IT)\\.java$', // FooTest.java
+    '[a-z]Tests?\\.cs$|\\.\\w*Tests?(\\.[\\w.]+)?/.*\\.cs$', // FooTests.cs, Shop.UnitTests/Foo.cs
     '\\.bats$',
   ].join('|'),
 );
-const GENERATED_NAME = /\.pb\.(go|cc|h)$|_pb2(_grpc)?\.pyi?$|(^|\/)zz_generated|_generated\.|\.gen\.[a-z]+$/;
+const GENERATED_NAME =
+  /\.pb\.(go|cc|h)$|_pb2(_grpc)?\.pyi?$|(^|\/)zz_generated|_generated\.|\.gen\.[a-z]+$|\.(g|g\.i|Designer)\.cs$/;
 // "Generated" alone is not enough: code may well be about generated things.
 const GENERATED_MARK = new RegExp(
   [
     '\\bgenerated\\b.*\\bdo not (edit|modify)',
     '\\bdo not (edit|modify)\\b.*generated',
     '@generated\\b',
+    '<auto-?generated\\b',
     '\\b(auto-?|automatically |machine[- ])generated (by|from|file|code|with|using)\\b',
     '\\bfile (is|was|has been) (auto-?|automatically )?generated\\b',
     '\\bgenerated (from|by) .+ by (antlr|bison|flex|yacc)',
@@ -123,10 +127,11 @@ export function listFiles(root, { untracked = false, left = [] } = {}) {
     } catch {
       return; // not ours to read
     }
+    const isBuilt = entries.some((e) => /\.(cs|fs|vb)proj$/.test(e.name)); // then bin and obj beside it are what came out
     for (const e of entries) {
       const p = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) {
-        if (!SKIP_DIR.has(e.name)) walk(p);
+        if (!SKIP_DIR.has(e.name) && !(isBuilt && /^(bin|obj)$/.test(e.name))) walk(p);
         else if (e.name !== '.git') left.push([`${p}/`, 'a folder for what tools make or fetch']);
       } else if (e.isFile()) out.push(p);
     }
@@ -144,7 +149,7 @@ export function listFiles(root, { untracked = false, left = [] } = {}) {
 
 const IS_MAP = /^\{"v":\d+,"name":|<meta name="generator" content="cbvisual">/;
 const LIST = '.cbvisualignore';
-const SAYS_IMPORTS = /(^|\/)(package\.json|Cargo\.toml)$/;
+const SAYS_IMPORTS = /(^|\/)(package\.json|Cargo\.toml|[^/]+\.csproj|Directory\.Build\.(props|targets))$/;
 
 /** Why a file is not wanted on the map, going by --include, --exclude and .cbvisualignore; '' if it is. */
 function unwanted(root, { include = [], exclude = [] }) {

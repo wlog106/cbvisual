@@ -1,8 +1,9 @@
 // Differential test: the arrows of cbvisual against the tools that know each language best. These
-// are the TypeScript checker, pyright, libclang (C and C++), rustdoc and javac; Go has tools/compare-go.js.
+// are the TypeScript checker, pyright, libclang (C and C++), rustdoc, javac and Roslyn (C#); Go has
+// tools/compare-go.js. C# needs the .NET SDK.
 //
 //   (cd tools/accuracy && npm ci && pip install libclang==18.1.1)
-//   node tools/accuracy/run.js [ts] [py] [c] [rust] [java] [name of a project…] [--show 20] [--dir folder]
+//   node tools/accuracy/run.js [ts] [py] [c] [rust] [java] [cs] [name of a project…] [--show 20] [--dir folder]
 //
 // Downloads pinned packages, checks their hashes, unpacks them and never runs anything in them.
 import { execFileSync } from 'node:child_process';
@@ -22,6 +23,7 @@ const npm = (name, version) => `https://registry.npmjs.org/${name}/-/${name}-${v
 const crate = (name, version) => `https://static.crates.io/crates/${name}/${name}-${version}.crate`;
 const maven = (group, name, version) =>
   `https://repo1.maven.org/maven2/${group}/${name}/${version}/${name}-${version}-sources.jar`;
+const github = (repo, tag) => `https://codeload.github.com/${repo}/tar.gz/refs/tags/${tag}`;
 const pypi = (name, version) => ({ index: `https://pypi.org/pypi/${name}/${version}/json` });
 
 /** `at` is the folder inside the archive; the limits lie a little below what was reached last. */
@@ -136,6 +138,24 @@ const PROJECTS = {
     sha256: '93b4ff13ee810830a247dfa83bf5b73c401a591af4c11f3efb9b9da581e70452',
     limits: { precision: 99.6, recall: 96 },
   },
+  serilog: {
+    lang: 'cs',
+    url: github('serilog/serilog', 'v4.2.0'),
+    sha256: '0eceffe35cfcc71e33da8f882bf2403bff2a5c2b504cdd3418d077d9ee8e83ad',
+    limits: { precision: 99.95, recall: 99 },
+  },
+  fluentvalidation: {
+    lang: 'cs',
+    url: github('FluentValidation/FluentValidation', '11.11.0'),
+    sha256: '3cf6798b3f6a57342367526502a83bbd900322dacacc553ae7df78af22502dd6',
+    limits: { precision: 99.9, recall: 98.7 },
+  },
+  polly: {
+    lang: 'cs',
+    url: github('App-vNext/Polly', '8.5.0'),
+    sha256: '71ea6299223d0447f9200ae24d2d001f8a356a713ee988b0c5ec8606e79f1daf',
+    limits: { precision: 99.95, recall: 99.4 },
+  },
 };
 
 const { values: opt, positionals } = parseArgs({
@@ -189,7 +209,7 @@ function plain(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) plain(p);
-    else if (e.isFile() && /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx)$/.test(e.name)) {
+    else if (e.isFile() && /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx|cs|csproj|props|targets)$/.test(e.name)) {
       const src = fs.readFileSync(p, 'utf8');
       const text = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
       if (text !== src) fs.writeFileSync(p, text);
@@ -209,6 +229,7 @@ function askOracle(lang, root, files, options) {
     py: [process.execPath, path.join(here, 'oracle-py.js'), root, list, out, opt.python],
     c: [opt.python, '-I', path.join(here, 'oracle-c.py'), root, list, out, ...(Array.isArray(options) ? options : [])],
     rust: [process.execPath, path.join(here, 'oracle-rust.js'), root, list, out, ...(Array.isArray(options) ? options : [])],
+    cs: [process.execPath, path.join(here, 'oracle-csharp.js'), root, out],
     java: ['java', ...javac, path.join(here, 'OracleJava.java'), root, out],
   }[lang];
   execFileSync(program, args, { stdio: ['ignore', 'ignore', 'inherit'] });

@@ -36,6 +36,13 @@ const KEYWORDS = {
     finally float for if implements import instanceof int interface long native new null package private protected
     public record return short static super switch synchronized this throw throws transient true false try var void
     volatile while yield`),
+  csharp: words(`
+    abstract as async await base bool break byte case catch char checked class const continue decimal default delegate do
+    double else enum event explicit extern false finally fixed float for foreach get global goto if implicit in init int
+    interface internal is lock long nameof namespace new null object operator out override params partial private
+    protected public readonly record ref required return sbyte sealed set short sizeof stackalloc static string struct
+    switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while
+    with yield`),
   bash: words(`
     if then else elif fi for while until do done case esac in function select return exit local export readonly declare
     unset shift set source trap`),
@@ -50,11 +57,17 @@ const SINGLE = "'(?:\\\\.|[^'\\\\\\n])*'?";
 const BACKTICK = '`(?:\\\\[\\s\\S]|[^`\\\\])*`?';
 const TRIPLE = '"""[\\s\\S]*?(?:"""|$)|\'\'\'[\\s\\S]*?(?:\'\'\'|$)';
 const SLASH_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|${BACKTICK}`, '[^\\w\\s"\'`/$]+|\\/|\\$');
+// @"C:\" ends at the second quote, and "" in it is one quote.
+const CSHARP_RULES = rules(
+  `${SLASH}|(?<=^|\\n)[ \\t]*#[^\\n]*`,
+  `\\$*"""[\\s\\S]*?(?:"""|$)|(?:@\\$?|\\$@)"(?:[^"]|"")*"?|\\$?${DOUBLE}|'(?:\\\\[^\\n]+?|[^'\\\\\\n])'|'`,
+  '[^\\w\\s"\'/$@]+|\\/|\\$|@',
+);
 const GO_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|\`[^\`]*\`?`, '[^\\w\\s"\'`/$]+|\\/|\\$');
 // Rust lifetimes ('a) would open a string that never closes.
 const RUST_RULES = rules(SLASH, `${DOUBLE}|'(?:\\\\[^\\n]+?|[^'\\\\\\n])'|'`, '[^\\w\\s"\'/$]+|\\/|\\$');
 const HASH_RULES = rules('#[^\\n]*', `${TRIPLE}|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"?|${SINGLE}`, '[^\\w\\s"\'#$]+|\\$');
-const RULES = { python: HASH_RULES, bash: HASH_RULES, '': HASH_RULES, rust: RUST_RULES, go: GO_RULES };
+const RULES = { python: HASH_RULES, bash: HASH_RULES, '': HASH_RULES, rust: RUST_RULES, csharp: CSHARP_RULES, go: GO_RULES };
 const PROSE = /\.(md|markdown|txt|rst|adoc)$|LICENSE/;
 
 export function tokenize(f) {

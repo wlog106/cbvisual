@@ -88,14 +88,14 @@ jobs:
       - run: ./oracle-go subject > truth.tsv
       - run: node tools/compare-go.js subject truth.tsv --precision 99.99 --recall 99.9 --show 20
 
-  # The same for the other languages, against the TypeScript checker, pyright, libclang, rustdoc and javac.
+  # The same for the other languages, against the TypeScript checker, pyright, libclang, rustdoc, javac and Roslyn.
   accuracy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lang: [ts, py, c, rust, java]
+        lang: [ts, py, c, rust, java, cs]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
