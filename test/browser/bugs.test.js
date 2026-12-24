@@ -91,10 +91,39 @@ test('double-clicking gets one to readable text, wherever one starts', () =>
       await page.waitForTimeout(360);
       await landed(page);
     }
-    const height = await page.evaluate(() => {
-      return cbv.view.cam.lineHeight(cbv.graph.files.find((f) => f.path === 'viewer/theme.js'));
+    // Where the pointer meets a name in the text, that leads to another file.
+    const [isReadable, height] = await page.evaluate(() => {
+      const n = cbv.view.selected || cbv.place;
+      const f = n.type === 'sym' ? n.file : n;
+      return [cbv.view.readable(f), cbv.view.cam.lineHeight(f)];
     });
-    assert.ok(height > 11, `lines are ${height} px high`);
+    assert.ok(isReadable && height > 10, `lines are ${height} px high`);
+  }));
+
+test('a double-click beside a file that is selected comes closer to the file, not to nothing', () =>
+  open(moving, async (page) => {
+    await page.evaluate(() => cbv.go(cbv.graph.files.find((f) => f.path === 'viewer/theme.js')));
+    await landed(page);
+    const spot = await page.evaluate(() => {
+      const { cam } = cbv.view;
+      for (let y = 100; y < cam.h - 100; y += 10)
+        for (let x = 20; x < cam.w - cam.inset.r; x += 10)
+          if (
+            [null, cbv.root, cbv.view.selected.parent].includes(cbv.view.pick(x, y)) &&
+            document.elementFromPoint(x, y) === cbv.map
+          )
+            return [x, y];
+      return null;
+    });
+    assert.ok(spot, 'there is ground beside it');
+    const scale = () => page.evaluate(() => cbv.view.cam.k);
+    const before = await scale();
+    await page.mouse.dblclick(...spot);
+    await page.waitForTimeout(360);
+    await landed(page);
+    assert.equal(await page.evaluate(() => cbv.view.selected?.path), 'viewer/theme.js');
+    assert.ok((await scale()) > before * 1.8, `${(await scale()) / before} times closer`);
+    assert.ok(await page.evaluate(() => cbv.sees(cbv.view.selected)));
   }));
 
 test('a double-click on a name goes to its definition and stays there', () =>

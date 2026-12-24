@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ignoredAmong, isCheckout, isIgnored, listNew, listTracked, strays } from './git.js';
+import { plainText } from './diff.js';
 import { matcher, patternsIn } from './patterns.js';
 import { isSecretPath, isSecretText } from './secrets.js';
 
@@ -157,7 +158,7 @@ function unwanted(root, { include = [], exclude = [] }) {
     [matcher(patternsIn(listed)), `named in ${LIST}`],
     [matcher(exclude), 'left out by --exclude'],
   ];
-  const isIncluded = matcher(include);
+  const isIncluded = matcher(include, { isChoice: true });
   return (p) => (include.length && !isIncluded(p) ? 'not in --include' : tests.find(([test]) => test(p))?.[1] || '');
 }
 
@@ -186,9 +187,9 @@ export function classify(p, src, isCode, homes = new Set()) {
   return isCode && !TOOLING.test(p) ? CLASS.code : CLASS.docs;
 }
 
-const COMMENT = /\/\*[\s\S]*?\*\/|\/\/.*/g;
+const COMMENT = /\/\*[\s\S]*?(\*\/|$)|\/\/.*/g;
 const CPP_ONLY =
-  /^\s*(class\s+(\w+\s+)*\w+\s*(final\s*)?[:{]|namespace\s+[\w:]*\s*\{|template\s*<|(public|private|protected):|using\s+\w+)/m;
+  /^[ \t]*(class\s+(\w+\s+){0,4}\w+\s*(final\s*)?[:{]|namespace\s+[\w:]*\s*\{|template\s*<|(public|private|protected):|using\s+\w+)/m;
 
 function isFolder(p) {
   try {
@@ -243,6 +244,7 @@ export function scan(root, options = {}) {
   const unasked = unwanted(root, options);
   const why = (p) => (isSecretPath(p) ? SECRET : unasked(p));
   const isStray = strays(root);
+  const hidden = new Set(); // for what is in them, not for their names
   const homes = new Set(paths.filter((p) => MANIFEST.test(p)).map((p) => path.posix.dirname(p).replace(/^\.$/, '')));
   for (const p of paths) {
     const base = path.posix.basename(p),
@@ -258,6 +260,10 @@ export function scan(root, options = {}) {
     }
     if (SKIP_NAME.test(base)) {
       skipped.push([p, 'lockfile or minified']);
+      continue;
+    }
+    if (p.includes('\uFFFD')) {
+      skipped.push([p, 'a name that is not UTF-8']);
       continue;
     }
     if (isStray(p)) {
@@ -293,17 +299,14 @@ export function scan(root, options = {}) {
       skipped.push([p, 'binary']);
       continue;
     }
-    const src = buf
-      .toString('utf8')
-      .replace(/^\uFEFF/, '')
-      .replace(/\r\n?/g, '\n')
-      .replace(/\n+$/, '');
+    const src = plainText(buf.toString('utf8'));
     if (!src) {
       skipped.push([p, 'empty']);
       continue;
     }
     const isMap = IS_MAP.test(src.slice(0, 3000)) && !src.includes('{{DATA}}'); // the last is what maps are made from
-    if (isMap || isSecretText(p, src, Boolean(lang))) {
+    if (!isMap && isSecretText(p, src, Boolean(lang))) hidden.add(p);
+    if (isMap || hidden.has(p)) {
       skipped.push([p, isMap ? 'a map made by cbvisual' : 'holds a password or a private key']);
       continue;
     }
@@ -323,5 +326,5 @@ export function scan(root, options = {}) {
   const packages = new Set();
   for (const p of [...files.map((f) => f.path), ...skipped.map((s) => s[0])])
     if (/(^|\/)__init__\.pyi?$/.test(p)) packages.add(path.posix.dirname(p).replace(/^\.$/, ''));
-  return { files, skipped, packages, aside, isHidden: (p) => why(p) !== '' };
+  return { files, skipped, packages, aside, isHidden: (p) => hidden.has(p) || why(p) !== '' };
 }

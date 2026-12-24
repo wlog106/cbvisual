@@ -110,7 +110,7 @@ A map carries the text of the files on it, so think of it as a copy of the code 
 - In a git checkout it holds the files that git tracks. New ones count with `--untracked`, and in the live map of
   `--serve`, which only this machine can open. In a plain folder it holds everything a `.gitignore` there does not name.
 - Files that look like passwords or keys (`.env`, `*.pem`, `secrets.yaml`, …) are always left out, and so is any text
-  file with a private key in it. A password written into the code itself is not noticed.
+  file with a private key in it, also in base64. A password or a key written into a program is not noticed.
 - `--include`, `--exclude` and a file called `.cbvisualignore` take patterns as in `.gitignore`. `-v` lists what was left
   out, and why.
 

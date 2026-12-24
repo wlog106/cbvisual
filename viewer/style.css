@@ -75,6 +75,7 @@ button {
   text-align: start;
 }
 button:focus-visible,
+#card h1:focus-visible,
 input:focus-visible,
 label:has(input:focus-visible) {
   outline: 2px solid var(--in);
@@ -171,6 +172,9 @@ label:has(input:focus-visible) {
   overflow: hidden;
   text-overflow: ellipsis;
   flex: 0 1 auto;
+}
+#crumbs.whole button {
+  flex: none;
 }
 #crumbs button:first-child {
   font-weight: 700;

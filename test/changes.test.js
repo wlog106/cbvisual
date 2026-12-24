@@ -89,6 +89,10 @@ test('changes name no file that was left out on purpose, and none that a sparse 
       fs.writeFileSync(path.join(dir, 'in/deal.py'), 'x = 2\n');
       const { model } = await build(dir, { since: 'main', exclude: ['in/'] });
       assert.deepEqual([model.changes.removed, model.changes.unseen], [[], []]);
+      fs.writeFileSync(path.join(dir, 'notes.txt'), 'AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQ\n');
+      const live = await build(dir, { since: 'main', exclude: ['in/'], untracked: true });
+      assert.deepEqual(live.model.changes.unseen, [], 'a file with a key in it');
+      fs.rmSync(path.join(dir, 'notes.txt'));
       run(dir, 'checkout', '-q', '.');
       run(dir, 'sparse-checkout', 'set', 'in');
       assert.ok(!fs.existsSync(path.join(dir, 'far/b.py')));

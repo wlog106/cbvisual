@@ -1707,6 +1707,118 @@ test('C++: conditions among the parameters of a template, which are hidden from 
     { 'a.h:5 ENABLE_IF': 'a.h:2', 'a.h:5 is_a': 'a.h:3', 'a.h:5 is_c': 'a.h:4', 'a.h:7 is_c': 'a.h:4', 'a.h:11 cmp': 'a.h:10' },
   ));
 
+test('C++: a friend that a class defines is found by what it is given, and by nothing else', () =>
+  check(
+    {
+      'a.h': [
+        '#pragma once',
+        'class Buffer { friend void swap(Buffer& a, Buffer& b) { } };',
+        'struct P { friend int cmp(const P& a, const P& b) { return 1; } };',
+        'struct Q { friend int cmp(const Q& a, const Q& b) { return 2; } };',
+      ].join('\n'),
+      'b.h': '#pragma once\nint cmp(int a, int b) { return 0; }\n',
+      'c.cpp': [
+        '#include "a.h"',
+        '#include "b.h"',
+        '#include <utility>',
+        'template <class T> void sort2(T& a, T& b) { using std::swap; if (b < a) swap(a, b); }',
+        'int f() { return cmp(1, 2); }',
+        'int g(P a, P b) { return cmp(a, b); }',
+        'int h(Q a, Q b) { return cmp(a, b); }',
+      ].join('\n'),
+    },
+    { 'c.cpp:4 swap': null, 'c.cpp:5 cmp': 'b.h:2', 'c.cpp:6 cmp': 'a.h:3', 'c.cpp:7 cmp': 'a.h:4' },
+  ));
+
+test('C++: of namespaces and classes with the same last name, the one whose whole path was written', () =>
+  check(
+    {
+      'src/a.h':
+        '#pragma once\nnamespace a { namespace detail { int f(); struct S { static int g(); }; } struct A { struct B {}; }; }\n',
+      'lib/b.h':
+        '#pragma once\nnamespace b { namespace detail { int f(); struct S { static int g(); }; } struct A { struct B {}; }; }\n',
+      'lib/c.h':
+        '#pragma once\nnamespace io { struct file { struct mode { static int rw(); }; }; }\nnamespace file { struct mode { static int rw(); }; }\n',
+      'src/a.cpp': [
+        '#include "a.h"',
+        '#include "../lib/b.h"',
+        '#include "../lib/c.h"',
+        'namespace bd = b::detail;',
+        'int p() { return a::detail::f() + a::detail::S::g(); }',
+        'int q() { return b::detail::f() + b::detail::S::g(); }',
+        'int r() { return io::file::mode::rw(); }',
+        'int s() { return bd::f(); }',
+        'b::A::B x;',
+      ].join('\n'),
+      'k.cpp': [
+        'struct Reader { enum class Status { ok }; };',
+        'struct Writer { enum class Status { ok }; };',
+        'auto r = Reader::Status::ok;',
+        'auto w = Writer::Status::ok;',
+        'namespace n { struct Base { Base(int); }; }',
+        'struct Base { Base(int); };',
+        'struct D : n::Base { D() : Base(1) {} };',
+        'namespace app { struct Widget { Widget(int); }; }',
+        'struct E : Ui::Widget { E() : Widget(1) {} };',
+        'namespace n { void go() { ::Base b(1); } }',
+      ].join('\n'),
+    },
+    {
+      'src/a.cpp:5 f': 'src/a.h:2',
+      'src/a.cpp:5 S': 'src/a.h:2',
+      'src/a.cpp:6 f': 'lib/b.h:2',
+      'src/a.cpp:6 S': 'lib/b.h:2',
+      'src/a.cpp:7 mode': 'lib/c.h:2',
+      'src/a.cpp:8 f': 'lib/b.h:2',
+      'src/a.cpp:9 B': 'lib/b.h:2',
+      'k.cpp:3 Status': 'k.cpp:1',
+      'k.cpp:3 ok': 'k.cpp:1',
+      'k.cpp:4 Status': 'k.cpp:2',
+      'k.cpp:4 ok': 'k.cpp:2',
+      'k.cpp:7 Base': 'k.cpp:5',
+      'k.cpp:9 Widget': null,
+    },
+  ));
+
+test('C++: names in hidden conditions are those of the place, and only templates', () =>
+  check(
+    {
+      'a.h': [
+        '#pragma once',
+        '#define ENABLE_IF(...) int = 0',
+        'namespace a { template <class T> struct is_x { static const bool value = true; }; }',
+        'namespace b { template <class T> struct is_x { static const bool value = true; }; }',
+        'namespace a { template <typename T, ENABLE_IF(is_x<T>::value)> void f(T t); }',
+        'struct Width {}; template <class T> struct old {};',
+        'template <class T> struct Tr {};',
+        'template <int Width, ENABLE_IF(Width<8)> void g();',
+        'template <typename T, ENABLE_IF(/* old<T> */ sizeof(T) > 1)> void h();',
+        'template <template <class> class Tr, ENABLE_IF(Tr<int>::value)> void k();',
+      ].join('\n'),
+    },
+    { 'a.h:5 is_x': 'a.h:3', 'a.h:8 Width': null, 'a.h:9 old': null, 'a.h:10 Tr': null },
+  ));
+
+test('C: what __has_attribute and the like are asked for may be called like anything', () =>
+  check(
+    {
+      'a.h': [
+        '#if __has_attribute(constructor) >= 1',
+        'int yes(void);',
+        '#else',
+        'int yes(int);',
+        '#endif',
+        '#if __has_feature(address_sanitizer) || 010 != 8',
+        'int no(void);',
+        '#else',
+        'int no(int);',
+        '#endif',
+      ].join('\n'),
+      'a.c': '#include "a.h"\nint f(void) { return yes() + no(1); }\n',
+    },
+    { 'a.c:2 yes': 'a.h:2', 'a.c:2 no': 'a.h:9' },
+  ));
+
 test('C: of two headers of the same name, equally far away, the same one every time', () =>
   check(
     {

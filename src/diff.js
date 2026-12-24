@@ -1,9 +1,16 @@
 // Which lines of a text are new, by the greedy algorithm of Myers (1986).
 const LIMIT = 4000; // edits after which two texts count as unrelated
 
+/** A text without marks of the system it was written on, and without empty lines at its end. */
+export function plainText(src) {
+  let end = (src = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')).length;
+  while (src[end - 1] === '\n') end--; // /\n+$/ would try again at every one of many empty lines
+  return src.slice(0, end);
+}
+
 /** Ranges of 0-based lines in `b`, both ends included, that are not in `a`. Where lines were only taken out, the line after them. */
 export function changedLines(a, b) {
-  const [x, y] = [a, b].map((s) => s.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n'));
+  const [x, y] = [a, b].map((s) => plainText(s).split('\n'));
   let top = 0;
   while (top < x.length && top < y.length && x[top] === y[top]) top++;
   let end = 0;

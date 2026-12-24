@@ -88,6 +88,8 @@ export class World {
         if (said.length) this.announced.set(key, [...(this.announced.get(key) || []), ...said]);
       }
     }
+    this.friends = new Map(); // name -> functions that classes define as their friends
+    for (const f of this.files) for (const x of f.friends) this.friends.set(x.name, [...(this.friends.get(x.name) || []), x]);
     for (const f of this.files) this.imports(f);
     for (const f of this.files)
       table.guard(f, () => {
@@ -440,13 +442,35 @@ export class World {
     const isOverload = syms[best[0]].kind === 'func' && syms[best[0]].file.overloads.get(`.${name}`)?.length > 1;
     return isOverload ? null : best[0];
   }
-  resolve(f, { name, q, node, space }) {
+  /** A function that a class defines as its friend, for a call that is given one of that class. */
+  friendOf(f, { name, node, given }) {
+    const { syms } = this.table;
+    const hits = new Set();
+    for (const { id, cls, s, e } of this.friends.get(name) || []) {
+      const isInside = syms[id].file === f && s <= node.s && node.s < e;
+      const isOne = (type) => {
+        const at = type && this.typeOf(f, type);
+        return at ? this.typeNamed(at.f, at.type) === cls : isInside && type === null;
+      };
+      if (given.some(isOne)) hits.add(id);
+    }
+    return hits.size === 1 ? [...hits][0] : null;
+  }
+  resolve(f, { name, q, node, space, given }) {
+    const friend = given && this.friends.has(name) ? this.friendOf(f, { name, node, given }) : null;
+    if (friend !== null) return friend;
     if (q?.isScope) {
       // The b of a::b::c. It may well be a namespace, and a function of that name is not meant.
       const id = this.resolve(f, { name, q: { ns: q.ns }, node, space });
       return found(id) && isType(this.table.syms[id]) ? id : null;
     }
     const fam = FAMILY[f.lang];
+    if (q?.top) {
+      // ::Foo, whatever namespace the use stands in
+      const { syms } = this.table;
+      const all = (this.names.get(`c ${name}`) || []).filter((s) => !syms[s].space && this.closure(f).has(syms[s].file));
+      return nearestSym(this.table, f, all);
+    }
     for (const cls of (q?.tag && q.within) || []) {
       const own = this.memberOf(f, cls, name); // a type that the class itself declares
       if (found(own) && isType(this.table.syms[own])) return own;
@@ -503,24 +527,24 @@ export class World {
       const last = q.ns.split(/::|\./).pop();
       if (fam === 'c' && /^(::)?std(::|$)/.test(q.ns)) return null;
       if (fam === 'c') {
-        const inside = this.alongPath(f, q.ns.split('::').filter(Boolean), name);
+        const parts = this.unaliased(f, q.ns).split('::').filter(Boolean);
+        if (parts[0] === 'std') return null;
+        const inside = this.alongPath(f, parts, name, space);
         if (inside !== null) return inside;
-        let ahead = null; // only announced so far: the body may be further on
-        for (const g of this.closure(f)) {
-          for (const s of g.spaces || []) {
-            const id = s.name === last ? s.top.get(name) : undefined;
-            if (id === undefined) continue;
-            if (this.table.syms[id].kind !== 'proto') return this.fromLibrary(id);
-            ahead ??= id;
-          }
-        }
+        const ahead = this.inSpaces(f, parts, name, space);
+        if (ahead === UNCLEAR) return null;
+        if (ahead !== null && this.table.syms[ahead].kind !== 'proto') return this.fromLibrary(ahead);
         if (ahead !== null) {
+          // Only announced so far: the body may be further on.
           // void os::now() { } looks like a method of a class called os.
           const bodies = (this.memberNames.get(`c ${name}`) || []).filter((s) => {
             const { recv, kind } = this.table.syms[s];
             return recv === last && kind !== 'proto';
           });
-          return nearestSym(this.table, f, bodies) ?? this.bareC(f, name, false) ?? ahead;
+          const { syms } = this.table;
+          const isBody = (s) => syms[s].kind !== 'proto' && syms[s].space === syms[ahead].space && !syms[s].file.priv.has(name);
+          const same = (this.names.get(`c ${name}`) || []).filter(isBody);
+          return nearestSym(this.table, f, bodies) ?? nearestSym(this.table, f, same) ?? ahead;
         }
       }
       if (fam === 'rs' && q.ns.includes('::') && !q.ns.startsWith('Self')) {
@@ -535,9 +559,12 @@ export class World {
       return fam === 'c' && this.namespaces.has(last) ? this.bare(f, fam, name, true) : null;
     }
     if (q.baseOf) {
-      const s = this.table.syms[this.bareC(f, q.baseOf, true) ?? -1];
-      const isBase = name === q.baseOf || s?.file.bases.get(q.baseOf)?.some((b) => b.split('::').pop() === name);
-      return isBase ? this.bareC(f, name, true) : null;
+      const own = this.resolve(f, { name: q.baseOf, q: { tag: true }, node, space });
+      if (name === q.baseOf || !found(own)) return own;
+      const s = this.table.syms[own];
+      const base = s.file.bases.get(q.baseOf)?.find((b) => b.split('::').pop() === name);
+      if (!base) return null;
+      return base === name ? this.resolve(f, { name, q: { tag: true }, node, space }) : this.typeNamed(s.file, base);
     }
     if (q.made) return this.constructorOf(f, q.made);
     if (q.types) {
@@ -552,11 +579,50 @@ export class World {
     if (q.type) return this.memberOf(f, q.type, name);
     return this.onlyOwner(fam, name);
   }
+  /** fs::path with `namespace fs = std::filesystem` in this file or one that it includes. */
+  unaliased(f, written) {
+    const at = /^(\w+)(.*)$/s.exec(written);
+    if (!at || !this.files.some((g) => g.spaceAlias?.has(at[1]))) return written;
+    for (const g of this.closure(f)) if (g.spaceAlias.has(at[1])) return g.spaceAlias.get(at[1]) + at[2];
+    return written;
+  }
+  /**
+   * What a::b::name means, where a and b are namespaces: `parts` are a and b. There may be several
+   * that end in the same words: the one that shares most with where the use stands counts.
+   */
+  inSpaces(f, parts, name, space) {
+    const isKnown = parts.every((p) => this.namespaces.has(p));
+    const here = space?.path ? space.path.split('::') : [];
+    const all = [];
+    for (const g of this.closure(f)) {
+      for (const s of g.spaces || []) {
+        const id = s.name === parts.at(-1) ? s.top.get(name) : undefined;
+        if (id === undefined) continue;
+        const words = s.path.split('::');
+        if (isKnown && !isAlong(parts, words)) continue;
+        let same = 0;
+        while (same < here.length && here[same] === words[same]) same++;
+        all.push({ id, path: s.path, rank: same * 100 - words.length });
+      }
+    }
+    if (!all.length) return null;
+    const most = Math.max(...all.map((c) => c.rank));
+    const best = all.filter((c) => c.rank === most);
+    if (best.some((c) => c.path !== best[0].path)) return UNCLEAR;
+    return (best.find((c) => this.table.syms[c.id].kind !== 'proto') || best[0]).id;
+  }
   /** json::lexer::token_type in C++: a name in a class that is in a class, or null. */
-  alongPath(f, parts, name) {
+  alongPath(f, parts, name, space) {
     if (parts.length < 2) return null;
-    const first = parts.findIndex((p) => !this.namespaces.has(p));
-    const id = first < 0 || first === parts.length - 1 ? null : this.bareC(f, parts[first], true);
+    let first = 0;
+    while (first < parts.length && this.namespaces.has(parts[first])) first++;
+    let id = null;
+    // A word may be a namespace here and a class there, so try the longest path of namespaces first.
+    for (let n = Math.min(first, parts.length - 1); n > 0 && !this.isClass(id); n--)
+      id = this.inSpaces(f, parts.slice(0, n), parts[n], space);
+    if (id === UNCLEAR) return null;
+    if (this.isClass(id)) first = parts.findIndex((p, i) => i > 0 && p === this.table.syms[id].name);
+    else id = first ? null : this.bareC(f, parts[0], true);
     let at = this.classAt(id);
     for (const p of parts.slice(first + 1)) at &&= this.classAt(this.memberOf(at.f, at.type, p));
     return at && this.memberOf(at.f, at.type, name);
@@ -856,6 +922,7 @@ export class World {
       const g = syms[s].file;
       if (f.included.has(g)) return isHeader(g) || !g.priv.has(name); // static in a header: a copy for everyone
       if (reach.has(g)) return !g.priv.has(name) && /^(func|method|var|proto)$/.test(syms[s].kind);
+      if (isHeader(g) && f.lang === 'cpp') return false; // what an unknown header defines cannot be linked with
       return !g.priv.has(name) && /^(func|var)$/.test(syms[s].kind) && (g.cls !== TEST || f.cls === TEST);
     };
     const all = (this.names.get(`c ${name}`) || []).filter((s) => syms[s].file !== except && this.fitsC(s, tag) && visible(s));
@@ -871,7 +938,7 @@ export class World {
     if (macros.length) c = macros;
     else if (!tag && c.some((s) => !isType(syms[s]))) c = c.filter((s) => !isType(syms[s]));
     c = this.outer(this.liveOnes(c));
-    if (!c.length) return nearestSym(this.table, f, all);
+    if (!c.length) return nearestSym(this.table, f, this.liveOnes(all));
     if (c.length === 1) return c[0];
     const near = c.filter((s) => reach.has(syms[s].file));
     // Overloads in several files: which one depends on types.
@@ -927,6 +994,16 @@ export class World {
   }
 }
 
+const UNCLEAR = undefined;
+/** Do the words of a::c stand in a::b::c, in this order, up to the last? b may be inline. */
+function isAlong(parts, words) {
+  let from = words.length;
+  for (const p of parts.toReversed()) {
+    from = from ? words.lastIndexOf(p, from - 1) : -1;
+    if (from === -1) return false;
+  }
+  return true;
+}
 /** Where nothing else decides, the name does: the order in which files are read must not. */
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 function nearest(f, c) {

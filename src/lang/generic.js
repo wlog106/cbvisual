@@ -31,9 +31,10 @@ class Scope {
 /** C and C++ need some help: without a preprocessor the parser meets much that is not in the language. */
 function parseC(f, world, ctx) {
   const isCpp = f.lang === 'cpp';
-  const note = (name, s, ns) => ctx.want({ s, e: s + name.length }, ns ? { ns } : ns === '' ? { tag: true } : undefined, name);
+  const note = (name, s) => ctx.want({ s, e: s + name.length }, undefined, name);
+  const always = []; // names that the tree will not have, though they are used
   const joined = plainDefines(joinStatements(f, world.branches, world.defined, note));
-  const src = hideMacroWords(joined, world.defined, note, isCpp);
+  const src = hideMacroWords(joined, world.defined, note, { isCpp, hidden: always });
   // Where the parser fails, it may do better on a text that hides more, or less. What it makes of a
   // long file that it cannot read as a whole is a matter of luck.
   let best = parse(f.lang, src);
@@ -41,7 +42,7 @@ function parseC(f, world, ctx) {
   let seen = []; // the names in what is hidden for the tree that is taken
   const tries = [
     (hidden) => plainTemplates(src, hidden),
-    () => (best.t === 'ERROR' ? hideMacroWords(joined, world.defined, () => {}, isCpp, true) : src),
+    () => (best.t === 'ERROR' ? hideMacroWords(joined, world.defined, () => {}, { isCpp, withOperators: true }) : src),
   ];
   for (const make of tries) {
     const hidden = [];
@@ -51,7 +52,7 @@ function parseC(f, world, ctx) {
     const errors = countErrors(tree);
     if (errors < least) [best, least, seen] = [tree, errors, hidden];
   }
-  for (const { s, name, ns } of seen) note(name, s, ns);
+  f.hidden = [...always, ...seen];
   return best;
 }
 
@@ -104,6 +105,8 @@ class Ctx {
     f.priv = new Set(); // names not visible outside the file
     f.bases = new Map(); // type -> base type names
     f.wants = [];
+    f.spaceAlias = new Map(); // C++: namespace fs = std::filesystem
+    f.friends = []; // C++: functions that a class defines as its friends: { id, name, cls }
   }
   text(n) {
     return n ? this.f.src.slice(n.s, n.e) : '';

@@ -60,8 +60,9 @@ export class Keys {
     const n = app.view.selected || app.place;
     const up = n === app.root ? null : outOf(n);
     if (!up) return;
-    if (up === app.root) app.home();
-    else app.go(up);
+    if (up !== app.root) return app.go(up);
+    app.home();
+    app.select(n); // Enter leads back into it
   }
   /** Is this what the view is about, as after going there? */
   isAt(n) {

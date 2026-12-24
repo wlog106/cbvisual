@@ -10,6 +10,7 @@ const ELSEWHERE =
 const HERE =
   /^(__(GNUC|STDC|STDC_HOSTED|linux|gnu_linux|unix|x86_64|amd64|LP64|ELF|CHAR_BIT|GLIBC|SSE2?|OPTIMIZE|FILE|LINE|COUNTER)__|_LP64|__GLIBC__|__has_\w+|__SIZE\w*__|__SIZEOF_\w+__|__\w+_(TYPE|MAX)__|__GCC_\w+|__EXCEPTIONS|__cpp_(exceptions|rtti|(if_)?constexpr|inline_variables|deduction_guides)|linux|unix)$/;
 const VALUE = {
+  __proto__: null, // so that a macro may be called constructor
   __STDC_VERSION__: 201112,
   __GNUC__: 13,
   __GNUC_MINOR__: 2,
@@ -31,6 +32,7 @@ const VALUE = {
 };
 /** What __has_cpp_attribute(...) says where it is more than yes. */
 const HAS = {
+  __proto__: null,
   nodiscard: 201907,
   fallthrough: 201603,
   maybe_unused: 201603,
@@ -247,8 +249,12 @@ export class Branches {
     if (open.size > 8 || tokens.length > 400 || this.budget < 0) return null;
     let i = 0;
     const word = (w) => {
+      if (/^0[0-7]+[uUlL]*$/.test(w)) return Number.parseInt(w, 8);
       if (/^\d/.test(w)) return Number(w.replace(/[uUlL]+$/, '')) || Number.parseInt(w, 10) || 0;
       const args = tokens[i] === '(' ? takeArguments() : null;
+      if (args && /^__has_(feature|extension)$/.test(w)) return 0; // clang only
+      const header = args && w === '__has_include' && /^"(.*)"$/.exec(args.join().replace(/\s/g, ''))?.[1];
+      if (header) return this.find(r.file, header) ? 1 : null; // a file that a script makes, maybe
       if (args && /^__has_/.test(w)) return HAS[args.join()] ?? 1;
       const is = this.isDefined(w, r);
       const said = this.lookup(w, r);
@@ -364,7 +370,7 @@ export function plainDefines(src) {
  * name make the parser lose its way. Blank them out, and call note(name, start) for each. Offsets
  * stay the same.
  */
-export function hideMacroWords(src, defined, note, isCpp = false, withOperators = false) {
+export function hideMacroWords(src, defined, note, { isCpp = false, withOperators = false, hidden = [] } = {}) {
   const cuts = []; // [from, to, name]
   if (defined.words)
     for (const m of src.matchAll(defined.words))
@@ -397,7 +403,7 @@ export function hideMacroWords(src, defined, note, isCpp = false, withOperators 
   for (const [from, to, name, more = []] of cuts) {
     if (from < at || (quiet[from] === ' ' && src[from] !== ' ')) continue; // in a comment or a text
     if (name) note(name, from);
-    for (const t of more) note(t.name, t.s, t.ns);
+    hidden.push(...more);
     out += src.slice(at, from) + src.slice(from, to).replace(/[^\n]/g, ' ');
     at = to;
   }
@@ -501,13 +507,24 @@ function hardForGrammar(src, { names, tries }, withOperators) {
   return cuts;
 }
 
-/** The templates in a text that is going to be hidden: is_string<T>::value has arguments of its own. */
-const templatesIn = (text, at) =>
-  [...text.matchAll(/(?<![\w:])((?:\w+::)*)(\w+)(?=\s*<[^<=])/g)].map(({ 0: all, 1: path, 2: name, index }) => ({
-    name,
-    s: at + index + all.length - name.length,
-    ns: path.slice(0, -2),
-  }));
+/**
+ * The templates in a text that is going to be hidden: is_string<T>::value has arguments of its own.
+ * `Width<8` has none: the bracket never closes.
+ */
+function templatesIn(text, at) {
+  const plain = withoutComments(text, true);
+  const found = [];
+  for (const { 0: all, 1: path, 2: name, index } of plain.matchAll(/(?<![\w:])((?:\w+::)*)(\w+)(?=<[^<=])/g)) {
+    let depth = 0;
+    let i = index + all.length;
+    for (; i < plain.length; i++) {
+      if (plain[i] === '<' || plain[i] === '(') depth++;
+      else if ((plain[i] === '>' || plain[i] === ')') && --depth <= 0) break;
+    }
+    if (plain[i] === '>') found.push({ name, s: at + index + all.length - name.length, ns: path.slice(0, -2) });
+  }
+  return found;
+}
 
 /**
  * The same text with templates that only have the names of their parameters. For files that do not

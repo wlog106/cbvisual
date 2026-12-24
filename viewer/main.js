@@ -584,10 +584,12 @@ class App {
       const slash = () => h('i', {}, '/');
       box.replaceChildren(...list.flatMap((c, i) => [i > 0 && slash(), c ? step(c) : h('i', {}, '…')]).filter(Boolean));
     };
+    box.classList.add('whole'); // the last name may be cut, but not while there are others to leave out
     write(chain);
     for (let from = 2; from < chain.length && box.scrollWidth > box.clientWidth + 1; from++)
       write([chain[0], null, ...chain.slice(from)]);
     if (chain.length > 1 && box.scrollWidth > box.clientWidth + 1) write([null, chain.at(-1)]);
+    box.classList.remove('whole');
   }
 
   bind() {

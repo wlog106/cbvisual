@@ -3,8 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { CLASS, classify } from '../src/scan.js';
+import { CLASS, classify, scan } from '../src/scan.js';
 import { summarise } from '../src/docs.js';
 import { analyse } from '../src/analyse.js';
 import { matcher, patternsIn } from '../src/patterns.js';
@@ -269,12 +270,13 @@ test('a map holds what git tracks, and nothing that looks like a password', () =
 test('what is named like a secret, and what only sounds like one', () => {
   const secret =
     '.env .env.production .env.dist.local .env.defaults.local .envrc prod.env secrets.prod.yaml secrets-prod.yaml db/credentials.json ' +
+    'secrets-prod-eu.yaml secrets.us-east-1.yaml secrets.prod.eu.yaml credentials-2024-01.json clientSecret.json token.txt default.env ' +
     'secrets.production.json passwords.txt vault-password.txt kubeconfig.yaml .kube/prod.yaml .azure/accessTokens.json ' +
     'application_default_credentials.json conf/tls.key id_ed25519 deploy/id_rsa prod.tfvars a/.aws/credentials .npmrc';
   const open =
     '.env.example .env.dist sample.env secrets.example.yaml templates/secret.yaml .github/workflows/secrets.yml src/env.d.ts ' +
     'i18n/en/credentials.json db/migrations/012_add_credentials.sql Tables/Secret.sql include/grpc/credentials.h .env.d.ts ' +
-    'src/secrets.js src/password.go docs/secrets.md security.get_service_credentials.md model/Credentials.h';
+    '.azure/pipelines/ci.yml design/tokens.json src/secrets.js src/password.go docs/secrets.md security.get_service_credentials.md model/Credentials.h';
   for (const p of secret.split(' ')) assert.equal(isSecretPath(p), true, p);
   for (const p of open.split(' ')) assert.equal(isSecretPath(p), false, p);
   const line = 'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gt';
@@ -284,6 +286,11 @@ test('what is named like a secret, and what only sounds like one', () => {
   assert.ok(holds('---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nx'));
   assert.ok(holds('PuTTY-User-Key-File-3: ssh-ed25519\n'));
   assert.ok(holds(`AGE-SECRET-KEY-1${'Q'.repeat(58)}`));
+  const wrapped = Buffer.from(`-----BEGIN RSA PRIVATE KEY-----\n${line}\n${line}\n`).toString('base64');
+  assert.ok(holds(`data:\n  tls.key: ${wrapped}\n`, 'cluster.yaml'));
+  assert.ok(!holds(`const key = '-----BEGIN PRIVATE KEY-----\n${line}';`, 'test/ssl_test.rb'));
+  assert.ok(!holds('// the key "foo" is\n', 'src/credentials.h', true));
+  assert.equal(isSecretPath(`secrets${'_a'.repeat(5000)}.x`), false);
   assert.ok(!holds('The file has to begin with `-----BEGIN PRIVATE KEY-----`, else it is refused.\n'));
   assert.ok(holds('const char* password = "hunter2";', 'esp/secrets.h', true));
   assert.ok(holds('#define WIFI "hunter2"', 'esp/arduino_secrets.h', true));
@@ -480,28 +487,82 @@ test('input that once took minutes, or for ever', async () => {
   }
 });
 
+test('a checkout that is reached through a link, or that says its files are elsewhere, is no plain folder', () =>
+  withProject({ 'repo/sub/a.py': 'a = 1\n', 'repo/sub/mine.py': 'm = 1\n' }, async (dir) => {
+    const repo = path.join(dir, 'repo');
+    const git = (...args) => execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
+    git('init', '-q');
+    git('add', 'sub/a.py');
+    fs.symlinkSync(path.join(repo, 'sub'), path.join(dir, 'link'));
+    const paths = async (at) => (await analyse(path.join(dir, at))).table.files.map((f) => f.path);
+    assert.deepEqual(await paths('link'), ['a.py']);
+    git('config', 'core.worktree', os.tmpdir() === '/usr' ? '/' : '/usr');
+    await assert.rejects(paths('repo/sub'), /git does not say/);
+    git('config', '--unset', 'core.worktree');
+    fs.writeFileSync(path.join(repo, '.git/index'), 'broken');
+    await assert.rejects(paths('repo/sub'), /git does not say/);
+    await assert.rejects(paths('link'), /git does not say/);
+  }));
+
+test('no file is read for minutes, whatever is repeated in it', async () => {
+  const pieces = [
+    '\n',
+    ' ',
+    '/* ',
+    '// ',
+    'class a ',
+    'class a\n',
+    'namespace ',
+    'template <',
+    '#if a\n',
+    '#define A(a) \\\n',
+    '"',
+    "'",
+    '`',
+    '<!--',
+  ];
+  const slow = [];
+  await Promise.all(
+    pieces.map((piece) => {
+      const src = `x\n${piece.repeat(Math.ceil(120_000 / piece.length))}\nx`;
+      const files = Object.fromEntries(['a.h', 'b.cpp', 'c.py', 'd.js', 'e.md', 'f.go', 'g.sh'].map((name) => [name, src]));
+      return withProject(files, (dir) => {
+        const start = performance.now();
+        scan(dir, {});
+        const ms = performance.now() - start;
+        if (ms > 1500) slow.push([piece, Math.round(ms)]);
+      });
+    }),
+  );
+  assert.deepEqual(slow, []);
+});
+
 test('patterns, made up at random, mean what git takes them for', () =>
   withProject({}, (dir) => {
     execFileSync('git', ['-C', dir, 'init', '-q']);
     const next = random(7);
     const pick = (list) => list[Math.floor(next() * list.length)];
     const word = () =>
-      Array.from({ length: 1 + Math.floor(next() * 3) }, () => pick(['a', 'b', 'c', '*', '?', '[ab]', '[!a]', '.a'])).join('');
+      Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
+        pick(['a', 'b', 'c', '*', '?', '[ab]', '[!a]', '.a', '[[:alpha:]]', '[^[:digit:]c]', '[]a]']),
+      ).join('');
     const folders = ['', 'a/', 'b/', 'ab/', 'a/b/', 'a/b/c/', 'c.a/a/'];
     const files = folders.flatMap((d) =>
       ['a', 'b', 'abc', 'c.a', 'bb'].map((f) => `${d}x/${f}`.replace('x/', next() < 0.5 ? '' : 'a.a/')),
     );
     const paths = [...new Set(files)];
-    for (let i = 0; i < 150; i++) {
+    const lines = [];
+    for (let i = 0; i < 200; i++) {
       const words = Array.from({ length: 1 + Math.floor(next() * 3) }, () => (next() < 0.25 ? '**' : word()));
       const pattern = `${next() < 0.2 ? '/' : ''}${words.join('/')}${next() < 0.2 ? '/' : ''}`;
-      fs.writeFileSync(path.join(dir, '.gitignore'), `${pattern}\n`);
+      lines.push(`${next() < 0.3 ? '!' : ''}${pattern}`);
+      const list = lines.slice(next() < 0.5 ? -1 : -4);
+      fs.writeFileSync(path.join(dir, '.gitignore'), `${list.join('\n')}\n`);
       const asked = spawnSync('git', ['-C', dir, 'check-ignore', '--no-index', '--stdin'], {
         input: paths.join('\n'),
         encoding: 'utf8',
       });
-      const isMeant = matcher([pattern]);
-      assert.deepEqual(paths.filter(isMeant), asked.stdout.split('\n').filter(Boolean), pattern);
+      assert.deepEqual(paths.filter(matcher(list)), asked.stdout.split('\n').filter(Boolean), list.join(' '));
     }
   }));
 
@@ -524,7 +585,11 @@ test('patterns mean what they do in .gitignore', () => {
     ['a\\*b', 'a*b', 'axb'],
     ['*.md\n!README.md', 'x.md', 'README.md x/README.md'],
     ['# *\n\n  \n', '', 'a'],
-    ['a[b', 'a[b', 'ab'],
+    ['a[b', '', 'a[b ab'],
+    ['[[:digit:]_]x[![:alpha:]]', '1x_ _x2', 'ax1 1xa'],
+    ['\uFEFFa\nb\\ ', 'a', 'b'],
+    ['a/\n!a/b', 'a/b', 'b'],
+    ['*.py\n!src/', 'src/a.py a.py', 'src/a'],
     ['./x/y', 'x/y', 'y'],
   ];
   for (const [patterns, yes, no] of cases) {
@@ -532,6 +597,9 @@ test('patterns mean what they do in .gitignore', () => {
     for (const p of yes.split(' ').filter(Boolean)) assert.equal(isMeant(p), true, `${patterns} means ${p}`);
     for (const p of no.split(' ').filter(Boolean)) assert.equal(isMeant(p), false, `${patterns} does not mean ${p}`);
   }
+  assert.equal(matcher(patternsIn('b\\ '))('b '), true);
+  const chosen = matcher(['src/', '!src/gen/'], { isChoice: true });
+  assert.deepEqual([chosen('src/a.js'), chosen('src/gen/a.js')], [true, false]);
   const started = Date.now();
   // A long list of a large repository has to be through soon: it is not ours.
   const start = performance.now();

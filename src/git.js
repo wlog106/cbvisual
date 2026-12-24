@@ -38,8 +38,17 @@ const word = (out) => out?.toString().trim() || null;
 
 const paths = (out) => [...new Set(out.toString().split('\0').filter(Boolean))];
 
+/** A repository can say of itself that its files are somewhere else (core.worktree). Then git's list is not about root. */
+function isElsewhere(root) {
+  const top = git(root, ['rev-parse', '--show-toplevel'])?.toString().replace(/\n$/, '');
+  if (!top) return true;
+  const way = path.relative(fs.realpathSync(top), fs.realpathSync(root));
+  return way.split(path.sep)[0] === '..' || path.isAbsolute(way);
+}
+
 /** The files that git tracks, or null outside a checkout. */
 export function listTracked(root) {
+  if (isElsewhere(root)) return null;
   const out = git(root, ['ls-files', '-z', '--cached']);
   return out && paths(out);
 }
@@ -55,7 +64,7 @@ export const isIgnored = (root) => git(root, ['check-ignore', '-q', '.']) !== nu
 
 /** Whether root or a folder above it looks like a checkout, whatever git says. */
 export function isCheckout(root) {
-  for (let at = path.resolve(root); ; at = path.dirname(at)) {
+  for (let at = fs.realpathSync(root); ; at = path.dirname(at)) {
     if (fs.existsSync(path.join(at, '.git'))) return true;
     if (at === path.dirname(at)) return false;
   }

@@ -1,6 +1,7 @@
 // Pointer, wheel and keyboard on the map, and the tip that follows the pointer.
 import { $, h } from './dom.js';
 import { docOf, signature } from './excerpt.js';
+import { fileOf, within } from './graph.js';
 import { lineText, refAtPoint } from './highlight.js';
 import { widthOf } from './layout.js';
 import { between } from './relations.js';
@@ -189,7 +190,8 @@ export class Input {
   tap(p, time) {
     const { app, view } = this;
     const twice = this.last && time - this.last.time < DOUBLE_MS && Math.hypot(p[0] - this.last.p[0], p[1] - this.last.p[1]) < 22;
-    this.last = twice ? null : { p, time };
+    const { was } = this.last || {};
+    this.last = twice ? null : { p, time, was: view.selected };
     if (performance.now() - app.jumped < DOUBLE_MS) return; // the second half of a double-click on a link
     const link = this.linkAt(p);
     if (link) {
@@ -218,10 +220,14 @@ export class Input {
     }
     this.leave();
     // On the ground between the boxes: closer to what is selected, which may have been moved away
-    // from under the pointer by the double-click before.
-    if (!n || n === app.root) view.fly(view.cam.zoomed(2, view.selected ? undefined : p));
+    // from under the pointer by the double-click before. The first click of the two let go of it.
+    const isClose = n && view.cam.k >= view.cam.viewOf(n)[2] * 0.85;
+    if (!n || n === app.root || (isClose && was && n.type === 'dir' && within(fileOf(was), n))) {
+      if (was) app.select(was);
+      view.fly(view.cam.zoomed(2, was ? undefined : p));
+    }
     // Already as close as going there would bring us: come closer to this spot instead.
-    else if (view.cam.k >= view.cam.viewOf(n)[2] * 0.85) view.fly(view.cam.zoomed(2, p));
+    else if (isClose) view.fly(view.cam.zoomed(2, p));
     else app.go(n);
   }
   wheel(e) {
@@ -237,7 +243,7 @@ export class Input {
       view.cam.zoomAt(...p, Math.exp(-turn * (e.ctrlKey ? 0.011 : 0.0022))); // ctrl: a trackpad pinch
     }
     this.leave();
-    this.timer = setTimeout(() => this.hover(p), 90);
+    if (e.currentTarget === this.map) this.timer = setTimeout(() => this.hover(p), 90); // else over the small map
     view.redraw();
   }
 
@@ -270,6 +276,7 @@ export class Input {
       return;
     }
     if (e.key === 'Escape' && e.target.closest?.('#info')) return app.keys.toMap();
+    if (e.key.toLowerCase() === 'm') return app.minimap.toggle();
     const page = view.cam.h * 0.7;
     const pan = {
       ArrowLeft: [90, 0],
@@ -297,8 +304,7 @@ export class Input {
     if (key === 'Tab') return keys.step(shiftKey ? -1 : 1);
     if (key === 'Enter') keys.enter();
     else if (key === 'Backspace') keys.leave();
-    else if (key === 'i') keys.toPanel();
-    else if (key === 'm') this.app.minimap.toggle();
+    else if (key.toLowerCase() === 'i') keys.toPanel();
     else return false;
     return true;
   }

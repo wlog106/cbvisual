@@ -54,8 +54,11 @@ export function walkC(root, x) {
   };
 
   const constants = (list, owner, scoped = false) => {
-    const name = found(owner) ? x.table.syms[owner].name : null;
     const outer = clsOf(x.scope.up);
+    const type = found(owner) ? x.table.syms[owner] : null;
+    // Reader::Status and Writer::Status are two
+    if (type && outer && list.k.some((m) => m.t === 'enumerator')) type.key = `${outer}::${type.name}`;
+    const name = type && (type.key || type.name);
     for (const m of list.k) {
       if (m.t !== 'enumerator') continue;
       const id = field(m, 'name');
@@ -295,6 +298,22 @@ export function walkC(root, x) {
       }),
     );
   };
+  /** friend void swap(Buffer& a, Buffer& b) { }: found by what it is given, not by its name alone. */
+  const befriend = (n, id) => {
+    const at = declName(isFunc(field(n, 'declarator')));
+    if (at?.t !== 'identifier') return each(n, body);
+    const sym = x.table.def(x.f, x.text(at), 'func', n, at, id);
+    x.table.syms[sym].space = x.space?.path || '';
+    x.f.friends.push({ id: sym, name: x.text(at), cls: id, s: n.p.p.s, e: n.p.p.e });
+    naming = at;
+    return x.within(sym, () =>
+      x.scoped(() => {
+        for (const c of n.k) if (c.f !== 'body' && c.t !== 'storage_class_specifier') body(c);
+        parameters(field(isFunc(field(n, 'declarator')), 'parameters'));
+        body(field(n, 'body'));
+      }),
+    );
+  };
   /** A method that a class declares. Its body, if it has one, is somewhere else. */
   const announce = (m, d, id, owner) => {
     const s = x.def(x.text(id), /=\s*0\s*;?\s*$/.test(x.text(m)) ? 'method' : 'proto', m, id, owner);
@@ -347,7 +366,7 @@ export function walkC(root, x) {
         for (const m of b.k) {
           if (m.t === 'enumerator') continue;
           const friend = m.t === 'friend_declaration' && child(m, 'function_definition');
-          if (friend) func(friend, null);
+          if (friend) befriend(friend, id);
           else if (m.t === 'function_definition') func(m, name);
           else if (/^(alias_declaration|type_definition)$/.test(m.t)) top(m, name);
           else if (m.t === 'template_declaration') {
@@ -405,10 +424,19 @@ export function walkC(root, x) {
     if (v || n.t === 'preproc_function_def' || guard !== x.text(id)) define(x.text(id), 'macro', n, id);
   };
   const typeParams = (n) => {
+    for (const list of (field(n, 'parameters') || NOTHING).k)
+      if (list.t === 'template_template_parameter_declaration')
+        for (const p of list.k) if (p.t.includes('type_parameter')) x.scope.set(`<${x.text(p.k.at(-1))}>`, OTHER);
     for (const p of (field(n, 'parameters') || NOTHING).k) {
       const isType = p.t.includes('type_parameter');
       const id = isType ? p.k.find((c) => c.t === 'type_identifier' && c.f !== 'default_type') : declName(field(p, 'declarator'));
       if (id) x.scope.set(isType ? `<${x.text(id)}>` : x.text(id), OTHER);
+    }
+    // Conditions were hidden from the parser. Here it is known what their names mean.
+    const { s, e } = field(n, 'parameters') || n;
+    for (const h of x.f.hidden || []) {
+      if (h.s < s || h.s >= e || x.scope.get(`<${h.name}>`) !== undefined || x.scope.get(h.name) !== undefined) continue;
+      x.want({ s: h.s, e: h.s + h.name.length }, h.ns ? { ns: h.ns } : { tag: true, within: classes() }, h.name);
     }
   };
   /** Another name for a type. In a class it is a member: several may have an `iterator`. */
@@ -442,6 +470,11 @@ export function walkC(root, x) {
           x.f.used.set(x.text(field(q, 'name')), x.text(field(q, 'scope')));
           body(q);
         }
+        return;
+      }
+      case 'namespace_alias_definition': {
+        const [i, to] = n.k; // namespace fs = std::filesystem;
+        if (i && to) x.f.spaceAlias.set(x.text(i), x.text(to));
         return;
       }
       case 'namespace_definition': {
@@ -513,6 +546,12 @@ export function walkC(root, x) {
           if (fd && !isPointer(fd)) {
             const name = x.text(i.t === 'qualified_identifier' ? i.k[i.k.length - 1] : i);
             const s = x.def(name, 'proto', n, i);
+            const { syms } = x.table;
+            syms[s].live = levelOf(n);
+            for (const all of [x.f.top, x.space?.top]) {
+              const first = syms[all?.get(name)];
+              if (first?.kind === 'proto' && first.live < syms[s].live) all.set(name, s);
+            }
             if (cpp && i.t === 'identifier') noteArity(s, null, name, fd);
             x.within(s, () => body(field(fd, 'parameters')));
             continue;
@@ -547,15 +586,21 @@ export function walkC(root, x) {
     }
   };
   let path = ''; // of a::b::c, what was read already
+  let isRooted = false; // the next name counts from the top
   const body = (n) => {
     if (!n || SKIP.has(n.t)) return;
     switch (n.t) {
       case 'identifier': {
         if (n === naming) return undefined;
+        if (x.scope.get(x.text(n)) !== undefined) return undefined;
         const cls = cpp && clsOf(x.scope);
-        if (!cls) return x.scope.get(x.text(n)) === undefined ? x.want(n, undefined, undefined, argsOf(n)) : undefined;
-        // In a method, a bare name is first of all a member of the class.
-        return x.scope.get(x.text(n)) === undefined ? x.want(n, { types: [cls] }, undefined, argsOf(n)) : undefined;
+        const args = argsOf(n);
+        x.want(n, cls ? { types: [cls] } : undefined, undefined, args); // in a method first of all a member of the class
+        if (args)
+          x.f.wants.at(-1).given = field(n.p, 'arguments')
+            .k.filter((c) => c.t !== 'comment')
+            .map(valueType);
+        return undefined;
       }
       case 'type_identifier':
         return n === naming || x.scope.get(`<${x.text(n)}>`) !== undefined
@@ -618,6 +663,10 @@ export function walkC(root, x) {
           m = field(n, 'name');
         if (m.t === 'qualified_identifier') {
           if (x.text(s) === 'std') return typeArguments(m); // std::char_traits<Foo>::int_type
+          if (!s && n !== naming) {
+            isRooted = true; // ::a::b
+            return body(m);
+          }
           if (n === naming) {
             if (s?.t === 'template_type') body(s);
             naming = m; // void a::B::c() { }
@@ -626,7 +675,7 @@ export function walkC(root, x) {
           const before = path;
           if (s?.t === 'template_type' || (s && x.scope.get(`<${x.text(s)}>`) !== undefined)) body(s);
           else if (s) {
-            if (!INNER.test(x.text(s))) x.want(s, before ? { ns: before, isScope: true } : { tag: true, within: classes() });
+            if (!INNER.test(x.text(s))) x.want(s, before ? { ns: before, isScope: true } : tagOf());
             path = `${before && `${before}::`}${x.text(s)}`;
           }
           body(m);
@@ -643,8 +692,7 @@ export function walkC(root, x) {
           x.want(plain(m), { ns: around + x.text(s).replace(/<[\s\S]*$/, '') }, undefined, argsOf(m));
           if (x.text(s) === 'std') return undefined;
           if (s.t === 'template_type') body(s);
-          else if (!INNER.test(x.text(s)))
-            x.want(s, around ? { ns: around.slice(0, -2), isScope: true } : { tag: true, within: classes() });
+          else if (!INNER.test(x.text(s))) x.want(s, around ? { ns: around.slice(0, -2), isScope: true } : tagOf());
         }
         return;
       }
@@ -680,6 +728,11 @@ export function walkC(root, x) {
       default:
         each(n, body);
     }
+  };
+  const tagOf = () => {
+    const wasRooted = isRooted;
+    isRooted = false;
+    return wasRooted ? { tag: true, top: true } : { tag: true, within: classes() };
   };
   /** make<Foo> without what is in the angle brackets. */
   const plain = (n) => (/^template_/.test(n.t) ? n.k[0] : n);

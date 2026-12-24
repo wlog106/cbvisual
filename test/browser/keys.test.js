@@ -35,11 +35,11 @@ test('Enter goes in, Tab goes along, Backspace goes out, and a listener hears wh
     await press(page, 'Backspace');
     assert.equal(await picked(page), 'viewer/camera.js');
     await press(page, 'Backspace', 'Backspace');
-    assert.equal(await picked(page), null);
+    assert.equal(await picked(page), 'viewer', 'the folder one came from');
     assert.ok(await page.evaluate(() => cbv.isWhole()));
     await page.evaluate(() => cbv.setLanguage('zh'));
     await press(page, 'Enter');
-    assert.match(await page.textContent('#say'), /第 1 個/);
+    assert.match(await page.textContent('#say'), /資料夾 viewer.*第 \d+ 個/);
   }));
 
 test('every box can be reached with the keyboard, and Tab never gets stuck on the map', () =>
@@ -172,6 +172,8 @@ test('to the panel and back without losing the box, and a ring around what has t
     await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/camera.js')));
     await press(page, 'i');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), 'camera.js');
+    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineWidth), '2px');
+    await press(page, 'm', 'M');
     await press(page, 'Tab');
     assert.match(await page.evaluate(() => document.activeElement.textContent), /Find a path/);
     await press(page, 'Escape');
@@ -238,8 +240,10 @@ for (const size of ['desktop', 'laptop', 'edge']) {
           const down = m ? Math.min(r.y + r.h, m.bottom) - Math.max(r.y, m.top) : 0;
           if (across > 0 && down > 0 && across * down > 0.4 * r.w * r.h) out.push(`${n.name} is under the small map`);
           if (r.h < 8 || !cbv.sees(n)) out.push(`${n.name} cannot be seen`);
-          const last = document.querySelector('#crumbs button:last-child').textContent;
-          if (!last.endsWith(n.name)) out.push(`${n.name} is called ${last}`);
+          const crumb = document.querySelector('#crumbs button:last-child');
+          if (!crumb.textContent.endsWith(n.name)) out.push(`${n.name} is called ${crumb.textContent}`);
+          if (crumb.scrollWidth > crumb.clientWidth + 1 && document.querySelectorAll('#crumbs button').length > 1)
+            out.push(`${n.name} is cut although there are other names to leave out`);
         } while (cbv.keys.step(1));
         return out;
       });
@@ -262,6 +266,9 @@ test('the small map is in nobody’s way: wheel, double-click, search results, a
     for (let i = 0; i < 14; i++) await page.mouse.wheel(0, -100);
     await page.settle();
     assert.ok(await page.isVisible('#mini'));
+    await page.mouse.wheel(0, -20);
+    await page.waitForTimeout(250);
+    assert.ok(await page.isHidden('#tip'), 'nothing is said about what lies behind the small map');
     assert.ok((await scale()) > start * 6, `${(await scale()) / start} times closer`);
     // It has only just appeared: a second click there was meant for the map.
     await page.evaluate(() => cbv.home());
