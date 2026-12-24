@@ -82,3 +82,12 @@ test('CI runs Actions by commit, for a tag can be moved to other code', () => {
     for (const [line] of fs.readFileSync(new URL(file, dir), 'utf8').matchAll(/uses:.*/g))
       assert.match(line, /^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/, file);
 });
+
+test('a lock file says what its package.json says, or CI cannot install anything', () => {
+  for (const dir of ['../', '../tools/accuracy/']) {
+    const read = (name) => JSON.parse(fs.readFileSync(new URL(dir + name, import.meta.url), 'utf8'));
+    const own = read('package.json');
+    const locked = read('package-lock.json').packages[''];
+    for (const key of ['engines', 'dependencies', 'devDependencies']) assert.deepEqual(locked[key], own[key], `${dir}${key}`);
+  }
+});
