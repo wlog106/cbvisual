@@ -12,7 +12,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { analyse } from '../../src/analyse.js';
+import { Table } from '../../src/table.js';
 import { compare } from './compare.js';
+
+Table.isStrict = true;
 
 const here = import.meta.dirname;
 const npm = (name, version) => `https://registry.npmjs.org/${name}/-/${name}-${version}.tgz`;

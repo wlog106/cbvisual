@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { analyse } from '../src/analyse.js';
+import { analyse, arrowsOf } from '../src/analyse.js';
+import { Table } from '../src/table.js';
 import { buildModel } from '../src/model.js';
 import { Graph } from '../viewer/graph.js';
 import { layout } from '../viewer/layout.js';
 
+Table.isStrict = true; // a fault in an analyser has to fail the tests
 export const ROOT = path.join(import.meta.dirname, '..');
 
 /** Write files to a fresh folder, run fn on it, and clean up. */
@@ -28,6 +30,21 @@ export async function modelOf(dir, name = 'sample') {
   return buildModel(await analyse(dir), { name });
 }
 
+/** All files that were given to check(), for tests that need text in every language. */
+export const checked = [];
+
+function arrows(table) {
+  const got = {};
+  for (const f of table.files) {
+    for (const [o, l, t] of [...f.refs].sort((a, b) => a[0] - b[0])) {
+      const s = t < 0 ? null : table.syms[t];
+      const use = `${f.path}:${f.ix.pos(o)[0] + 1} ${f.src.slice(o, o + l)}`;
+      (got[use] ||= []).push(s ? `${s.file.path}:${s.line + 1}` : table.files[~t].path);
+    }
+  }
+  return got;
+}
+
 /**
  * Analyse a small project and check where its arrows lead. A use is 'file:line name'; what is
  * expected is 'file:line' for all uses of that name on that line, a list of them, or null for none.
@@ -35,14 +52,11 @@ export async function modelOf(dir, name = 'sample') {
 export function check(files, expect) {
   return withProject(files, async (dir) => {
     const { table } = await analyse(dir);
-    const got = {};
-    for (const f of table.files) {
-      for (const [o, l, t] of [...f.refs].sort((a, b) => a[0] - b[0])) {
-        const s = t < 0 ? null : table.syms[t];
-        const use = `${f.path}:${f.ix.pos(o)[0] + 1} ${f.src.slice(o, o + l)}`;
-        (got[use] ||= []).push(s ? `${s.file.path}:${s.line + 1}` : table.files[~t].path);
-      }
-    }
+    const got = arrows(table);
+    // Which file is read first is an accident: it must not decide where an arrow goes.
+    const again = table.files.map(({ path: at, dir: folder, lang, cls, src }) => ({ path: at, dir: folder, lang, cls, src }));
+    checked.push(...again.map((f) => ({ ...f, packages: table.packages })));
+    assert.deepEqual(arrows(await arrowsOf(again.reverse(), table.packages)), got, 'the order of the files matters');
     for (const [use, want] of Object.entries(expect)) {
       const found = Array.isArray(want) ? got[use] : [...new Set(got[use])];
       assert.deepEqual(found, want === null ? [] : [want].flat(), `${use}\n${JSON.stringify(got, null, 1)}`);

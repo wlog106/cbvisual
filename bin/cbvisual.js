@@ -2,7 +2,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
-import { changesSince } from '../src/git.js';
+import { baseOf } from '../src/git.js';
 import { build, serve } from '../src/serve.js';
 import { writeSingle, writeSite } from '../src/emit.js';
 
@@ -16,7 +16,7 @@ const HELP = `cbvisual <folder> [options]
       --name <name>  title of the map (default: the folder's name)
       --force        replace files that are not maps
   -v, --verbose      list the files that were left out
-        --version      show the version
+      --version      show the version
   -h, --help         show this text
 `;
 const fail = (message, code) => {
@@ -62,7 +62,7 @@ for (const name of ['out', 'site', 'since', 'name']) if (o[name] === '') fail(`-
 if (o.port !== undefined && !o.serve) fail('--port goes with --serve', 2);
 const outputs = ['out', 'site', 'serve'].filter((name) => o[name]);
 if (outputs.length > 1) fail(`Choose one of --${outputs.join(' and --')}`, 2);
-if (o.since !== undefined && !changesSince(dir, o.since)) fail(`Not a git revision in ${positionals[0]}: ${o.since}`, 2);
+if (o.since !== undefined && !baseOf(dir, o.since)) fail(`Not a git revision in ${positionals[0]}: ${o.since}`, 2);
 
 const summary = (model) => {
   const refs = model.files.reduce((t, f) => t + f.r.length / 4, 0);

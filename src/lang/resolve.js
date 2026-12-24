@@ -89,7 +89,10 @@ export class World {
       }
     }
     for (const f of this.files) this.imports(f);
-    for (const f of this.files) for (const w of f.wants) table.ref(f, w.node, this.settle(f, w), w.from);
+    for (const f of this.files)
+      table.guard(f, () => {
+        for (const w of f.wants) table.ref(f, w.node, this.settle(f, w), w.from);
+      });
     for (const f of this.files) this.family(f);
   }
 
@@ -418,6 +421,25 @@ export class World {
     if (bodies.length === 1 && fit.length === 2) return bodies[0].id; // declared in the class, written below it
     return s.recv === s.name ? this.bareC(s.file, s.name, true) : null; // some constructor of the class
   }
+  /** What the files that f includes define in a namespace, when that is one thing. */
+  inNamespace(f, space, name, tag) {
+    if (!space) return null;
+    if (!this.spaceNames) {
+      this.spaceNames = new Map(); // 'a::b name' -> symbols
+      for (const g of this.files)
+        for (const s of g.spaces)
+          for (const [n, id] of s.top)
+            this.spaceNames.set(`${s.path} ${n}`, [...(this.spaceNames.get(`${s.path} ${n}`) || []), id]);
+    }
+    const { syms } = this.table;
+    const all = this.spaceNames.get(`${space} ${name}`);
+    const near = (all || []).filter((s) => syms[s].kind !== 'proto' && this.fitsC(s, tag) && this.closure(f).has(syms[s].file));
+    const best = near.length ? this.liveOnes(near) : [];
+    if (best.length !== 1 || syms[best[0]].special) return null;
+    // Of overloads only the last is known by the name; which one is meant is not decided here.
+    const isOverload = syms[best[0]].kind === 'func' && syms[best[0]].file.overloads.get(`.${name}`)?.length > 1;
+    return isOverload ? null : best[0];
+  }
   resolve(f, { name, q, node, space }) {
     const fam = FAMILY[f.lang];
     for (const cls of (q?.tag && q.within) || []) {
@@ -428,6 +450,8 @@ export class World {
       for (let s = space; s; s = s.up) {
         const id = s.top.get(name);
         if (id !== undefined && (fam !== 'c' || (this.fitsC(id, Boolean(q?.tag)) && !this.table.syms[id].special))) return id;
+        const shared = fam === 'c' ? this.inNamespace(f, s.path, name, Boolean(q?.tag)) : null;
+        if (shared !== null) return this.fromLibrary(shared);
       }
     }
     if (!q || q.tag) {
@@ -529,10 +553,12 @@ export class World {
   /** C++ declares a method in its class and may define it elsewhere: the definition is what one looks for. */
   bodyOf(f, id) {
     const { syms } = this.table;
-    const { recv, name } = syms[id];
+    const { recv, name, file } = syms[id];
     const all = this.memberNames.get(`c ${name}`) || [];
-    const c = all.filter((s) => syms[s].recv === recv && syms[s].kind !== 'proto');
-    return c.length ? nearestSym(this.table, f, c) : null;
+    // The body reads the declaration. A class of the same name in another namespace has another header.
+    const c = all.filter((s) => syms[s].recv === recv && syms[s].kind !== 'proto' && this.closure(syms[s].file).has(file));
+    const isTold = c.every((s) => syms[s].file === syms[c[0]]?.file);
+    return c.length ? nearestSym(this.table, f, c, !isTold) : null;
   }
   /**
    * What type an expression has. Types are written as the walkers find them:
@@ -573,7 +599,7 @@ export class World {
       if (!found(id)) return null;
       const s = this.table.syms[id];
       if (s.kind === 'class') return { f: s.file, type: s.name }; // its static side goes by the same name
-      const t = s.file.fieldTypes.get(`.${s.name}`);
+      const t = s.file.fieldTypes.get(`.${keyOf(s)}`);
       return t ? { f: s.file, type: t } : null;
     }
     if (type.call !== undefined) {
@@ -729,6 +755,13 @@ export class World {
   }
   /** A bare name in C or C++; `tag` when the grammar says that it names a type. */
   bareC(f, name, tag, at = Infinity) {
+    const from = f.used.get(name); // using a::Foo;
+    if (from) {
+      f.used.delete(name); // while looking: that may ask for the bare name again
+      const id = this.resolve(f, { name, q: { ns: from } });
+      f.used.set(name, from);
+      if (found(id) && this.fitsC(id, tag)) return id;
+    }
     const own = this.earlier(f, name, tag, at);
     if (own !== null) return this.fromLibrary(own);
     const key = `${f.id} ${name} ${tag}`;
@@ -822,7 +855,9 @@ export class World {
     const near = c.filter((s) => reach.has(syms[s].file));
     // Overloads in several files: which one depends on types.
     if (f.lang === 'cpp' && near.length > 1 && near.every((s) => syms[s].kind === 'func')) return null;
-    return near.length ? nearestSym(this.table, f, near) : nearestSym(this.table, f, c, true);
+    // Of several namespaces: guess only when one of them is nearer.
+    const isTie = f.lang === 'cpp' && near.some((s) => syms[s].space !== syms[near[0]].space);
+    return near.length ? nearestSym(this.table, f, near, isTie) : nearestSym(this.table, f, c, true);
   }
   throughIncluder(f, name, tag) {
     if (!this.includers) {

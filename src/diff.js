@@ -31,24 +31,23 @@ export function changedLines(a, b) {
   return out;
 }
 
-/** How much of the lines of two texts is the same, from 0 to 1. */
-export function likeness(a, b) {
+/** The lines of a text that say something, and how often each is there. */
+export function linesOf(text) {
   const counts = new Map();
-  const [x, y] = [a, b].map((s) =>
-    s
-      .split('\n')
-      .map((l) => l.trim())
-      .filter((l) => l.length > 3),
-  );
-  for (const line of x) counts.set(line, (counts.get(line) || 0) + 1);
-  let same = 0;
-  for (const line of y) {
-    const left = counts.get(line);
-    if (!left) continue;
-    same++;
-    counts.set(line, left - 1);
+  let size = 0;
+  for (const l of text.split('\n')) {
+    const line = l.trim();
+    if (line.length < 4) continue;
+    size++;
+    counts.set(line, (counts.get(line) || 0) + 1);
   }
-  return same / Math.max(x.length, y.length, 1);
+  return { counts, size };
+}
+/** How much of two texts is the same, from 0 to 1. Takes what linesOf gives. */
+export function likeness(a, b) {
+  let same = 0;
+  for (const [line, count] of a.counts) same += Math.min(count, b.counts.get(line) || 0);
+  return same / Math.max(a.size, b.size, 1);
 }
 
 /** Pairs of indexes of lines that both texts share, in order. */

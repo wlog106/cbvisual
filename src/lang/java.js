@@ -29,11 +29,14 @@ export function walkJava(root, x) {
   const [OPEN, CLOSE] = '<>'; // type parameters live in the same scopes as variables, under <T>
   const param = (name) => OPEN + name + CLOSE;
 
+  /** Is this a type parameter, or a class that is written inside a method? */
+  const isParam = (n) => x.typeOf(param(x.text(n))) !== undefined;
+
   const typeOf = (n) => {
     if (!n) return null;
     switch (n.t) {
       case 'type_identifier':
-        return x.text(n) === 'var' || x.typeOf(param(x.text(n))) !== undefined ? null : named(x.text(n));
+        return x.text(n) === 'var' ? null : (x.typeOf(param(x.text(n))) ?? (isParam(n) ? null : named(x.text(n))));
       case 'scoped_type_identifier':
         return x.text(n);
       case 'generic_type':
@@ -47,9 +50,9 @@ export function walkJava(root, x) {
     if (!v) return null;
     switch (v.t) {
       case 'this':
-        return within[0];
+        return x.typeOf('this') ?? within[0];
       case 'super':
-        return (x.f.bases.get(within[0]) || [])[0] || OTHER;
+        return x.typeOf('super') ?? ((x.f.bases.get(within[0]) || [])[0] || OTHER);
       case 'identifier': {
         const name = x.text(v);
         const t = x.typeOf(name);
@@ -189,11 +192,29 @@ export function walkJava(root, x) {
     );
   };
 
+  /**
+   * The body of a class that is written inside a method, with a name or without one. It is not on the
+   * map, but what it declares hides what the class around has under the same names.
+   */
+  const unlisted = (n, base) =>
+    x.scoped(() => {
+      x.scope.set('this', OTHER);
+      x.scope.set('super', base || OTHER);
+      for (const p of field(n.p, 'parameters')?.k || [])
+        if (field(p, 'name')) x.scope.set(`${x.text(field(p, 'name'))}()`, OTHER);
+      for (const m of n.k) {
+        if (m.t === 'method_declaration') x.scope.set(`${x.text(field(m, 'name'))}()`, OTHER);
+        else if (isClass(m)) x.scope.set(param(x.text(field(m, 'name'))), OTHER);
+        for (const d of m.t === 'field_declaration' ? fields(m, 'declarator') : [])
+          x.scope.set(x.text(field(d, 'name')), typeOf(field(m, 'type')));
+      }
+      each(n, body);
+    });
   const body = (n) => {
     if (!n || SKIP.has(n.t)) return undefined;
     switch (n.t) {
       case 'type_identifier':
-        return x.text(n) === 'var' || x.typeOf(param(x.text(n))) !== undefined ? undefined : wantClass(n);
+        return x.text(n) === 'var' || isParam(n) ? undefined : wantClass(n);
       case 'scoped_type_identifier': {
         const [head, ...rest] = n.k;
         body(head);
@@ -220,7 +241,9 @@ export function walkJava(root, x) {
         const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).length;
         const call = `${x.text(m)}()`;
         body(field(n, 'type_arguments')); // Collections.<Foo>emptyList()
-        if (!o) x.want(m, { types: within }, call, args);
+        if (!o && x.typeOf(call) !== undefined) return body(field(n, 'arguments')); // of an anonymous class
+        const base = x.typeOf('super');
+        if (!o) x.want(m, { types: base ? [base, ...within] : within }, call, args);
         else {
           body(o);
           const t = valueType(o);
@@ -328,7 +351,15 @@ export function walkJava(root, x) {
       case 'interface_declaration':
       case 'enum_declaration':
         x.scope.set(x.text(field(n, 'name')));
-        return each(n, (c) => c.f !== 'name' && body(c));
+        x.scope.set(param(x.text(field(n, 'name'))), OTHER);
+        return x.scoped(() => {
+          typeParams(n);
+          each(n, (c) => c.f !== 'name' && (c.f === 'body' ? unlisted(c, typeOf(child(n, 'superclass')?.k[0])) : body(c)));
+        });
+      case 'object_creation_expression': {
+        const own = child(n, 'class_body');
+        return each(n, (c) => (c === own ? unlisted(c, typeOf(field(n, 'type'))) : body(c)));
+      }
       case 'method_declaration': // of an anonymous class
         return x.scoped(() => {
           typeParams(n);

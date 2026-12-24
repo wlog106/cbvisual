@@ -72,7 +72,7 @@ export function walkRust(root, x) {
         return owner;
       case 'identifier': {
         const t = x.typeOf(x.text(v));
-        return t === undefined ? { var: x.text(v) } : t;
+        return t === undefined ? { var: x.text(v) } : t?.use ? { var: t.use.name } : t; // a constant of the block
       }
       case 'field_expression': {
         const t = valueType(field(v, 'value'));
@@ -234,6 +234,9 @@ export function walkRust(root, x) {
   const inBlock = (n, id) => {
     const s = x.table.def(x.f, x.text(id), 'const', n, id, x.from);
     x.f.top.set(keyIn(id), s);
+    x.table.syms[s].key = keyIn(id);
+    const t = own(typeOf(field(n, 'type')));
+    if (t) x.f.fieldTypes.set(`.${keyIn(id)}`, t);
     x.within(s, () => each(n, (c) => c !== id && body(c)));
   };
   const keyIn = (id) => `${x.text(id)}#${id.s}`;
@@ -416,7 +419,7 @@ export function walkRust(root, x) {
         return x.scoped(() => {
           if (n.t === 'match_arm') {
             const p = field(n, 'pattern');
-            const of = valueType(field(n.p.p, 'value'));
+            const of = valueType(field(n.p?.p || NOTHING, 'value'));
             for (const c of p?.k || [])
               if (c.f === 'condition') body(c);
               else pattern(c, of);

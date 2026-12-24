@@ -3,7 +3,8 @@
 // written as 'file:line name', and null means that there must be none.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { check, text } from './helpers.js';
+import { arrowsOf } from '../src/analyse.js';
+import { check, checked, random, text } from './helpers.js';
 
 test('ts: export * as ns is a name, not a wildcard', () =>
   check(
@@ -1163,8 +1164,8 @@ TEST(Plain, Two) { Put(1); }
   assert.deepEqual(names, ['Put', 'DBTest.One', 'Plain.Two']);
 });
 
-test('cpp: what the grammar cannot read does not cost the rest of the class', () =>
-  check(
+test('cpp: what the grammar cannot read does not cost the rest of the class', async () => {
+  const table = await check(
     {
       'm.h': text`
 #define PRIVATE_UNLESS_TESTED private
@@ -1196,7 +1197,15 @@ int use() { return after(); }
 `,
     },
     { 'a.cpp:17 two': null, 'a.cpp:17 one': null, 'a.cpp:20 after': 'a.cpp:19', 'a.cpp:11 MY_TRY': 'm.h:2' },
-  ));
+  );
+  const methods = table.syms.filter((s) => s.recv === 'A').map((s) => s.name);
+  assert.deepEqual(methods, ['A', 'run', 'odd', 'odder', 'last'], 'no method was lost');
+  assert.deepEqual(
+    table.syms.filter((s) => s.kind === 'var'),
+    [],
+    'no field was taken for a variable of the file',
+  );
+});
 
 test('rs: a name inside mod tests is not known outside, and two impls may share a method name', () =>
   check(
@@ -1388,3 +1397,221 @@ test('java: of two interfaces, the one that says it again counts', () =>
     },
     { 'a/U.java:2 it': 'a/Ordered.java:2' },
   ));
+
+test('cpp: classes of one name in two namespaces', () =>
+  check(
+    {
+      'a_reader.h': 'namespace csv { class Reader { public: int next(); }; }\n',
+      'a_reader.cpp': '#include "a_reader.h"\nint csv::Reader::next() { return 1; }\n',
+      'b_reader.h': 'namespace json { class Reader { public: int next(); }; }\n',
+      'b_reader.cpp': '#include "b_reader.h"\nint json::Reader::next() { return 2; }\n',
+      'only.cpp': '#include "b_reader.h"\nint go(json::Reader& r) { return r.next(); }\n',
+      'both.cpp': text`
+#include "a_reader.h"
+#include "b_reader.h"
+namespace json { int all(Reader& r) { return 0; } }
+Reader* unknown;
+`,
+      'using.cpp': text`
+#include "a_reader.h"
+#include "b_reader.h"
+using csv::Reader;
+int all(Reader& r) { return r.next(); }
+`,
+      'levels.h': text`
+namespace app { inline void warn(const char* a) {} }
+namespace app { namespace level { enum E { info, warn }; } }
+`,
+      'levels.cpp': '#include "levels.h"\nint l() { return app::level::warn; }\nvoid m() { app::warn(""); }\n',
+    },
+    {
+      'only.cpp:2 Reader': 'b_reader.h:1',
+      'only.cpp:2 next': 'b_reader.cpp:2',
+      'both.cpp:3 Reader': 'b_reader.h:1',
+      'both.cpp:4 Reader': null,
+      'using.cpp:3 Reader': 'a_reader.h:1',
+      'using.cpp:4 Reader': 'a_reader.h:1',
+      'using.cpp:4 next': 'a_reader.cpp:2',
+      'levels.cpp:2 warn': 'levels.h:2',
+      'levels.cpp:3 warn': 'levels.h:1',
+    },
+  ));
+
+test('cpp: names that are known in one place only', () =>
+  check(
+    {
+      'it.h': 'class Iterator { public: void next(); };\nclass Big { public: void hi() {} };\nclass Bad {};\n',
+      'a.cpp': text`
+#include "it.h"
+int value() { return 1; }
+void error() {}
+int count() { return 1; }
+void pairs(M& m) { for (auto& [key, value] : m) use(key, value); }
+void caught() { try { } catch (const Bad& error) { report(error); } }
+void held() { auto f = [count = 0]() { return count; }; }
+template <class Iterator> void walk(Iterator it) { it.next(); }
+void alias() { using Small = Big; Small s; s.hi(); typedef Big Other; Other o; o.hi(); }
+void inner() { struct Big { void hi() {} }; Big b; b.hi(); }
+`,
+    },
+    {
+      'a.cpp:5 value': null,
+      'a.cpp:6 error': null,
+      'a.cpp:6 Bad': 'it.h:3',
+      'a.cpp:7 count': null,
+      'a.cpp:8 next': null,
+      'a.cpp:9 hi': 'it.h:2',
+      'a.cpp:10 Big': null,
+      'a.cpp:10 hi': null,
+    },
+  ));
+
+test('cpp: templates written below their class, aliases in classes, using std::x', () =>
+  check(
+    {
+      'v.h': text`
+template <class T> class V {
+ public:
+  using item = T;
+  void push(T t);
+  template <class Item> void add(Item i) { Item j; }
+};
+template <class T> void V<T>::push(T t) {}
+class Item {};
+struct W { using iterator = Item; iterator begin(); };
+void swap(int a);
+`,
+      'a.cpp': text`
+#include "v.h"
+using std::swap;
+void f(V<int>& v) { v.push(1); }
+W::iterator g() { swap(1); }
+namespace x { struct S { void m(); }; }
+namespace y { struct S { void m(); }; }
+void x::S::m() {}
+void y::S::m() {}
+`,
+    },
+    {
+      'v.h:5 Item': null,
+      'a.cpp:3 push': 'v.h:7',
+      'a.cpp:4 iterator': 'v.h:9',
+      'a.cpp:7 m': null,
+      'a.cpp:8 m': null,
+    },
+  ));
+
+test('c: tables with #ifdef, words in texts and comments, old functions', () =>
+  check(
+    {
+      'v.h': '#define VERBOSE\n#define API extern\n',
+      'a.c': text`
+#include "v.h"
+int one(void) { return 1; }
+int two(void) { return 2; }
+static struct cmd table[] = {
+  { "one", one },
+#ifdef CONFIG_TWO
+  { "two", two },
+#endif
+  { 0, 0 }
+};
+int (*list[])(void) = {
+  one,
+#ifdef CONFIG_TWO
+  two,
+#endif
+};
+void say(void) { puts("VERBOSE mode"); } // VERBOSE
+int f(a, level) int a; int level; { return a; }
+int level(void) { return 1; }
+int g(void) { return level() + f(1, 2); }
+`,
+    },
+    {
+      'a.c:7 two': 'a.c:3',
+      'a.c:14 two': 'a.c:3',
+      'a.c:17 VERBOSE': null,
+      'a.c:20 level': 'a.c:19',
+      'a.c:20 f': 'a.c:18',
+    },
+  ));
+
+test('java: classes inside a method keep their names to themselves', () =>
+  check(
+    {
+      'a/A.java': text`
+package a;
+class A {
+  void step() {}
+  void hook() {}
+  Runnable r() {
+    return new Runnable() {
+      public void run() { step(); this.step(); hook(); }
+      void step() {}
+    };
+  }
+  Base b() { return new Base() { void own() { hook(); } }; }
+  void t() {
+    class Node { void go() {} void u() { step(); go(); } void step() {} }
+    new Node().go();
+    Node n = null; n.go();
+  }
+  class In { void f() { A.this.step(); } }
+}
+class Base { void hook() {} }
+class Node { void go() {} }
+record Pair(Base left, Node right) { void f() { left().hook(); right.go(); } }
+`,
+    },
+    {
+      'a/A.java:7 step': null,
+      'a/A.java:7 hook': 'a/A.java:4',
+      'a/A.java:11 hook': 'a/A.java:19',
+      'a/A.java:13 step': null,
+      'a/A.java:13 go': null,
+      'a/A.java:14 go': null,
+      'a/A.java:14 Node': null,
+      'a/A.java:15 go': null,
+      'a/A.java:17 step': 'a/A.java:3',
+      'a/A.java:21 hook': 'a/A.java:19',
+      'a/A.java:21 go': 'a/A.java:20',
+    },
+  ));
+
+test('rs: a variable that starts as a constant of its block is no use of it', () =>
+  check(
+    {
+      'src/lib.rs': text`
+struct Foo; impl Foo { fn go(&self) {} }
+fn f(k: u64) -> u64 { const INIT: u64 = 1;
+  let mut h = INIT;
+  h = h ^ k; h }
+fn g() { static S: Foo = Foo;
+  let s = &S;
+  s.go() }
+`,
+    },
+    {
+      'src/lib.rs:3 INIT': 'src/lib.rs:2',
+      'src/lib.rs:4 h': null,
+      'src/lib.rs:6 S': 'src/lib.rs:5',
+      'src/lib.rs:7 go': 'src/lib.rs:1',
+    },
+  ));
+
+// Keep this one last: it takes the files of all tests above.
+test('no file stops the map, wherever it breaks off', async () => {
+  const next = random(9);
+  const src = 'fn f() {\n match c {\n 1 => {}\n 2 => {\n'; // this one did
+  await arrowsOf([{ path: 'a.rs', dir: '', lang: 'rust', src }], new Map());
+  assert.ok(new Set(checked.map((f) => f.lang)).size > 8);
+  for (const f of checked) {
+    if (!f.lang) continue;
+    const cuts = Array.from({ length: 8 }, () => Math.floor(next() * f.src.length));
+    for (const at of [...cuts, f.src.lastIndexOf('}')]) {
+      const part = f.src.slice(0, Math.max(at, 1));
+      await arrowsOf([{ ...f, src: part }], f.packages).catch((e) => assert.fail(`${e.stack}\n${f.path}: ${part}`));
+    }
+  }
+});

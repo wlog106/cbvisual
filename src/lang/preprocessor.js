@@ -307,9 +307,9 @@ const ORDER = [
   { '+': known((a, b) => a + b), '-': known((a, b) => a - b) },
   { '*': known((a, b) => a * b), '/': known((a, b) => (b ? Math.trunc(a / b) : 0)), '%': known((a, b) => (b ? a % b : 0)) },
 ];
-function withoutComments(src) {
+function withoutComments(src, norStrings = false) {
   return src.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m) =>
-    m[0] === '/' ? m.replace(/[^\n]/g, ' ') : m,
+    m[0] === '/' || norStrings ? m.replace(/[^\n]/g, ' ') : m,
   );
 }
 
@@ -344,11 +344,12 @@ export function hideMacroWords(src, defined, note, isCpp = false, withOperators 
   }
   if (isCpp) cuts.push(...hardForGrammar(src, defined, withOperators));
   if (!cuts.length) return src;
+  const quiet = withoutComments(src, true);
   cuts.sort((a, b) => a[0] - b[0]);
   let out = '';
   let at = 0;
   for (const [from, to, name] of cuts) {
-    if (from < at) continue;
+    if (from < at || (quiet[from] === ' ' && src[from] !== ' ')) continue; // in a comment or a text
     if (name) note(name, from);
     out += src.slice(at, from) + src.slice(from, to).replace(/[^\n]/g, ' ');
     at = to;
@@ -368,7 +369,7 @@ export function joinStatements(f, branches, defined, note) {
   const lines = f.src.split('\n');
   const code = withoutComments(f.src).split('\n');
   const open = []; // the #if around: { inside: a statement, kept: a branch of it already, on: this branch is kept }
-  let before = ''; // the code so far
+  const before = []; // the lines of code so far
   let wasTaken = false; // the directive that goes on
   let goesOn = false; // a directive that ends in \\, whose next line looks like code
   let end = 0;
@@ -393,7 +394,7 @@ export function joinStatements(f, branches, defined, note) {
       g.kept ||= g.on;
     };
     if (word === 'if') {
-      const inside = group?.inside || isOpen(before);
+      const inside = group?.inside || isOpen(before.slice(-300).join('\n'));
       const next = { inside, kept: Boolean(group?.inside) && !group.on, on: true };
       open.push(next);
       if (inside) {
@@ -407,7 +408,7 @@ export function joinStatements(f, branches, defined, note) {
       if (group?.inside) take();
       wasTaken = Boolean(group?.inside);
     } else if (group?.inside && !group.on) blank();
-    else if (code[i].trim()) before = `${before.slice(-3000)}\n${code[i].trimEnd()}`;
+    else if (code[i].trim()) before.push(code[i].trimEnd());
   });
   return lines.join('\n');
 }
@@ -416,6 +417,7 @@ function isOpen(code) {
   if (!code || /[;{}\\]$/.test(code)) return false;
   if (/(\b(public|private|protected|signals|default)|\bcase\b[^;:]*)\s*:$/.test(code)) return false;
   if (/\benum\b[^{};]*\{[^{}]*$/.test(code)) return false; // the grammar knows about these
+  if (/\}\s*,$/.test(code) || (/,$/.test(code) && /=\s*\{[^;]*$/.test(code))) return false; // rows of a table: all of them count
   return !/^[ \t]*(#|[A-Z][A-Z0-9_]*[ \t]*(\(.*\))?$)/.test(code.slice(code.lastIndexOf('\n') + 1));
 }
 

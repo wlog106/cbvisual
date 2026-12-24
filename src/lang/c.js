@@ -51,6 +51,7 @@ export function walkC(root, x) {
       const id = field(m, 'name');
       const c = x.table.def(x.f, x.text(id), 'const', m, id, owner);
       if (!scoped) x.f.top.set(x.text(id), c);
+      if (!scoped && !outer) x.space?.top.set(x.text(id), c);
       if (name) x.member(name, x.text(id), c);
       if (!scoped && outer) x.member(outer, x.text(id), c);
       if (field(m, 'value')) body(field(m, 'value'));
@@ -103,8 +104,10 @@ export function walkC(root, x) {
   const typeOf = (t) => {
     if (!t) return null;
     switch (t.t) {
-      case 'type_identifier':
-        return x.text(t);
+      case 'type_identifier': {
+        const own = x.scope.get(`<${x.text(t)}>`); // a type parameter, or a type of this function
+        return own === undefined ? x.text(t) : own;
+      }
       case 'struct_specifier':
       case 'union_specifier':
       case 'class_specifier':
@@ -189,8 +192,22 @@ export function walkC(root, x) {
     const open = /\.\.\./.test(x.text(field(fd, 'parameters')));
     x.overload(owner, name, id, list.filter((p) => p.t === 'parameter_declaration').length, open ? Infinity : list.length);
   };
+  /** The names in auto& [key, value] */
+  const bound = (d) => {
+    while (d && d.t !== 'structured_binding_declarator') d = d.k.find((c) => /declarator$/.test(c.t));
+    return (d || NOTHING).k.filter((c) => c.t === 'identifier');
+  };
+  const parameters = (list) => {
+    for (const p of (list || NOTHING).k) {
+      const d = declName(field(p, 'declarator'));
+      if (d) x.scope.set(x.text(d), typeName(p) || OTHER);
+    }
+  };
   const locals = (n) => {
     for (const d of fields(n, 'declarator')) {
+      const several = bound(d);
+      for (const id of several) x.scope.set(x.text(id), null);
+      if (several.length) continue;
       const id = declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
       const v = d.t === 'init_declarator' ? field(d, 'value') : null;
       if (id) x.scope.set(x.text(id), typeName(n) || valueType(v));
@@ -237,7 +254,7 @@ export function walkC(root, x) {
       const scope = [];
       while (q.t === 'qualified_identifier') {
         const s = field(q, 'scope');
-        if (s) scope.push(x.text(s));
+        if (s) scope.push(x.text(s).replace(/<[\s\S]*$/, '')); // void List<T>::push(T t)
         q = field(q, 'name');
       }
       own = (cpp && scope.pop()) || owner; // C has no A::b; an unknown word before the type looks like one
@@ -261,11 +278,7 @@ export function walkC(root, x) {
           if (c.f !== 'body' && c.t !== 'field_initializer_list') {
             if (c.t !== 'storage_class_specifier') body(c);
           }
-        const ps = field(fd, 'parameters');
-        for (const p of ps?.k || []) {
-          const d = declName(field(p, 'declarator'));
-          if (d) x.scope.set(x.text(d), typeName(p) || OTHER);
-        }
+        parameters(field(fd, 'parameters'));
         const b = field(n, 'body');
         if (b) body(b);
         for (const c of n.k) if (c.t === 'field_initializer_list') body(c);
@@ -387,7 +400,10 @@ export function walkC(root, x) {
     if (cpp && type) x.f.sameAs.set(owner ? `${owner}::${name}` : name, type);
     return s;
   };
+  let oldStyle = false; // reading the parameters of int f(a, b) int a; char *b; { }
   const top = (n, owner = null) => {
+    if (oldStyle && n.t === 'declaration') return each(n, (c) => c.f === 'type' && body(c));
+    oldStyle = false;
     switch (n.t) {
       case 'preproc_include': {
         const p = field(n, 'path');
@@ -402,7 +418,12 @@ export function walkC(root, x) {
         return func(n, null);
       case 'using_declaration': {
         const q = n.k.find((c) => c.t === 'qualified_identifier');
-        if (q && x.text(field(q, 'scope')) === 'std') x.f.library.add(x.text(field(q, 'name'))); // using std::swap
+        if (q && x.text(field(q, 'scope')) === 'std')
+          x.f.library.add(x.text(field(q, 'name'))); // using std::swap
+        else if (q) {
+          x.f.used.set(x.text(field(q, 'name')), x.text(field(q, 'scope')));
+          body(q);
+        }
         return;
       }
       case 'namespace_definition': {
@@ -482,9 +503,11 @@ export function walkC(root, x) {
             continue;
           }
 
-          const s = define(x.text(i), 'var', n, i);
-          if (isStatic(n)) x.f.priv.add(x.text(i));
           const v = d.t === 'init_declarator' && field(d, 'value');
+          oldStyle = !cpp && v?.t === 'argument_list' && !x.text(n).endsWith(';');
+          const s = define(x.text(i), oldStyle ? 'func' : 'var', n, i);
+          if (isStatic(n)) x.f.priv.add(x.text(i));
+          if (oldStyle) continue;
           if (v) x.within(s, () => body(v));
         }
         return;
@@ -519,6 +542,11 @@ export function walkC(root, x) {
           : x.want(n, { tag: true, within: classes() });
       case 'namespace_identifier':
         return;
+      case 'type_definition': // of a function
+        body(field(n, 'type'));
+        for (const d of fields(n, 'declarator'))
+          if (declName(d)) x.scope.set(`<${x.text(declName(d))}>`, (!isFunc(d) && typeOf(field(n, 'type'))) || OTHER);
+        return undefined;
       case 'alias_declaration':
         body(field(n, 'type'));
         return x.scope.set(`<${x.text(field(n, 'name'))}>`, typeOf(field(n, 'type')) || OTHER);
@@ -533,12 +561,15 @@ export function walkC(root, x) {
       case 'for_statement':
       case 'for_range_loop':
       case 'lambda_expression':
+      case 'catch_clause':
         return x.scoped(() => {
           if (n.t === 'for_range_loop') locals(n);
-          const ps = n.t === 'lambda_expression' && field(field(n, 'declarator') || NOTHING, 'parameters');
-          for (const p of (ps || NOTHING).k) {
-            const d = declName(field(p, 'declarator'));
-            if (d) x.scope.set(x.text(d), typeName(p) || OTHER);
+          if (n.t === 'catch_clause') parameters(field(n, 'parameters'));
+          if (n.t === 'lambda_expression') {
+            for (const c of (field(n, 'captures') || NOTHING).k)
+              // [count = 0]
+              if (c.t === 'lambda_capture_initializer') x.scope.set(x.text(field(c, 'left')), valueType(field(c, 'right')));
+            parameters(field(field(n, 'declarator') || NOTHING, 'parameters'));
           }
           each(n, body);
         });
@@ -567,6 +598,7 @@ export function walkC(root, x) {
         if (m.t === 'qualified_identifier') {
           if (x.text(s) === 'std') return typeArguments(m); // std::char_traits<Foo>::int_type
           if (s?.t === 'template_type') body(s);
+          if (n === naming) naming = m; // void a::B::c() { }
           return body(m);
         }
         if (n === naming) return s?.t === 'namespace_identifier' ? x.want(s, { tag: true }) : body(s);

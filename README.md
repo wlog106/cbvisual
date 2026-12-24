@@ -71,9 +71,9 @@ some of these packages for every change:
 | TypeScript, JavaScript | the TypeScript checker | zod, RxJS, Svelte, ESLint and 5 more | 99.4% | 95.5% |
 | Python | pyright | httpx, Jinja, Rich, Scrapy, Flask, Requests | 99.8% | 96.0% |
 | Rust | rustdoc | regex, jiff, winnow, bytes, hashbrown and 6 more | 99.9% | 92.2% |
-| Java | javac | Guava, Jackson, Gson, Commons Collections and 2 more | 99.9% | 93.2% |
+| Java | javac | Guava, Jackson, Gson, Commons Collections and 2 more | 99.9% | 93.4% |
 | C | libclang | libgit2, zstd, Lua, zlib, nanoMODBUS | 96.7% | 95.0% |
-| C++ | libclang | LevelDB, double-conversion, spdlog, nlohmann/json | 96.8% | 87.2% |
+| C++ | libclang | LevelDB, double-conversion, spdlog, nlohmann/json | 96.8% | 87.3% |
 
 In C and C++, most of the wrong ones point into another `#if` branch than the build that they were compared with.
 LevelDB and double-conversion, which have few of them, reach 99.9%. Mistakes found in these packages were mended, so

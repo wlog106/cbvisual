@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { changedLines, likeness } from './diff.js';
+import { changedLines, likeness, linesOf } from './diff.js';
 
 const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat'];
 
@@ -60,16 +60,22 @@ function readObjects(root, ids) {
   return found;
 }
 
+/** The commit to compare with, or null when there is no such revision. */
+export function baseOf(root, since) {
+  if (since.startsWith('-')) return null; // an option, not a revision
+  // From where this branch left the other one, so that its newer commits do not count as ours.
+  return (
+    word(git(root, ['merge-base', since, 'HEAD'])) || word(git(root, ['rev-parse', '--verify', '--quiet', `${since}^{commit}`]))
+  );
+}
+
 /**
  * Lines that differ between a revision and the files on disk.
  * @returns {{ since: string, base: string, files: Map<string, [number, number][]>, removed: string[] } | null}
  * ranges of 0-based lines, both ends included, in the files as they are now
  */
 export function changesSince(root, since) {
-  if (since.startsWith('-')) return null; // an option, not a revision
-  // From where this branch left the other one, so that its newer commits do not count as ours.
-  const base =
-    word(git(root, ['merge-base', since, 'HEAD'])) || word(git(root, ['rev-parse', '--verify', '--quiet', `${since}^{commit}`]));
+  const base = baseOf(root, since);
   if (!base) return null;
   const before = treeOf(root, base);
   const files = new Map();
@@ -105,29 +111,54 @@ export function changesSince(root, since) {
   return { since, base: base.slice(0, 7), files, removed: [...gone.keys()] };
 }
 
-const MOST_PAIRS = 20_000; // compared to find renamed files
+const MOST_WORK = 5_000_000; // lines compared to find files that were renamed and changed
 
 /** Files that are new and yet much like one that is gone: [new path, old path]. */
 function renames(root, gone, added) {
-  const type = (f) => path.extname(f);
-  const types = new Set([...added.keys()].map(type));
-  const from = [...gone].filter(([f]) => types.has(type(f)));
-  if (!from.length || from.length * added.size > MOST_PAIRS) return [];
-  const old = readObjects(root, [...new Set(from.map(([, id]) => id))]);
-  const pairs = [];
-  for (const [was, id] of from) {
-    const before = old.get(id)?.toString() ?? '';
-    for (const [file, now] of added) {
-      if (type(file) !== type(was)) continue;
-      const alike = objectId(now, id.length) === id ? 2 : likeness(before, now.toString());
-      if (alike >= 0.5) pairs.push([alike, file, was]);
-    }
+  if (!gone.size || !added.size) return [];
+  const found = [];
+  const left = new Set(added.keys());
+  const take = (file, was) => {
+    left.delete(file);
+    lost.delete(was);
+    found.push([file, was]);
+  };
+  const lost = new Map(gone);
+  // The same content under another name.
+  const byId = new Map();
+  for (const [was, id] of gone) byId.set(id, [...(byId.get(id) || []), was]);
+  const { length } = gone.values().next().value;
+  for (const [file, now] of added) {
+    const all = byId.get(objectId(now, length)) || [];
+    const at = Math.max(
+      0,
+      all.findIndex((was) => path.basename(was) === path.basename(file)),
+    );
+    if (all.length) take(file, all.splice(at, 1)[0]);
   }
-  const done = new Set();
-  return pairs
-    .sort((a, b) => b[0] - a[0])
-    .filter(([, file, was]) => !done.has(`+${file}`) && !done.has(`-${was}`) && done.add(`+${file}`) && done.add(`-${was}`))
-    .map(([, file, was]) => [file, was]);
+  // Much the same content: files that kept their names first, for there may be too many to compare them all.
+  const kind = new Map();
+  for (const was of lost.keys())
+    for (const key of [path.basename(was), `*${path.extname(was)}`]) kind.set(key, [...(kind.get(key) || []), was]);
+  const olds = left.size ? readObjects(root, [...new Set(lost.values())]) : new Map();
+  const texts = new Map();
+  const text = (key, content) => texts.get(key) || texts.set(key, linesOf(content.toString())).get(key);
+  let work = 0;
+  for (const keyOf of [(f) => path.basename(f), (f) => `*${path.extname(f)}`]) {
+    const pairs = [];
+    for (const file of left)
+      for (const was of kind.get(keyOf(file)) || []) {
+        const old = lost.has(was) && olds.get(lost.get(was));
+        const now = added.get(file);
+        if (!old || work > MOST_WORK || old.length > 2 * now.length || now.length > 2 * old.length) continue;
+        const [a, b] = [text(`-${was}`, old), text(`+${file}`, now)];
+        work += a.size + 10;
+        const alike = likeness(a, b);
+        if (alike >= 0.5) pairs.push([alike, file, was]);
+      }
+    for (const [, file, was] of pairs.sort((a, b) => b[0] - a[0])) if (left.has(file) && lost.has(was)) take(file, was);
+  }
+  return found;
 }
 
 function objectId(content, length) {

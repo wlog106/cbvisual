@@ -4,6 +4,9 @@ import { lineIndex, Unreadable } from './parse.js';
 export const KINDS = ['func', 'method', 'type', 'interface', 'const', 'var', 'macro', 'class'];
 
 export class Table {
+  /** In tests a fault in an analyser is an error. For everybody else it costs the arrows of one file. */
+  static isStrict = false;
+
   constructor(files) {
     this.files = files;
     files.forEach((f, i) => {
@@ -27,7 +30,8 @@ export class Table {
       if (e instanceof Unreadable) this.partly.set(file, e.message);
       else if (e instanceof RangeError)
         this.partly.set(file, 'nested too deeply'); // deeper than the stack is
-      else throw e;
+      else if (Table.isStrict) throw e;
+      else this.partly.set(file, `cbvisual stumbled over it: ${e.message}`);
       return undefined;
     }
   }

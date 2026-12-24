@@ -86,12 +86,32 @@ test('a file that was renamed is not all new', () =>
   ));
 
 test('two long texts with nothing in common are compared without much memory', () => {
-  const text = (name) => Array.from({ length: 6000 }, (_, i) => `${name}${i}`).join('\n');
-  const before = process.memoryUsage().arrayBuffers;
-  const ranges = changedLines(text('a'), text('b'));
-  assert.deepEqual(ranges, [[0, 5999]]);
-  assert.ok(process.memoryUsage().arrayBuffers - before < 150e6);
+  const code = `
+    import { changedLines } from ${JSON.stringify(new URL('../src/diff.js', import.meta.url).href)};
+    const text = (name) => Array.from({ length: 6000 }, (_, i) => name + i).join('\\n');
+    console.log(JSON.stringify(changedLines(text('a'), text('b'))));`;
+  const out = execFileSync(process.execPath, ['--max-old-space-size=64', '--input-type=module', '-e', code], {
+    encoding: 'utf8',
+  });
+  assert.equal(out.trim(), '[[0,5999]]');
 });
+
+test('a folder that was moved is found at once, however large', () =>
+  withProject({}, (dir) => {
+    fs.mkdirSync(path.join(dir, 'old'));
+    const body = (i, n) => Array.from({ length: n }, (_, k) => `line ${i} number ${k} of this file`).join('\n');
+    for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(dir, `old/f${i}.c`), body(i, 800));
+    run(dir, 'init', '-qb', 'main');
+    commit(dir, 'one');
+    fs.renameSync(path.join(dir, 'old'), path.join(dir, 'new'));
+    for (let i = 0; i < 20; i++) fs.appendFileSync(path.join(dir, `new/f${i}.c`), '\nmore of it');
+    const started = Date.now();
+    const c = changesSince(dir, 'main');
+    assert.ok(Date.now() - started < 5000, `${Date.now() - started} ms`);
+    assert.deepEqual(c.removed, []);
+    assert.equal(c.files.size, 20);
+    assert.deepEqual(c.files.get('new/f3.c'), [[800, 800]]);
+  }));
 
 test('the lines called new are exactly the ones a diff would need', () => {
   const next = random(5);

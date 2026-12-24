@@ -84,6 +84,7 @@ class Ctx {
     f.defs = new Map(); // in C: name -> all its definitions, in the order of the file
     f.overloads = new Map(); // "Type.method", or ".function" -> [{ id, least, most }] numbers of arguments
     f.sameAs = new Map(); // type -> the type that it is another name for
+    f.used = new Map(); // C++: using a::Foo makes Foo the one of a
     f.library = new Set(); // names taken from the standard library: using std::swap
     f.unclear = new Set(); // 'Type.method' written several times, for several traits
     f.rare = new Set(); // Rust: definitions that only a tool sees, #[cfg(miri)]
@@ -107,6 +108,7 @@ class Ctx {
   def(name, kind, node, nameNode, owner = null) {
     const { top } = this.f;
     const id = this.table.def(this.f, name, kind, node, nameNode, owner ? (top.get(owner) ?? -1) : -1);
+    this.table.syms[id].space = this.space?.path || '';
     // Of several definitions the last one counts, but in Rust they are for different #[cfg]:
     // there the first, unless it is for a tool such as miri.
     if (this.f.lang === 'rust' && isForTools(node, this)) this.f.rare.add(id);
@@ -128,7 +130,8 @@ class Ctx {
   }
   /** Read a module or namespace that is written inside the file. */
   inSpace(name, fn) {
-    this.space = { name, top: new Map(), up: this.space };
+    const path = [this.space?.path, name].filter(Boolean).join('::');
+    this.space = { name, path, top: new Map(), up: this.space };
     this.f.spaces.push(this.space);
     fn();
     this.space = this.space.up;

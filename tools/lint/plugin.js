@@ -141,7 +141,9 @@ const nullIsNotAnId = {
   meta: { type: 'problem', schema: [], messages: { id: 'null >= 0 is true. Use found(id)' } },
   create(context) {
     return {
-      "BinaryExpression[operator='>='][left.type='Identifier'][right.value=0]"(node) {
+      ':matches(BinaryExpression[operator=">="][right.value=0], BinaryExpression[operator="<="][left.value=0])'(node) {
+        const id = node.operator === '>=' ? node.left : node.right;
+        if (!/^(Identifier|MemberExpression|CallExpression)$/.test(id.type)) return;
         // Counting down is fine, and so is the helper itself.
         if (node.parent.type === 'ForStatement' || node.parent.left?.callee?.property?.name === 'isInteger') return;
         context.report({ node, messageId: 'id' });

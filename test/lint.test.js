@@ -70,11 +70,6 @@ run(
 
 run(
   'null-is-not-an-id',
-  [
-    'for (let i = 9; i >= 0; i--) f(i)',
-    'if (found(id)) f()',
-    'const found = (id) => Number.isInteger(id) && id >= 0',
-    'if (list.at >= 0) f()',
-  ],
-  ['if (id >= 0) f()', 'const x = id >= 0 ? 1 : 2'],
+  ['for (let i = 9; i >= 0; i--) f(i)', 'if (found(id)) f()', 'const found = (id) => Number.isInteger(id) && id >= 0'],
+  ['if (id >= 0) f()', 'const x = id >= 0 ? 1 : 2', 'if (0 <= id) f()', 'if (sym.parent >= 0) f()', 'if (this.find(x) >= 0) f()'],
 );

@@ -43,7 +43,8 @@ npm test              # languages, layout, colours, text, command line
 npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed, live map (needs Chromium)
 ```
 
-A wrong or missing arrow becomes a case in `test/resolution.test.js`. How right the arrows are is measured against the
+A wrong or missing arrow becomes a case in `test/resolution.test.js`; `check()` there also reads the files in reverse,
+for their order must not matter. How right the arrows are is measured against the
 compilers: `tools/compare-go.js` for Go, `tools/accuracy/run.js` for the others. The commands are at the
 top of each. CI fails below their limits; raise the limits when the numbers go up.
 
