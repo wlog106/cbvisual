@@ -5,6 +5,7 @@ import { SKIP, each, found } from './walk.js';
 
 const NOTHING = { k: [] };
 const OTHER = { other: true }; // a type known not to be a class of the repository
+const INNER = /^(detail|internal|impl)$/; // namespaces, though a class may be called that
 const SMART = /^(unique_ptr|shared_ptr|weak_ptr|optional|reference_wrapper|atomic)$/; // reached through with -> or *
 
 export function walkC(root, x) {
@@ -40,6 +41,15 @@ export function walkC(root, x) {
       old.kind !== 'proto' &&
       (old.live > sym.live || (isType && old.kind === 'func') || (special && !old.special) || (ahead && !old.ahead));
     tops.forEach((top, i) => stays(before[i]) && top.set(name, before[i].id));
+    // Namespaces mean nothing to macros. Other names stay with the file, unless that one is not compiled.
+    const first = syms[x.f.top.get(name)];
+    if (
+      x.space &&
+      first !== sym &&
+      !stays(first) &&
+      (kind === 'macro' ? first.kind === 'macro' : first.live === 0 && sym.live > 0)
+    )
+      x.f.top.set(name, id);
     return id;
   };
 
@@ -314,6 +324,7 @@ export function walkC(root, x) {
     const name = x.text(nm.t === 'template_type' ? nm.k[0] : nm);
     const isSpecial = nm.t === 'template_type'; // template <> struct hash<Foo>
     const id = define(name, n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { special: isSpecial });
+    if (isSpecial) x.within(id, () => typeArguments(nm));
     if (outer) {
       x.member(outer, name, id);
       x.table.syms[id].recv = outer;
@@ -338,13 +349,17 @@ export function walkC(root, x) {
           if (m.t === 'function_definition') func(m, name);
           else if (/^(alias_declaration|type_definition)$/.test(m.t)) top(m, name);
           else if (m.t === 'template_declaration') {
-            const inner = m.k.find((c) => /^(function_definition|alias_declaration|(class|struct|union)_specifier)$/.test(c.t));
+            const inner = m.k.find((c) =>
+              /^(function_definition|alias_declaration|(field_)?declaration|(class|struct|union)_specifier)$/.test(c.t),
+            );
             x.scoped(() => {
               typeParams(m);
               each(field(m, 'parameters') || NOTHING, body);
               if (inner?.t === 'function_definition') func(inner, name);
               else if (inner?.t === 'alias_declaration') top(inner, name);
-              else if (inner) nestedType(inner, m, name);
+              else if (/declaration$/.test(inner?.t)) {
+                for (const d of fields(inner, 'declarator')) if (isFunc(d) && declName(d)) announce(inner, d, declName(d), name);
+              } else if (inner) nestedType(inner, m, name);
             });
           } else if (m.t === 'field_declaration') {
             const ty = typeName(m);
@@ -493,7 +508,9 @@ export function walkC(root, x) {
           if (!i) continue;
           const fd = d.t !== 'init_declarator' && isFunc(d);
           if (fd && !isPointer(fd)) {
-            const s = x.def(x.text(i.t === 'qualified_identifier' ? i.k[i.k.length - 1] : i), 'proto', n, i);
+            const name = x.text(i.t === 'qualified_identifier' ? i.k[i.k.length - 1] : i);
+            const s = x.def(name, 'proto', n, i);
+            if (cpp && i.t === 'identifier') noteArity(s, null, name, fd);
             x.within(s, () => body(field(fd, 'parameters')));
             continue;
           }
@@ -526,6 +543,7 @@ export function walkC(root, x) {
         if (!SKIP.has(n.t)) body(n);
     }
   };
+  let path = ''; // of a::b::c, what was read already
   const body = (n) => {
     if (!n || SKIP.has(n.t)) return;
     switch (n.t) {
@@ -590,25 +608,40 @@ export function walkC(root, x) {
         if (t) body(t);
         const d = field(n, 'declarator');
         if (d) declSizes(d);
-        return;
+        return body(field(n, 'default_value'));
       }
       case 'qualified_identifier': {
         const s = field(n, 'scope'),
           m = field(n, 'name');
         if (m.t === 'qualified_identifier') {
           if (x.text(s) === 'std') return typeArguments(m); // std::char_traits<Foo>::int_type
-          if (s?.t === 'template_type') body(s);
-          if (n === naming) naming = m; // void a::B::c() { }
-          return body(m);
+          if (n === naming) {
+            if (s?.t === 'template_type') body(s);
+            naming = m; // void a::B::c() { }
+            return body(m);
+          }
+          const before = path;
+          if (s?.t === 'template_type' || (s && x.scope.get(`<${x.text(s)}>`) !== undefined)) body(s);
+          else if (s) {
+            if (!INNER.test(x.text(s))) x.want(s, before ? { ns: before, isScope: true } : { tag: true, within: classes() });
+            path = `${before && `${before}::`}${x.text(s)}`;
+          }
+          body(m);
+          path = before;
+          return undefined;
         }
+        const around = path && `${path}::`;
+        path = '';
         if (n === naming) return s?.t === 'namespace_identifier' ? x.want(s, { tag: true }) : body(s);
         const local = s && x.scope.get(`<${x.text(s)}>`); // a type parameter, or a type of this function
-        if (local !== undefined && s) return x.want(m, { type: local }, undefined, argsOf(m));
+        typeArguments(m);
+        if (local !== undefined && s) return x.want(plain(m), { type: local }, undefined, argsOf(m));
         if (s) {
-          x.want(m.t === 'template_function' ? m.k[0] : m, { ns: x.text(s).replace(/<[\s\S]*$/, '') }, undefined, argsOf(m));
-          if (x.text(s) === 'std') typeArguments(m);
-          else if (s.t === 'template_type') body(s);
-          else if (!/^(detail|internal|impl)$/.test(x.text(s))) x.want(s, { tag: true, within: classes() });
+          x.want(plain(m), { ns: around + x.text(s).replace(/<[\s\S]*$/, '') }, undefined, argsOf(m));
+          if (x.text(s) === 'std') return undefined;
+          if (s.t === 'template_type') body(s);
+          else if (!INNER.test(x.text(s)))
+            x.want(s, around ? { ns: around.slice(0, -2), isScope: true } : { tag: true, within: classes() });
         }
         return;
       }
@@ -618,8 +651,15 @@ export function walkC(root, x) {
         body(o);
         if (n.p.t !== 'call_expression' || n.p.k[0] !== n || !m) return;
         const t = valueType(o);
-        if (t) x.want(m, { type: t }, undefined, argsOf(m));
+        typeArguments(m);
+        if (t) x.want(plain(m), { type: t }, undefined, argsOf(m));
         return;
+      }
+      case 'field_initializer': {
+        // : Base(1), field(2)
+        const cls = clsOf(x.scope);
+        if (cls && n.k[0]) x.want(plain(n.k[0]), { baseOf: cls });
+        return each(n, body);
       }
       case 'field_identifier':
       case 'field_designator':
@@ -638,6 +678,8 @@ export function walkC(root, x) {
         each(n, body);
     }
   };
+  /** make<Foo> without what is in the angle brackets. */
+  const plain = (n) => (/^template_/.test(n.t) ? n.k[0] : n);
   const typeArguments = (n) => each(n, (c) => (c.t === 'template_argument_list' ? body(c) : typeArguments(c)));
   const declSizes = (d) => {
     for (const c of d.k)

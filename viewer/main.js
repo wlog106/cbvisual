@@ -216,7 +216,6 @@ class App {
     view.tie = pair && !('steps' in pair) ? { a: pair.from, b: pair.to } : null;
     view.selected = node;
     view.hint = view.hover = view.over = null;
-    this.keys?.say(node);
     this.showCard();
     this.writeAddress();
     view.redraw();
@@ -224,6 +223,7 @@ class App {
   showCard() {
     clearTimeout(this.cardTimer);
     this.panel.show(this.view.selected || this.place);
+    this.keys.say();
   }
   /** Select a node and fly to it, or to a line of it. */
   go(n, line = n.type === 'sym' ? n.line : null) {
@@ -558,7 +558,8 @@ class App {
     const picked = view.selected;
     if (picked && this.sees(picked)) {
       const r = view.cam.rect(picked);
-      if (isPart(picked, place) || (isPart(place, picked) && r.w <= view.cam.w && r.h <= view.cam.h)) place = picked;
+      const isBeside = picked.type === 'sym' && place.type === 'sym' && picked.file === place.file;
+      if (isBeside || isPart(picked, place) || (isPart(place, picked) && r.w <= view.cam.w && r.h <= view.cam.h)) place = picked;
     }
     const chain = [];
     for (let n = place; n; n = holderOf(n)) chain.unshift(n);
@@ -586,6 +587,7 @@ class App {
     write(chain);
     for (let from = 2; from < chain.length && box.scrollWidth > box.clientWidth + 1; from++)
       write([chain[0], null, ...chain.slice(from)]);
+    if (chain.length > 1 && box.scrollWidth > box.clientWidth + 1) write([null, chain.at(-1)]);
   }
 
   bind() {

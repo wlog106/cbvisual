@@ -2,7 +2,7 @@
 // settled inside the file are queued as "wants" and resolved once all files have been read.
 // The rule throughout: a missing arrow is better than a wrong one.
 import { countErrors, parse } from '../parse.js';
-import { Branches, hideMacroWords, joinStatements, macrosDefinedIn, plainTemplates } from './preprocessor.js';
+import { Branches, hideMacroWords, joinStatements, macrosDefinedIn, plainDefines, plainTemplates } from './preprocessor.js';
 import { World } from './resolve.js';
 import { FAMILY } from './walk.js';
 import { walkC } from './c.js';
@@ -32,7 +32,7 @@ class Scope {
 function parseC(f, world, ctx) {
   const isCpp = f.lang === 'cpp';
   const note = (name, s) => ctx.want({ s, e: s + name.length }, undefined, name);
-  const joined = joinStatements(f, world.branches, world.defined, note);
+  const joined = plainDefines(joinStatements(f, world.branches, world.defined, note));
   const src = hideMacroWords(joined, world.defined, note, isCpp);
   // Where the parser fails, it may do better on a text that hides more, or less. What it makes of a
   // long file that it cannot read as a whole is a matter of luck.

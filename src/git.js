@@ -10,17 +10,28 @@ import { changedLines, likeness, linesOf } from './diff.js';
 
 const SAFE = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat'];
 
-/** Output of a git command, or null when it fails (no git, not a checkout, unknown revision). */
-function git(root, args, input = '') {
+// The folder that was asked for decides which repository this is about, and not a hook or a script
+// that we were started from: GIT_DIR and its like would have git answer for another one.
+const KEEP = /^GIT_(CONFIG|EXEC_PATH|CEILING_DIRECTORIES|DISCOVERY)/;
+const surroundings = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') || KEEP.test(k)));
+
+/** Output of a git command, or null when it fails (no git, not a checkout, unknown revision). `fine` are other exit codes. */
+function git(root, args, input = '', fine = []) {
   try {
     return execFileSync('git', [...SAFE, '-C', root, ...args], {
       input,
       stdio: ['pipe', 'pipe', 'ignore'],
       maxBuffer: 1 << 30,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1' },
+      env: {
+        ...surroundings(),
+        GIT_OPTIONAL_LOCKS: '0',
+        GIT_TERMINAL_PROMPT: '0',
+        GIT_NO_LAZY_FETCH: '1',
+        GIT_ALLOW_PROTOCOL: 'none', // for a git that does not know the line above
+      },
     });
-  } catch {
-    return null;
+  } catch (e) {
+    return fine.includes(e.status) ? e.stdout : null;
   }
 }
 const word = (out) => out?.toString().trim() || null;
@@ -50,18 +61,47 @@ export function isCheckout(root) {
   }
 }
 
-/** Those of the files below root that a .gitignore there names, although root is no checkout. */
+/** Those of the files below root that a .gitignore there names, although root is no checkout; null if git cannot say. */
 export function ignoredAmong(root, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbvisual-'));
   try {
     // An empty repository somewhere else, looking at root: git reads the rules, nothing is written there.
     git(dir, ['init', '-q', '--bare', dir]);
     const at = [`--git-dir=${dir}`, `--work-tree=${path.resolve(root)}`];
-    const out = git(root, [...at, 'check-ignore', '--no-index', '--stdin', '-z'], files.join('\0'));
-    return new Set(out ? paths(out) : []);
+    // ./ because a name such as :!a.py means something else to git, and 1 is its way to say none.
+    const names = files.map((f) => `./${f}`).join('\0');
+    const out = git(root, [...at, 'check-ignore', '--no-index', '--stdin', '-z'], names, [1]);
+    return out && new Set(paths(out).map((f) => f.slice(2)));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Tracked files that a sparse checkout leaves out. They are not gone. */
+function listSparse(root) {
+  const out = git(root, ['ls-files', '-z', '-t', '--cached']);
+  return out ? paths(out).flatMap((l) => (l.startsWith('S ') ? [l.slice(2)] : [])) : [];
+}
+
+/**
+ * A test for paths below root that lead out of it: `d/a.py` where the folder d was replaced by a
+ * link to somewhere else. Git still tracks the file, but what is read there is another one.
+ */
+export function strays(root) {
+  const known = new Map([['', false]]);
+  const isLinked = (dir) => {
+    if (!known.has(dir)) {
+      let is = isLinked(dir.slice(0, Math.max(0, dir.lastIndexOf('/'))));
+      try {
+        is ||= fs.lstatSync(path.join(root, dir)).isSymbolicLink();
+      } catch {
+        // Gone; reading the file will say so.
+      }
+      known.set(dir, is);
+    }
+    return known.get(dir);
+  };
+  return (file) => isLinked(file.slice(0, Math.max(0, file.lastIndexOf('/'))));
 }
 
 export function headOf(root) {
@@ -115,8 +155,10 @@ export function changesSince(root, since, listed = listTracked(root) || []) {
   const files = new Map();
   const differ = new Map();
   const added = new Map();
-  const present = new Set();
+  const present = new Set(listSparse(root));
+  const isStray = strays(root);
   for (const file of listed) {
+    if (isStray(file)) continue;
     let now;
     try {
       const at = path.join(root, file);

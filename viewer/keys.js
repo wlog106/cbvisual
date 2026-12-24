@@ -1,15 +1,24 @@
 // Going around the boxes with the keyboard, telling a screen reader where one is, and the list of keys.
 import { $, h } from './dom.js';
+import { between } from './relations.js';
 import { fullName } from './search.js';
 
-const outOf = (n) => (n.type !== 'sym' ? n.parent : n.file.syms.find((s) => s.id === n.up) || n.file);
+const SMALLEST = 8; // a box that is less high than this, in pixels, cannot be made out
+
+/** Who holds whom in a file: { up, rows }. Files can have thousands of symbols, so it is found out once. */
+function familyOf(f) {
+  if (f.family) return f.family;
+  const byId = new Map(f.syms.map((s) => [s.id, s]));
+  const up = new Map(f.syms.map((s) => [s, byId.get(s.up) || f]));
+  const rows = new Map();
+  for (const s of f.syms.toSorted((a, b) => a.l0 - b.l0)) rows.set(up.get(s), [...(rows.get(up.get(s)) || []), s]);
+  return (f.family = { up, rows });
+}
+const outOf = (n) => (n.type !== 'sym' ? n.parent : familyOf(n.file).up.get(n));
 
 /** What is directly inside a box, in the order of the map, or of the text. */
 export function insideOf(n) {
-  if (n.type === 'dir') return n.kids;
-  const all = (n.type === 'sym' ? n.file : n).syms;
-  const up = n.type === 'sym' ? n.id : -1;
-  return all.filter((s) => (n.type === 'sym' ? s.up === up : outOf(s) === n)).sort((a, b) => a.l0 - b.l0);
+  return n.type === 'dir' ? n.kids : familyOf(n.type === 'sym' ? n.file : n).rows.get(n) || [];
 }
 
 export class Keys {
@@ -17,7 +26,6 @@ export class Keys {
     this.app = app;
     this.sheet = $('keys');
     this.sheet.addEventListener('click', (e) => e.target === this.sheet && this.sheet.close()); // beside it
-    this.said = null;
   }
 
   /** Select the box before or after the selected one. False when there is none: the key is not ours then. */
@@ -33,16 +41,16 @@ export class Keys {
     app.select(next);
     if (wasClose) view.fly(view.cam.viewOf(next));
     else this.show(next);
-    app.map.focus({ preventScroll: true });
+    this.toMap();
     return true;
   }
   /** Go to what is selected; once there, to the first thing inside. */
   enter() {
     const { app } = this;
     const n = app.view.selected;
-    const first = insideOf(n || app.place)[0];
-    if (n && (!first || !this.isAt(n))) app.go(n);
-    else if (first) {
+    const first = insideOf(n || app.place)[0] || (n ? null : app.place);
+    if (n && !this.isAt(n)) app.go(n);
+    else if (first && first !== app.root) {
       app.select(first);
       this.show(first);
     }
@@ -62,7 +70,7 @@ export class Keys {
     const [tx, ty, tk] = cam.viewOf(n);
     return Math.abs(k / tk - 1) < 0.02 && Math.hypot(x - tx, y - ty) * k < 4;
   }
-  /** Bring a box into view with what is around it, if some of it is outside. */
+  /** Bring a box into view with what is around it, unless one can see it already. */
   show(n) {
     const { view } = this.app;
     const { cam } = view;
@@ -70,15 +78,34 @@ export class Keys {
     const b = cam.boxOf(n);
     const [left, top] = [(b.x - x) * k + cam.w / 2, (b.y - y) * k + cam.h / 2];
     const { l, t, r, b: below } = cam.inset;
-    const isSeen = left >= l && top >= t && left + b.w * k <= cam.w - r && top + b.h * k <= cam.h - below;
-    if (!isSeen) view.fly(cam.viewOf(n.type === 'sym' ? n : outOf(n)));
+    const [right, bottom] = [left + b.w * k, top + b.h * k];
+    const over = this.app.minimap.rect;
+    const isUnder = over && right > over.left && left < over.right && bottom > over.top && top < over.bottom;
+    const isInside = left >= l && top >= t && right <= cam.w - r && bottom <= cam.h - below;
+    if (!isInside || isUnder || b.h * k < SMALLEST) view.fly(cam.viewOf(n.type === 'sym' ? n : outOf(n)));
+  }
+
+  /** To the panel, which is about what is selected; back again with `toMap`. */
+  toPanel() {
+    this.app.fold(false);
+    $('card').querySelector('h1')?.focus();
+  }
+  toMap() {
+    this.app.map.focus({ preventScroll: true });
   }
 
   /** For those who hear the map: what is selected, how large it is and what it is tied to. */
-  say(n) {
-    if (n === this.said) return;
-    this.said = n;
-    $('say').textContent = n ? this.about(n) : '';
+  say() {
+    const { view, pair, words } = this.app;
+    const text = view.selected ? this.about(view.selected) : pair ? this.aboutPair(pair, words) : '';
+    // A live map draws everything anew at every change. Only news is worth hearing.
+    if ($('say').textContent !== text) $('say').textContent = text;
+  }
+  aboutPair({ from, to, steps }, words) {
+    const [a, b] = [from, to].map((n) => (n.type === 'sym' ? fullName(n) : n.name));
+    if (steps) return [words.pathNote(a, b), words.steps(steps.length)].join(words.comma);
+    if (steps === null) return words.noPath(a, b);
+    return words.arrowNote(between(this.app.graph, from, to).total, a, b);
   }
   about(n) {
     const { app } = this;
@@ -120,6 +147,5 @@ export class Keys {
         words.keyList.map(([keys, what]) => h('div', {}, h('dt', {}, keysOf(keys)), h('dd', {}, what))),
       ),
     );
-    this.said = null;
   }
 }

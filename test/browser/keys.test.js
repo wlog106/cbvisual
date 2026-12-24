@@ -117,6 +117,7 @@ test('the small map appears deep inside, shows where, and leads elsewhere', () =
       });
     const near = ([x, y], [a, b]) => Math.hypot(x - a, y - b) < 0.03;
     const scale = await page.evaluate(() => cbv.view.cam.k);
+    await page.waitForTimeout(400); // a click right after it appeared was meant for the map
     await page.mouse.click(box.x + box.width * 0.25, box.y + box.height * 0.75);
     await page.settle();
     assert.ok(near(await middle(), [0.25, 0.75]), `${await middle()}`);
@@ -161,4 +162,149 @@ test('text of a repository cannot run, even if it became markup', () =>
       return { ran: self.ran, said: [...new Set(said)].sort() };
     });
     assert.deepEqual(refused, { ran: undefined, said: ['connect-src', 'img-src', 'script-src-attr', 'script-src-elem'] });
+  }));
+
+test('to the panel and back without losing the box, and a ring around what has the focus', () =>
+  open({}, async (page) => {
+    const ring = () => page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle);
+    await press(page, 'Tab');
+    assert.deepEqual([await focused(page), await ring()], ['map', 'solid']);
+    await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/camera.js')));
+    await press(page, 'i');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'camera.js');
+    await press(page, 'Tab');
+    assert.match(await page.evaluate(() => document.activeElement.textContent), /Find a path/);
+    await press(page, 'Escape');
+    assert.deepEqual([await focused(page), await picked(page)], ['map', 'viewer/camera.js']);
+    await press(page, 'Escape');
+    assert.equal(await picked(page), null);
+  }));
+
+test('Enter where there is nothing inside changes nothing, and history stays', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'smooth')));
+    await page.settle();
+    const past = () => page.evaluate(() => cbv.past.length);
+    const before = await past();
+    await press(page, 'Enter', 'Enter');
+    assert.equal(await past(), before);
+    await press(page, 'Escape', 'Enter');
+    assert.notEqual(await picked(page), null, 'with nothing selected, the place one is in');
+  }));
+
+test('what is spoken is news, in the right language, also for paths and arrows', () =>
+  open({}, async (page) => {
+    const said = () => page.textContent('#say');
+    await page.evaluate(() => {
+      self.times = 0;
+      new MutationObserver(() => self.times++).observe(document.getElementById('say'), { childList: true });
+      cbv.select(cbv.graph.files.find((f) => f.path === 'src/parse.js'));
+    });
+    const first = await said();
+    await page.evaluate(() => {
+      for (let i = 0; i < 3; i++) cbv.update(cbv.graph.model);
+    });
+    assert.deepEqual([await said(), await page.evaluate(() => self.times)], [first, 1], 'an update without news');
+    await page.evaluate(() => cbv.setClass(1, true));
+    assert.notEqual(await said(), first, 'tests use it as well');
+    await page.evaluate(() => cbv.setLanguage('zh'));
+    assert.match(await said(), /^檔案 parse\.js/);
+    await page.evaluate(() => {
+      const file = (p) => cbv.graph.files.find((f) => f.path === p);
+      cbv.setLanguage('en');
+      cbv.trace(file('bin/cbvisual.js'), file('src/parse.js'));
+    });
+    assert.match(await said(), /^How cbvisual\.js reaches parse\.js, \d+ steps$/);
+    await page.evaluate(() => cbv.trace(cbv.pair.to, cbv.pair.from));
+    assert.match(await said(), /^Nothing in parse\.js leads to cbvisual\.js/);
+    await page.evaluate(() => cbv.showArrow(...cbv.root.areaLinks[0]));
+    assert.match(await said(), /references? from/);
+  }));
+
+for (const size of ['desktop', 'laptop', 'edge']) {
+  test(`${size}: stepping through a file, each name can be seen and stands in the breadcrumbs`, () =>
+    open({ size }, async (page) => {
+      const bad = await page.evaluate(async () => {
+        const out = [];
+        const frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        cbv.go(cbv.graph.files.find((f) => f.path === 'viewer/panel.js'));
+        cbv.keys.enter();
+        do {
+          await frame();
+          const n = cbv.view.selected;
+          const r = cbv.view.cam.rect(n);
+          const m = cbv.minimap.rect;
+          const across = m ? Math.min(r.x + r.w, m.right) - Math.max(r.x, m.left) : 0;
+          const down = m ? Math.min(r.y + r.h, m.bottom) - Math.max(r.y, m.top) : 0;
+          if (across > 0 && down > 0 && across * down > 0.4 * r.w * r.h) out.push(`${n.name} is under the small map`);
+          if (r.h < 8 || !cbv.sees(n)) out.push(`${n.name} cannot be seen`);
+          const last = document.querySelector('#crumbs button:last-child').textContent;
+          if (!last.endsWith(n.name)) out.push(`${n.name} is called ${last}`);
+        } while (cbv.keys.step(1));
+        return out;
+      });
+      assert.deepEqual(bad, []);
+    }));
+}
+
+test('the small map is in nobody’s way: wheel, double-click, search results, a shaky click', () =>
+  open({}, async (page) => {
+    // Zoom in where it is going to appear.
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize')));
+    await page.settle();
+    const { x, y, width, height } = await page.locator('#mini').boundingBox();
+    const [px, py] = [x + width / 2, y + height / 2];
+    await page.evaluate(() => cbv.home());
+    await page.settle();
+    const scale = () => page.evaluate(() => cbv.view.cam.k);
+    await page.mouse.move(px, py);
+    const start = await scale();
+    for (let i = 0; i < 14; i++) await page.mouse.wheel(0, -100);
+    await page.settle();
+    assert.ok(await page.isVisible('#mini'));
+    assert.ok((await scale()) > start * 6, `${(await scale()) / start} times closer`);
+    // It has only just appeared: a second click there was meant for the map.
+    await page.evaluate(() => cbv.home());
+    await page.settle();
+    const jumps = await page.evaluate(
+      ([cx, cy]) => {
+        cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize'));
+        cbv.view.cam.land();
+        cbv.minimap.update();
+        const before = cbv.past.length;
+        const at = { clientX: cx, clientY: cy, pointerId: 1, button: 0, bubbles: true };
+        document.getElementById('mini').dispatchEvent(new PointerEvent('pointerdown', at));
+        return cbv.past.length - before;
+      },
+      [px, py],
+    );
+    assert.equal(jumps, 0);
+    for (const viewport of [
+      { width: 1440, height: 600 },
+      { width: 1024, height: 768 },
+      { width: 861, height: 700 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.fill('#q', 'e');
+      await page.settle();
+      const covered = await page.evaluate(
+        () =>
+          [...document.querySelectorAll('#hits .row')].filter((row) => {
+            const r = row.getBoundingClientRect();
+            const list = document.getElementById('hits').getBoundingClientRect();
+            return r.bottom < list.bottom && !row.contains(document.elementFromPoint(r.right - 20, (r.top + r.bottom) / 2));
+          }).length,
+      );
+      assert.equal(covered, 0, JSON.stringify(viewport));
+      await page.keyboard.press('Escape');
+    }
+    await page.focus('#map');
+    await press(page, 'm');
+    assert.ok(await page.isHidden('#mini'));
+    await page.start();
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize')));
+    await page.settle();
+    assert.ok(await page.isHidden('#mini'), 'the choice is kept');
+    await press(page, 'm');
+    assert.ok(await page.isVisible('#mini'));
   }));

@@ -1600,6 +1600,92 @@ fn g() { static S: Foo = Foo;
     },
   ));
 
+test('C++: macros that take arguments decide which branch counts, also with a comment inside', () =>
+  check(
+    {
+      'v.h': [
+        '#pragma once',
+        '#define VERSION(a, b) ((a) * 100 + (b))',
+        '#define AT_LEAST(a, b) /* since when */ \\',
+        '  (__GNUC__ * 100 >= VERSION(a, b)) // or later',
+        '#if AT_LEAST(4, 0)',
+        'int open_it();',
+        '#else',
+        'int open_it(int);',
+        '#endif',
+        '#if AT_LEAST(90, 0)',
+        'int shut_it();',
+        '#else',
+        'int shut_it(int);',
+        '#endif',
+      ].join('\n'),
+      'a.cpp': '#include "v.h"\nint f() { return open_it(); }\nint g() { return shut_it(1); }\n',
+    },
+    { 'a.cpp:2 open_it': 'v.h:6', 'a.cpp:3 shut_it': 'v.h:13' },
+  ));
+
+test('C++: names along a path of namespaces and classes, templates among them', () =>
+  check(
+    {
+      'n.h': [
+        '#pragma once',
+        'namespace n { namespace level { enum kind { info }; } }',
+        'namespace n { struct Sink { void level(int); void set_level(level::kind k = level::info); }; }',
+        'namespace n {',
+        'template <class B> struct Base { enum class token { a }; explicit Base(int); };',
+        'template <class T> struct Basic {',
+        '  using lexer = Base<Basic>;',
+        '  struct In { static int go(); };',
+        '  template <class U> U get() const;',
+        '};',
+        'using json = Basic<int>;',
+        'struct Own : Base<int> { Own() : Base<int>(1) {} };',
+        '}',
+      ].join('\n'),
+      'a.cpp': [
+        '#include "n.h"',
+        'auto t = n::json::lexer::token::a;',
+        'int g() { return n::json::In::go(); }',
+        'auto k = n::level::info;',
+        'int h() { return n::Basic<n::Own>::In::go(); }',
+      ].join('\n'),
+    },
+    {
+      'n.h:3 info': 'n.h:2',
+      'n.h:12 Base': 'n.h:5',
+      'a.cpp:2 lexer': 'n.h:7',
+      'a.cpp:2 token': 'n.h:5',
+      'a.cpp:2 a': 'n.h:5',
+      'a.cpp:3 json': 'n.h:11',
+      'a.cpp:3 In': 'n.h:8',
+      'a.cpp:3 go': 'n.h:8',
+      'a.cpp:4 level': null,
+      'a.cpp:4 info': 'n.h:2',
+      'a.cpp:5 Own': 'n.h:12',
+      'a.cpp:5 go': 'n.h:8',
+    },
+  ));
+
+test('C++: a prototype with default arguments fits fewer, and the live definition of a macro in a namespace counts', () =>
+  check(
+    {
+      'p.h': [
+        '#pragma once',
+        'namespace n {',
+        'int put(int a, int b = 2, int c = 3);',
+        'int put(const char* s, int, int, int);',
+        '#ifdef _WIN32',
+        '#define SLASH 1',
+        '#else',
+        '#define SLASH 2',
+        '#endif',
+        '}',
+      ].join('\n'),
+      'a.cpp': '#include "p.h"\nint f() { return n::put(1); }\nint g() { return n::put("", 1, 2, 3) + SLASH; }\n',
+    },
+    { 'a.cpp:2 put': 'p.h:3', 'a.cpp:3 put': 'p.h:4', 'a.cpp:3 SLASH': 'p.h:8' },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

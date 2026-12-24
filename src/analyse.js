@@ -8,10 +8,10 @@ import { analyseGeneric } from './lang/generic.js';
 /** options: see scan(). */
 export async function analyse(root, options) {
   root = path.resolve(root);
-  const { files, skipped, packages, aside } = scan(root, options);
+  const { files, skipped, packages, aside, isHidden } = scan(root, options);
   const table = await arrowsOf(files, packages, aside);
   for (const [f, why] of table.partly) skipped.push([f.path, `shown without all of its arrows: ${why}`]);
-  return { root, table, skipped };
+  return { root, table, skipped, isHidden };
 }
 
 /** The symbols and arrows of files that were read already. */

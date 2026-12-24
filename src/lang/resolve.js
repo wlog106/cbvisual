@@ -441,6 +441,11 @@ export class World {
     return isOverload ? null : best[0];
   }
   resolve(f, { name, q, node, space }) {
+    if (q?.isScope) {
+      // The b of a::b::c. It may well be a namespace, and a function of that name is not meant.
+      const id = this.resolve(f, { name, q: { ns: q.ns }, node, space });
+      return found(id) && isType(this.table.syms[id]) ? id : null;
+    }
     const fam = FAMILY[f.lang];
     for (const cls of (q?.tag && q.within) || []) {
       const own = this.memberOf(f, cls, name); // a type that the class itself declares
@@ -498,12 +503,14 @@ export class World {
       const last = q.ns.split(/::|\./).pop();
       if (fam === 'c' && /^(::)?std(::|$)/.test(q.ns)) return null;
       if (fam === 'c') {
+        const inside = this.alongPath(f, q.ns.split('::').filter(Boolean), name);
+        if (inside !== null) return inside;
         let ahead = null; // only announced so far: the body may be further on
         for (const g of this.closure(f)) {
           for (const s of g.spaces || []) {
             const id = s.name === last ? s.top.get(name) : undefined;
             if (id === undefined) continue;
-            if (this.table.syms[id].kind !== 'proto') return id;
+            if (this.table.syms[id].kind !== 'proto') return this.fromLibrary(id);
             ahead ??= id;
           }
         }
@@ -527,6 +534,11 @@ export class World {
         return /^(crate|self|super)(::|$)/.test(q.ns) && !IN_STD.test(q.ns) ? this.bare(f, fam, name, true) : null;
       return fam === 'c' && this.namespaces.has(last) ? this.bare(f, fam, name, true) : null;
     }
+    if (q.baseOf) {
+      const s = this.table.syms[this.bareC(f, q.baseOf, true) ?? -1];
+      const isBase = name === q.baseOf || s?.file.bases.get(q.baseOf)?.some((b) => b.split('::').pop() === name);
+      return isBase ? this.bareC(f, name, true) : null;
+    }
     if (q.made) return this.constructorOf(f, q.made);
     if (q.types) {
       for (const t of q.types) {
@@ -539,6 +551,15 @@ export class World {
     // A known type that has no such member: a plain field, or somebody else's class. No arrow.
     if (q.type) return this.memberOf(f, q.type, name);
     return this.onlyOwner(fam, name);
+  }
+  /** json::lexer::token_type in C++: a name in a class that is in a class, or null. */
+  alongPath(f, parts, name) {
+    if (parts.length < 2) return null;
+    const first = parts.findIndex((p) => !this.namespaces.has(p));
+    const id = first < 0 || first === parts.length - 1 ? null : this.bareC(f, parts[first], true);
+    let at = this.classAt(id);
+    for (const p of parts.slice(first + 1)) at &&= this.classAt(this.memberOf(at.f, at.type, p));
+    return at && this.memberOf(at.f, at.type, name);
   }
   /**
    * The receiver's type is unknown. Where types are never written down, a member that a single

@@ -269,6 +269,7 @@ export class Input {
       this.leave();
       return;
     }
+    if (e.key === 'Escape' && e.target.closest?.('#info')) return app.keys.toMap();
     const page = view.cam.h * 0.7;
     const pan = {
       ArrowLeft: [90, 0],
@@ -296,6 +297,8 @@ export class Input {
     if (key === 'Tab') return keys.step(shiftKey ? -1 : 1);
     if (key === 'Enter') keys.enter();
     else if (key === 'Backspace') keys.leave();
+    else if (key === 'i') keys.toPanel();
+    else if (key === 'm') this.app.minimap.toggle();
     else return false;
     return true;
   }

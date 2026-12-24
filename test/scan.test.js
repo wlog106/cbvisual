@@ -1,16 +1,19 @@
 // Which files are mapped, how they are classed, and the one-line summaries.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { CLASS, classify } from '../src/scan.js';
 import { summarise } from '../src/docs.js';
 import { analyse } from '../src/analyse.js';
 import { matcher, patternsIn } from '../src/patterns.js';
+import { isSecretPath, isSecretText } from '../src/secrets.js';
+import { changesSince } from '../src/git.js';
+import { writeSite } from '../src/emit.js';
 import { markEntries } from '../src/entries.js';
 import { limits } from '../src/parse.js';
-import { withProject } from './helpers.js';
+import { modelOf, random, withProject } from './helpers.js';
 
 test('files are put in the right class', () => {
   const cases = {
@@ -226,7 +229,8 @@ test('a map holds what git tracks, and nothing that looks like a password', () =
       '.env': 'TOKEN=SECRET-1\n',
       'conf/prod.env': 'TOKEN=SECRET-2\n',
       'conf/secrets.yaml': 'token: SECRET-3\n',
-      'conf/tls.yaml': 'key: |\n  -----BEGIN RSA PRIVATE KEY-----\n  SECRET-4\n',
+      'conf/tls.yaml':
+        'key: |\n  -----BEGIN RSA PRIVATE KEY-----\n  SECRET-4\n  MIIEpAIBAAKCAQEA04up8hoqzS1abcdefgh0123456789xyzABCDEFGHIJKLMNOP\n',
       '.ssh/notes.txt': 'SECRET-5\n',
       'esp/secrets.h': '#define WIFI "SECRET-6"\n',
       'infra/main.tfvars.json': '{"a": "SECRET-7"}\n',
@@ -253,7 +257,7 @@ test('a map holds what git tracks, and nothing that looks like a password', () =
       const { paths, why } = await look();
       assert.deepEqual(paths, fine, 'tracked');
       assert.equal(why['.env'], 'may hold passwords or keys');
-      assert.equal(why['conf/tls.yaml'], 'holds a private key');
+      assert.equal(why['conf/tls.yaml'], 'holds a password or a private key');
       fs.writeFileSync(path.join(dir, 'mine.txt'), 'remember the milk\n');
       fs.writeFileSync(path.join(dir, 'id_rsa.pem'), 'SECRET-8\n');
       const now = await look();
@@ -261,6 +265,102 @@ test('a map holds what git tracks, and nothing that looks like a password', () =
       assert.deepEqual((await look({ untracked: true })).paths, [...fine, 'mine.txt'].sort());
     },
   ));
+
+test('what is named like a secret, and what only sounds like one', () => {
+  const secret =
+    '.env .env.production .env.dist.local .env.defaults.local .envrc prod.env secrets.prod.yaml secrets-prod.yaml db/credentials.json ' +
+    'secrets.production.json passwords.txt vault-password.txt kubeconfig.yaml .kube/prod.yaml .azure/accessTokens.json ' +
+    'application_default_credentials.json conf/tls.key id_ed25519 deploy/id_rsa prod.tfvars a/.aws/credentials .npmrc';
+  const open =
+    '.env.example .env.dist sample.env secrets.example.yaml templates/secret.yaml .github/workflows/secrets.yml src/env.d.ts ' +
+    'i18n/en/credentials.json db/migrations/012_add_credentials.sql Tables/Secret.sql include/grpc/credentials.h .env.d.ts ' +
+    'src/secrets.js src/password.go docs/secrets.md security.get_service_credentials.md model/Credentials.h';
+  for (const p of secret.split(' ')) assert.equal(isSecretPath(p), true, p);
+  for (const p of open.split(' ')) assert.equal(isSecretPath(p), false, p);
+  const line = 'b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gt';
+  const holds = (src, file = 'a.txt', isProgram = false) => isSecretText(file, src, isProgram);
+  assert.ok(holds(`-----BEGIN OPENSSH PRIVATE KEY-----\n${line}\n`));
+  assert.ok(holds(`-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,1234\n\n${line}\n`));
+  assert.ok(holds('---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nx'));
+  assert.ok(holds('PuTTY-User-Key-File-3: ssh-ed25519\n'));
+  assert.ok(holds(`AGE-SECRET-KEY-1${'Q'.repeat(58)}`));
+  assert.ok(!holds('The file has to begin with `-----BEGIN PRIVATE KEY-----`, else it is refused.\n'));
+  assert.ok(holds('const char* password = "hunter2";', 'esp/secrets.h', true));
+  assert.ok(holds('#define WIFI "hunter2"', 'esp/arduino_secrets.h', true));
+  assert.ok(!holds('#include "grpc/grpc.h"\nclass ChannelCredentials;', 'include/credentials.h', true));
+  const start = performance.now();
+  holds('pass'.repeat(400_000), 'secrets.h', true);
+  assert.ok(performance.now() - start < 2000, 'a hostile file is read quickly');
+});
+
+test('the folder that was asked for decides, whatever git has been told by those who started us', () =>
+  withProject({ 'mine/a.py': 'a = 1\n', 'mine/note.py': 'n = 1\n', 'other/note.py': '', 'other/a.py': '' }, async (dir) => {
+    const at = (name) => path.join(dir, name);
+    const git = (name, ...args) => execFileSync('git', ['-C', at(name), ...args], { stdio: 'pipe' });
+    for (const name of ['mine', 'other']) git(name, 'init', '-q');
+    git('mine', 'add', 'a.py');
+    git('other', 'add', '-A');
+    const vars = { GIT_DIR: at('other/.git'), GIT_INDEX_FILE: at('other/.git/index'), GIT_WORK_TREE: at('other') };
+    for (const [name, value] of Object.entries(vars)) {
+      process.env[name] = value;
+      try {
+        const { table } = await analyse(at('mine'));
+        assert.deepEqual([name, ...table.files.map((f) => f.path)], [name, 'a.py']);
+      } finally {
+        delete process.env[name];
+      }
+    }
+  }));
+
+test('a .gitignore outside a checkout counts, whatever the files are called, or else nothing is written', () =>
+  withProject({ '.gitignore': 'mine.py\n', 'mine.py': 'm = 1\n', 'a.py': 'a = 1\n', ':!a.py': 'b = 1\n' }, async (dir) => {
+    const paths = async (options) => (await analyse(dir, options)).table.files.map((f) => f.path);
+    assert.deepEqual(await paths(), [':!a.py', 'a.py']);
+    process.env.GIT_LITERAL_PATHSPECS = '1';
+    try {
+      assert.deepEqual(await paths(), [':!a.py', 'a.py']);
+    } finally {
+      delete process.env.GIT_LITERAL_PATHSPECS;
+    }
+    const { PATH } = process.env;
+    process.env.PATH = '/nowhere';
+    try {
+      await assert.rejects(paths(), /has a \.gitignore, and git/);
+      assert.equal((await paths({ untracked: true })).length, 3);
+    } finally {
+      process.env.PATH = PATH;
+    }
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'nothing-here\n');
+    assert.equal((await paths()).length, 3, 'a list that names none of the files');
+  }));
+
+test('a tracked folder that became a link does not lead out of the repository, and a map is not mapped', () =>
+  withProject({ 'repo/d/e/o.py': 'o = 1\n', 'repo/a.py': 'a = 1\n', 'away/e/o.py': 'private = 1\n' }, async (dir) => {
+    const root = path.join(dir, 'repo');
+    const git = (...args) =>
+      execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' });
+    git('init', '-q');
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    fs.rmSync(path.join(root, 'd'), { recursive: true });
+    fs.symlinkSync(path.join(dir, 'away'), path.join(root, 'd'));
+    for (const options of [{}, { untracked: true }]) {
+      const { table, skipped } = await analyse(root, options);
+      assert.deepEqual(
+        table.files.map((f) => f.path),
+        ['a.py'],
+      );
+      assert.ok(skipped.some(([p, why]) => p === 'd/e/o.py' && /link/.test(why)));
+    }
+    assert.ok(!changesSince(root, 'HEAD', ['a.py', 'd/e/o.py']).files.has('d/e/o.py'));
+    const model = await modelOf(root);
+    writeSite(model, path.join(root, 'site'));
+    const { table } = await analyse(root, { untracked: true });
+    assert.deepEqual(
+      table.files.map((f) => f.path).filter((p) => /data\.json|index\.html/.test(p)),
+      [],
+    );
+  }));
 
 test('a repository in a plain folder, and one that git cannot read', () =>
   withProject(
@@ -380,6 +480,31 @@ test('input that once took minutes, or for ever', async () => {
   }
 });
 
+test('patterns, made up at random, mean what git takes them for', () =>
+  withProject({}, (dir) => {
+    execFileSync('git', ['-C', dir, 'init', '-q']);
+    const next = random(7);
+    const pick = (list) => list[Math.floor(next() * list.length)];
+    const word = () =>
+      Array.from({ length: 1 + Math.floor(next() * 3) }, () => pick(['a', 'b', 'c', '*', '?', '[ab]', '[!a]', '.a'])).join('');
+    const folders = ['', 'a/', 'b/', 'ab/', 'a/b/', 'a/b/c/', 'c.a/a/'];
+    const files = folders.flatMap((d) =>
+      ['a', 'b', 'abc', 'c.a', 'bb'].map((f) => `${d}x/${f}`.replace('x/', next() < 0.5 ? '' : 'a.a/')),
+    );
+    const paths = [...new Set(files)];
+    for (let i = 0; i < 150; i++) {
+      const words = Array.from({ length: 1 + Math.floor(next() * 3) }, () => (next() < 0.25 ? '**' : word()));
+      const pattern = `${next() < 0.2 ? '/' : ''}${words.join('/')}${next() < 0.2 ? '/' : ''}`;
+      fs.writeFileSync(path.join(dir, '.gitignore'), `${pattern}\n`);
+      const asked = spawnSync('git', ['-C', dir, 'check-ignore', '--no-index', '--stdin'], {
+        input: paths.join('\n'),
+        encoding: 'utf8',
+      });
+      const isMeant = matcher([pattern]);
+      assert.deepEqual(paths.filter(isMeant), asked.stdout.split('\n').filter(Boolean), pattern);
+    }
+  }));
+
 test('patterns mean what they do in .gitignore', () => {
   const cases = [
     ['*.js', 'a.js x/y/b.js', 'a.jsx js'],
@@ -390,7 +515,10 @@ test('patterns mean what they do in .gitignore', () => {
     ['src/*.go', 'src/a.go', 'src/x/a.go'],
     ['src/**/*.go', 'src/a.go src/x/y/a.go', 'a.go'],
     ['**/gen', 'gen/a x/gen/a', 'xgen/a'],
-    ['a/**', 'a/b a/b/c', 'b/a'],
+    ['a/**', 'a/b a/b/c', 'a b/a'],
+    ['.', 'a a/b', ''],
+    ['[!]a]', 'b', '] a'],
+    ['[a\\]]x', 'ax ]x', 'bx'],
     ['v[0-9a].?', 'v1.x va.y', 'vb.x v1.xy v1.'],
     ['v[!0-9]', 'vx', 'v1'],
     ['a\\*b', 'a*b', 'axb'],
@@ -405,6 +533,11 @@ test('patterns mean what they do in .gitignore', () => {
     for (const p of no.split(' ').filter(Boolean)) assert.equal(isMeant(p), false, `${patterns} does not mean ${p}`);
   }
   const started = Date.now();
+  // A long list of a large repository has to be through soon: it is not ours.
+  const start = performance.now();
+  const many = matcher(Array.from({ length: 1000 }, (_, i) => (i % 2 ? `*foo${i}*x${i}` : `**/*a*a*a*${i}`)));
+  for (let i = 0; i < 20_000; i++) many(`src/part${i % 100}/deep/a-banana-${i}.js`);
+  assert.ok(performance.now() - start < 8000, `${performance.now() - start} ms`);
   assert.equal(matcher([`${'*a'.repeat(60)}*b`, `${'**/a/'.repeat(60)}b`])(`${'a'.repeat(5000)}/${'a/'.repeat(500)}c`), false);
   assert.ok(Date.now() - started < 2000);
 });

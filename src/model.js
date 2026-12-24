@@ -5,7 +5,7 @@ import { headOf } from './git.js';
 import { summarise } from './docs.js';
 
 /** Changed lines by file id, with the files that are gone or not on the map named apart. */
-function changesFor(files, { since, base, files: changed, removed }) {
+function changesFor(files, { since, base, files: changed, removed }, isHidden = () => false) {
   const lines = {};
   const known = new Set();
   for (const f of files) {
@@ -15,10 +15,12 @@ function changesFor(files, { since, base, files: changed, removed }) {
     const last = f.src.split('\n').length - 1;
     lines[f.id] = ranges.map(([a, b]) => [Math.min(a, last), Math.min(b, last)]);
   }
-  return { since, base, lines, removed, unseen: [...changed.keys()].filter((p) => !known.has(p)) };
+  // The names of files that were left out on purpose stay out too.
+  const unseen = [...changed.keys()].filter((p) => !known.has(p) && !isHidden(p));
+  return { since, base, lines, removed: removed.filter((p) => !isHidden(p)), unseen };
 }
 
-export function buildModel({ root, table, skipped }, { name, changes = null } = {}) {
+export function buildModel({ root, table, skipped, isHidden }, { name, changes = null } = {}) {
   const { files, syms } = table;
   const kinds = [...new Set(syms.map((s) => s.kind))],
     kindId = new Map(kinds.map((k, i) => [k, i]));
@@ -37,7 +39,7 @@ export function buildModel({ root, table, skipped }, { name, changes = null } = 
     v: 1,
     name: name || path.basename(root),
     commit: headOf(root),
-    changes: changes && changesFor(files, changes),
+    changes: changes && changesFor(files, changes, isHidden),
     skipped: skipped.length,
     langs,
     kinds,

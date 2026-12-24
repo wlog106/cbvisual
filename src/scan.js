@@ -1,9 +1,9 @@
 // Find the files worth mapping and put each one in a class.
 import fs from 'node:fs';
 import path from 'node:path';
-import { ignoredAmong, isCheckout, isIgnored, listNew, listTracked } from './git.js';
+import { ignoredAmong, isCheckout, isIgnored, listNew, listTracked, strays } from './git.js';
 import { matcher, patternsIn } from './patterns.js';
-import { holdsKey, isSecretPath } from './secrets.js';
+import { isSecretPath, isSecretText } from './secrets.js';
 
 export const CLASS = { code: 0, test: 1, generated: 2, docs: 3 };
 
@@ -133,10 +133,15 @@ export function listFiles(root, { untracked = false, left = [] } = {}) {
   walk('');
   if (!out.some((p) => /(^|\/)\.gitignore$/.test(p))) return out;
   const ignored = ignoredAmong(root, out);
+  if (!ignored) {
+    if (untracked) return out;
+    throw new Error(`${root} has a .gitignore, and git, which can read it, does not answer. --untracked takes all files.`);
+  }
   for (const p of ignored) left.push([p, 'named in .gitignore']);
   return out.filter((p) => !ignored.has(p));
 }
 
+const IS_MAP = /^\{"v":\d+,"name":|<meta name="generator" content="cbvisual">/;
 const LIST = '.cbvisualignore';
 const SAYS_IMPORTS = /(^|\/)(package\.json|Cargo\.toml)$/;
 
@@ -235,13 +240,15 @@ export function scan(root, options = {}) {
     skipped = [],
     aside = []; // not on the map, but they say what an import means
   const paths = [...new Set(listFiles(root, { untracked: options.untracked, left: skipped }))].sort();
-  const why = unwanted(root, options);
+  const unasked = unwanted(root, options);
+  const why = (p) => (isSecretPath(p) ? SECRET : unasked(p));
+  const isStray = strays(root);
   const homes = new Set(paths.filter((p) => MANIFEST.test(p)).map((p) => path.posix.dirname(p).replace(/^\.$/, '')));
   for (const p of paths) {
     const base = path.posix.basename(p),
       ext = base.includes('.') ? base.split('.').pop() : '';
     let lang = langOf(ext);
-    const reason = isSecretPath(p) ? SECRET : why(p);
+    const reason = why(p);
     const isAside = reason && SAYS_IMPORTS.test(p);
     if (reason) skipped.push([p, reason]);
     if (reason && !isAside) continue;
@@ -251,6 +258,10 @@ export function scan(root, options = {}) {
     }
     if (SKIP_NAME.test(base)) {
       skipped.push([p, 'lockfile or minified']);
+      continue;
+    }
+    if (isStray(p)) {
+      skipped.push([p, 'behind a link that leads elsewhere']);
       continue;
     }
     let st;
@@ -291,8 +302,9 @@ export function scan(root, options = {}) {
       skipped.push([p, 'empty']);
       continue;
     }
-    if (!lang && holdsKey(src)) {
-      skipped.push([p, 'holds a private key']);
+    const isMap = IS_MAP.test(src.slice(0, 3000)) && !src.includes('{{DATA}}'); // the last is what maps are made from
+    if (isMap || isSecretText(p, src, Boolean(lang))) {
+      skipped.push([p, isMap ? 'a map made by cbvisual' : 'holds a password or a private key']);
       continue;
     }
     (isAside ? aside : files).push({
@@ -311,5 +323,5 @@ export function scan(root, options = {}) {
   const packages = new Set();
   for (const p of [...files.map((f) => f.path), ...skipped.map((s) => s[0])])
     if (/(^|\/)__init__\.pyi?$/.test(p)) packages.add(path.posix.dirname(p).replace(/^\.$/, ''));
-  return { files, skipped, packages, aside };
+  return { files, skipped, packages, aside, isHidden: (p) => why(p) !== '' };
 }

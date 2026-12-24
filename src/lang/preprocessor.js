@@ -13,6 +13,7 @@ const VALUE = {
   __STDC_VERSION__: 201112,
   __GNUC__: 13,
   __GNUC_MINOR__: 2,
+  __GNUC_PATCHLEVEL__: 0,
   __BYTE_ORDER__: 1234,
   __ORDER_LITTLE_ENDIAN__: 1234,
   __ORDER_BIG_ENDIAN__: 4321,
@@ -27,6 +28,15 @@ const VALUE = {
   SIZE_MAX: 2 ** 64,
   LLONG_MAX: 2 ** 63,
   ULLONG_MAX: 2 ** 64,
+};
+/** What __has_cpp_attribute(...) says where it is more than yes. */
+const HAS = {
+  nodiscard: 201907,
+  fallthrough: 201603,
+  maybe_unused: 201603,
+  likely: 201803,
+  unlikely: 201803,
+  deprecated: 201309,
 };
 // Names of the C library that a repository may define for systems without them.
 const STANDARD =
@@ -144,9 +154,9 @@ export class Branches {
           break;
         case 'define': {
           const old = r.defs.get(word);
-          const value = text.replace(/^\s*\w+/, '');
+          const [, params, value] = /^\s*\w+(\([^)]*\))?(.*)/s.exec(text) || [];
           if (now === YES || (now === MAYBE && !old))
-            r.defs.set(word, { level: now, value: value[0] === '(' ? null : value.trim() });
+            r.defs.set(word, { level: now, value: value?.trim(), params: namesIn(params) });
           break;
         }
         case 'undef':
@@ -238,19 +248,31 @@ export class Branches {
     let i = 0;
     const word = (w) => {
       if (/^\d/.test(w)) return Number(w.replace(/[uUlL]+$/, '')) || Number.parseInt(w, 10) || 0;
-      if (tokens[i] === '(') {
-        for (let d = 0; i < tokens.length;) {
-          if (tokens[i] === '(') d++;
-          if (tokens[i++] === ')' && --d === 0) break;
-        }
-        return /^__has_/.test(w) ? 1 : null;
-      }
+      const args = tokens[i] === '(' ? takeArguments() : null;
+      if (args && /^__has_/.test(w)) return HAS[args.join()] ?? 1;
       const is = this.isDefined(w, r);
-      if (is === NO || open.has(w)) return 0;
       const said = this.lookup(w, r);
+      if (args) {
+        const text2 = is === YES && !open.has(w) ? replaced(said, args) : null;
+        return text2 === null ? null : this.evaluate(text2, r, new Set([...open, w]));
+      }
+      if (is === NO || open.has(w)) return 0;
+      if (said?.params) return null;
       if (said) return is === YES && said.value ? this.evaluate(said.value, r, new Set([...open, w])) : null;
       if (w === '__cplusplus' || w.startsWith('__cpp_')) return 201703;
       return VALUE[w] ?? (is === YES ? 1 : null);
+    };
+    /** What stands between brackets, one text for each argument. */
+    const takeArguments = () => {
+      const args = [''];
+      for (let d = 0; i < tokens.length;) {
+        const t = tokens[i++];
+        if (t === ')' && --d === 0) break;
+        if (t === ',' && d === 1) args.push('');
+        else if (d > 0) args[args.length - 1] += `${args.at(-1) && ' '}${t}`;
+        if (t === '(') d++;
+      }
+      return args;
     };
     const unary = () => {
       const t = tokens[i++];
@@ -293,6 +315,23 @@ export class Branches {
     return either();
   }
 }
+const namesIn = (params) =>
+  params
+    ? params
+        .slice(1, -1)
+        .split(',')
+        .map((p) => p.trim())
+    : null;
+
+/** The text of `#define CHECK(a, b) (VERSION >= a * 10 + b)` for some arguments, or null when that is beyond us. */
+function replaced(macro, args) {
+  if (!macro?.params || macro.params.length !== args.length || /#|\.\.\./.test(macro.value + macro.params)) return null;
+  return macro.value.replace(/[A-Za-z_]\w*/g, (w) => {
+    const at = macro.params.indexOf(w);
+    return at < 0 ? w : `(${args[at]})`;
+  });
+}
+
 const known = (f) => (a, b) => (a === null || b === null ? null : Number(f(a, b)));
 const ORDER = [
   { '||': (a, b) => (a || b ? 1 : a === null || b === null ? null : 0) },
@@ -310,6 +349,13 @@ const ORDER = [
 function withoutComments(src, norStrings = false) {
   return src.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (m) =>
     m[0] === '/' || norStrings ? m.replace(/[^\n]/g, ' ') : m,
+  );
+}
+
+/** The same text without the comments inside a #define: the grammar takes them for its end. Offsets stay the same. */
+export function plainDefines(src) {
+  return src.replace(/^[ \t]*#[ \t]*define\b(?:[^\\\n]|\\[\s\S])*/gm, (m) =>
+    m.includes('/*') ? withoutComments(m).replace(/ +$/, (end) => m.slice(m.length - end.length)) : m,
   );
 }
 

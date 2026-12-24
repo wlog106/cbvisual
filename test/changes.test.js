@@ -78,6 +78,24 @@ test('what git does not track is neither on a written map nor among its changes'
     assert.deepEqual(result.skipped, [['mine.txt', 'not tracked by git']]);
   }));
 
+test('changes name no file that was left out on purpose, and none that a sparse checkout leaves out', () =>
+  withProject(
+    { 'a.py': 'x = 1\n', 'deploy.pem': 'x\n', 'in/deal.py': 'x = 1\n', 'in/gone.py': 'x = 1\n', 'far/b.py': 'b = 1\n' },
+    async (dir) => {
+      run(dir, 'init', '-qb', 'main');
+      commit(dir, 'one');
+      fs.rmSync(path.join(dir, 'deploy.pem'));
+      fs.rmSync(path.join(dir, 'in/gone.py'));
+      fs.writeFileSync(path.join(dir, 'in/deal.py'), 'x = 2\n');
+      const { model } = await build(dir, { since: 'main', exclude: ['in/'] });
+      assert.deepEqual([model.changes.removed, model.changes.unseen], [[], []]);
+      run(dir, 'checkout', '-q', '.');
+      run(dir, 'sparse-checkout', 'set', 'in');
+      assert.ok(!fs.existsSync(path.join(dir, 'far/b.py')));
+      assert.deepEqual(changesSince(dir, 'main').removed, []);
+    },
+  ));
+
 test('a file that was renamed is not all new', () =>
   withProject(
     { 'old/a.py': lines(20), 'old/b.py': lines(20).replaceAll('x', 'y'), 'gone.py': 'x = 1\n', 'stays.py': 'z = 1\n' },
