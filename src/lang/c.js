@@ -346,7 +346,9 @@ export function walkC(root, x) {
         constants(b, id, /^enum\s+(class|struct)\b/.test(x.text(n)));
         for (const m of b.k) {
           if (m.t === 'enumerator') continue;
-          if (m.t === 'function_definition') func(m, name);
+          const friend = m.t === 'friend_declaration' && child(m, 'function_definition');
+          if (friend) func(friend, null);
+          else if (m.t === 'function_definition') func(m, name);
           else if (/^(alias_declaration|type_definition)$/.test(m.t)) top(m, name);
           else if (m.t === 'template_declaration') {
             const inner = m.k.find((c) =>
@@ -404,8 +406,9 @@ export function walkC(root, x) {
   };
   const typeParams = (n) => {
     for (const p of (field(n, 'parameters') || NOTHING).k) {
-      const id = p.k.find((c) => c.t === 'type_identifier') || declName(field(p, 'declarator'));
-      if (id) x.scope.set(p.t.includes('type_parameter') ? `<${x.text(id)}>` : x.text(id), OTHER);
+      const isType = p.t.includes('type_parameter');
+      const id = isType ? p.k.find((c) => c.t === 'type_identifier' && c.f !== 'default_type') : declName(field(p, 'declarator'));
+      if (id) x.scope.set(isType ? `<${x.text(id)}>` : x.text(id), OTHER);
     }
   };
   /** Another name for a type. In a class it is a member: several may have an `iterator`. */

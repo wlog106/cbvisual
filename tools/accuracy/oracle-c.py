@@ -17,6 +17,10 @@ def headers():
 
 SOURCE = re.compile(r'\.(c|cc|cpp|cxx)$')
 todo = [f['path'] for f in listed if f['lang'] in ('c', 'cpp') and SOURCE.search(f['path'])]
+if not todo:   # a library that is all headers: those that no other one includes bring the rest along
+    heads = [f['path'] for f in listed if f['lang'] in ('c', 'cpp')]
+    said = {(p, name) for p in heads for name in re.findall(r'#\s*include\s*["<](?:[^">]*/)?([^">/]+)', open(os.path.join(root, p), errors='replace').read())}
+    todo = [p for p in heads if not any(name == os.path.basename(p) and q != p for q, name in said)]
 is_cpp = any(not p.endswith('.c') for p in todo)
 
 args = [a.replace('@', root) for a in sys.argv[4:]] + ['-w', '-ferror-limit=0', *headers(), *(['-x', 'c++', '-std=c++17'] if is_cpp else ['-std=gnu11'])]

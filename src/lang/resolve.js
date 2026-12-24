@@ -927,14 +927,20 @@ export class World {
   }
 }
 
+/** Where nothing else decides, the name does: the order in which files are read must not. */
+const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 function nearest(f, c) {
   if (c.length < 2) return c[0] || null;
-  return c.map((x) => [common(f.dir, x.dir) * 100 - x.path.split('/').length, x]).sort((a, b) => b[0] - a[0])[0][1];
+  return c
+    .map((x) => [common(f.dir, x.dir) * 100 - x.path.split('/').length, x])
+    .sort((a, b) => b[0] - a[0] || byPath(a[1], b[1]))[0][1];
 }
 /** strict: give up on a tie rather than guess. */
 function nearestSym(table, f, c, strict = false) {
   if (c.length < 2) return c[0] ?? null;
-  const s = c.map((id) => [common(f.path, table.syms[id].file.path), id]).sort((a, b) => b[0] - a[0]);
+  const s = c
+    .map((id) => [common(f.path, table.syms[id].file.path), id])
+    .sort((a, b) => b[0] - a[0] || byPath(table.syms[a[1]].file, table.syms[b[1]].file) || a[1] - b[1]);
   return strict && (s[0][0] === s[1][0] || s[0][0] === 0) ? null : s[0][1];
 }
 function crateRoot(f, P) {

@@ -1686,6 +1686,37 @@ test('C++: a prototype with default arguments fits fewer, and the live definitio
     { 'a.cpp:2 put': 'p.h:3', 'a.cpp:3 put': 'p.h:4', 'a.cpp:3 SLASH': 'p.h:8' },
   ));
 
+test('C++: conditions among the parameters of a template, which are hidden from the parser, and friends', () =>
+  check(
+    {
+      'a.h': [
+        '#pragma once',
+        '#define ENABLE_IF(...) int = 0',
+        'namespace d { template <typename T> struct is_a { static const bool value = true; }; }',
+        'template <typename T> struct is_c { static const bool value = true; };',
+        'template <typename T, ENABLE_IF(d::is_a<T>::value && !is_c<T>::value)>',
+        'void f(T a);',
+        'template <typename = is_c<int>, typename U = is_c<int>>',
+        'void g(U a);',
+        'class big {',
+        '  friend int cmp(const big& l, const big& r) { return 1; }',
+        '  int go(const big& o) { return cmp(*this, o); }',
+        '};',
+      ].join('\n'),
+    },
+    { 'a.h:5 ENABLE_IF': 'a.h:2', 'a.h:5 is_a': 'a.h:3', 'a.h:5 is_c': 'a.h:4', 'a.h:7 is_c': 'a.h:4', 'a.h:11 cmp': 'a.h:10' },
+  ));
+
+test('C: of two headers of the same name, equally far away, the same one every time', () =>
+  check(
+    {
+      'include/lib/x.h': '#pragma once\nint go();\n#define LIB 1\n',
+      'single/lib/x.h': '#pragma once\nint go();\n#define LIB 1\n',
+      'test/a.cpp': '#include <lib/x.h>\n#if LIB\nint f() { return go(); }\n#endif\n',
+    },
+    { 'test/a.cpp:1 <lib/x.h>': 'include/lib/x.h', 'test/a.cpp:3 go': 'include/lib/x.h:2' },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

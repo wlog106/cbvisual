@@ -95,6 +95,14 @@ const PROJECTS = {
     options: ['-I@', '-I@/include', '-DLEVELDB_PLATFORM_POSIX=1'],
     limits: { precision: 99.7, recall: 96 },
   },
+  spdlog: {
+    lang: 'c', // C++ with many templates and namespaces
+    url: pypi('spdlog', '2.0.6'),
+    sha256: '9791cf17f1fd23168c0a0803170b3cbf863d7e819adeeb25e224f242e3f9ecef',
+    at: 'spdlog/include',
+    options: ['-I@'],
+    limits: { precision: 97.9, recall: 93.2 },
+  },
   'aho-corasick': {
     lang: 'rust',
     url: crate('aho-corasick', '1.1.3'),

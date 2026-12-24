@@ -184,7 +184,7 @@ export class Branches {
     const all = (this.byName.get(spec.split('/').pop()) || []).filter(
       (g) => g.path === spec || g.path.endsWith(`/${spec.replace(/^(\.\.?\/)+/, '')}`),
     );
-    return all.sort((a, b) => common(f.path, b.path) - common(f.path, a.path))[0] || null;
+    return all.sort((a, b) => common(f.path, b.path) - common(f.path, a.path) || (a.path < b.path ? -1 : 1))[0] || null;
   }
   /** Files that may be read before this one in some build: those that include it, and all that they include. */
   around(f) {
@@ -394,9 +394,10 @@ export function hideMacroWords(src, defined, note, isCpp = false, withOperators 
   cuts.sort((a, b) => a[0] - b[0]);
   let out = '';
   let at = 0;
-  for (const [from, to, name] of cuts) {
+  for (const [from, to, name, more = []] of cuts) {
     if (from < at || (quiet[from] === ' ' && src[from] !== ' ')) continue; // in a comment or a text
     if (name) note(name, from);
+    for (const t of more) note(t.name, t.s, t.ns);
     out += src.slice(at, from) + src.slice(from, to).replace(/[^\n]/g, ' ');
     at = to;
   }
@@ -492,18 +493,27 @@ function hardForGrammar(src, { names, tries }, withOperators) {
   for (const m of src.matchAll(/,\s*([A-Z][A-Z0-9_]{2,})(?=\()/g)) {
     const start = m.index + m[0].length - m[1].length;
     const end = names.has(m[1]) ? closing(src, start + m[1].length) : 0;
-    if (end && /^\s*>/.test(src.slice(end, end + 20))) cuts.push([m.index, start], [start, end, m[1]]);
+    if (end && /^\s*[>,]/.test(src.slice(end, end + 20)))
+      cuts.push([m.index, start], [start, end, m[1], templatesIn(src.slice(start, end), start)]);
   }
   for (const m of tries ? src.matchAll(tries) : [])
     if (!isDirective(src, m.index)) cuts.push([m.index, closing(src, m.index + m[1].length) || m.index + m[1].length, m[1]]);
   return cuts;
 }
 
+/** The templates in a text that is going to be hidden: is_string<T>::value has arguments of its own. */
+const templatesIn = (text, at) =>
+  [...text.matchAll(/(?<![\w:])((?:\w+::)*)(\w+)(?=\s*<[^<=])/g)].map(({ 0: all, 1: path, 2: name, index }) => ({
+    name,
+    s: at + index + all.length - name.length,
+    ns: path.slice(0, -2),
+  }));
+
 /**
  * The same text with templates that only have the names of their parameters. For files that do not
  * parse otherwise: conditions such as enable_if<(N > 0), int>::type = 0 are what the grammar fails at.
  */
-export function plainTemplates(src) {
+export function plainTemplates(src, hidden = []) {
   let out = '';
   let at = 0;
   for (const m of src.matchAll(/\btemplate\s*</g)) {
@@ -530,7 +540,9 @@ export function plainTemplates(src) {
       const named =
         /^,?\s*(?:(?:typename|class)\b\s*(?:\.\.\.)?\s*\w*|[\w:]+\s+(?:\.\.\.\s*)?\w+)(?=\s*(=|$))/.exec(text)?.[0] || '';
       const keep = isFirst ? named.replace(',', ' ') : named;
-      out += keep + text.slice(keep.length).replace(/[^\n]/g, ' ');
+      const rest = text.slice(keep.length);
+      hidden.push(...templatesIn(rest, from + keep.length));
+      out += keep + rest.replace(/[^\n]/g, ' ');
       if (named) isFirst = false;
     });
     at = i;
