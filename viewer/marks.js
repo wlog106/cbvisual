@@ -243,6 +243,11 @@ export class Marks {
     }
     return best;
   }
+  /** Where an arrow points. */
+  headOf(arrow) {
+    const line = this.lines[this.arrows.findIndex((x) => isSameArrow(x, arrow))];
+    return line ? [line.xs.at(-1), line.ys.at(-1)] : null;
+  }
   /** One of the arrows on the map, pointed out with the two boxes it joins. */
   drawOver(over) {
     const { theme } = this;

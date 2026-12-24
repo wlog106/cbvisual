@@ -94,7 +94,9 @@ export class Panel {
   name(n) {
     if (n.type === 'dir') return n.path || n.name;
     if (n.type === 'file') return n.name;
-    return [n.recv && h('em', {}, `${n.recv}.`), n.name, h('em', {}, signOf(n))];
+    // The end of a long class name, or there would be no room for the name itself.
+    const owner = n.recv?.length > 24 ? `…${n.recv.slice(-20)}` : n.recv;
+    return [owner && h('em', {}, `${owner}.`), n.name, h('em', {}, signOf(n))];
   }
   row(n, { count = '', note = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
     const { app } = this;
@@ -253,11 +255,14 @@ export class Panel {
   /** Things to do with the selected node. */
   actions(n) {
     const { app } = this;
+    const isAlone = app.only && app.findNamed(app.only) === n;
     return h(
       'div',
       { class: 'actions' },
       h('button', { onclick: () => app.finder.askTarget(n) }, app.words.trace),
-      h('button', { onclick: () => app.isolate(n) }, app.words.isolate),
+      isAlone
+        ? h('button', { onclick: () => app.isolate(null) }, app.words.isolateEnd)
+        : h('button', { onclick: () => app.isolate(n) }, app.words.isolate),
     );
   }
   facts(...parts) {

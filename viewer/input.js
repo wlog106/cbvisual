@@ -79,7 +79,7 @@ export class Input {
     const cut = !link && this.cutLineAt(p);
     if (link) this.showTip(p, this.aboutNode(app.graph.target(link.to), true));
     else if (cut) this.showTip(p, [h('code', {}, cut)]);
-    else if (arrow) this.showTip(p, this.aboutArrow(arrow));
+    else if (arrow) this.showTip(p, this.aboutArrow(arrow), view.headOf(arrow));
     else if (n) this.showTip(p, this.aboutNode(n, false));
     else this.tip.hidden = true;
   }
@@ -126,12 +126,23 @@ export class Input {
     const { total } = between(app.graph, a, b);
     return [h('b', {}, `${titleOf(a)} → ${titleOf(b)}`), total > 0 && h('div', {}, app.words.references(total))];
   }
-  showTip([x, y], content) {
+  /** `clear` is a point that should stay visible: the head of an arrow. */
+  showTip([x, y], content, clear = null) {
     this.tip.replaceChildren(...content.filter(Boolean));
     this.tip.hidden = false;
     const r = this.tip.getBoundingClientRect();
-    this.tip.style.left = `${Math.max(8, Math.min(x + 14, innerWidth - r.width - 8))}px`;
-    this.tip.style.top = `${y + 20 + r.height > innerHeight ? y - r.height - 12 : y + 18}px`;
+    const { width: wide, height: high } = r;
+    const left = Math.max(8, Math.min(x + 14, innerWidth - wide - 8));
+    const [below, above] = [y + 18, y - high - 12];
+    const spots = [[left, below], [left, above], [x - wide - 14, below], [x - wide - 14, above]]; // prettier-ignore
+    const isGood = ([a, b]) => {
+      const isIn = a >= 8 && b >= 8 && a + wide <= innerWidth - 8 && b + high <= innerHeight;
+      const hides = clear && clear[0] > a - 8 && clear[0] < a + wide + 8 && clear[1] > b - 8 && clear[1] < b + high + 8;
+      return isIn && !hides;
+    };
+    const [px, py] = spots.find(isGood) || [left, below + high > innerHeight ? above : below];
+    this.tip.style.left = `${px}px`;
+    this.tip.style.top = `${py}px`;
   }
   leave() {
     clearTimeout(this.timer);

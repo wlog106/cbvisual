@@ -495,8 +495,12 @@ class App {
     document.documentElement.lang = this.language === 'zh' ? 'zh-Hant' : 'en';
     this.finder.label();
     this.keys.label();
-    this.map.setAttribute('aria-label', `${words.map}. ${words.mapKeys}`);
+    this.map.setAttribute('aria-label', [words.map, words.mapKeys].join(words.stop));
     $('mini').title = words.mini;
+    $('hits').setAttribute('aria-label', words.hits);
+    $('crumbs').setAttribute('aria-label', words.crumbs);
+    $('info').setAttribute('aria-label', words.panel);
+    for (const icon of document.querySelectorAll('.ico svg')) icon.setAttribute('aria-hidden', 'true');
     for (const [id, label] of Object.entries({
       back: words.back,
       forward: words.forward,
@@ -577,7 +581,13 @@ class App {
       if (!this.counts[c]) return null;
       const box = h('input', { type: 'checkbox', id: `show-${name}`, onchange: (e) => this.setClass(c, e.target.checked) });
       box.checked = this.shown[c];
-      return h('label', {}, box, h('span', {}, this.words[name]), h('small', {}, num(this.counts[c])));
+      return h(
+        'label',
+        { title: this.words.files(this.counts[c]) },
+        box,
+        h('span', {}, this.words[name]),
+        h('small', {}, num(this.counts[c])),
+      );
     });
     const { changes } = this.graph;
     if (changes) {

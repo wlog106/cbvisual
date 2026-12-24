@@ -260,11 +260,12 @@ export class View extends Marks {
     this.wantAllLinks(clear * (pair ? 0 : related ? inside : veil ? 0.4 : 1));
     if (this.over && !this.wanted.some((x) => isSameArrow(x, this.over)))
       this.want(this.over.a, this.over.b, { ...POINTED, alpha: 1 });
+    const above = new Set(); // folders that hold something kept: they say where it is
+    if (veil) for (const n of keep) for (let p = outer(n); p; p = outer(p)) above.add(p);
+    if (veil) this.makeWay(above, keep);
     this.layArrows();
     this.drawArrows();
 
-    const above = new Set(); // folders that hold something kept: they say where it is
-    if (veil) for (const n of keep) for (let p = outer(n); p; p = outer(p)) above.add(p);
     const isNear = (l) => !veil || above.has(l.node) || isIn(l.node, keep);
     for (const l of this.labels) if (!isNear(l)) this.drawLabel(l, 1 - veil * 0.9);
     for (const l of this.labels) if (isNear(l)) this.drawLabel(l, 1);
@@ -406,9 +407,9 @@ export class View extends Marks {
     const { x, y, colW, gw } = this.textFrame(f);
     const hue = this.hueOf(f);
     g.globalAlpha = 1 - 0.5 * smooth(6, 12, lh);
-    for (const s of f.syms) {
+    f.blocks ||= blocksOf(f);
+    for (const s of f.blocks) {
       const kind = blockKind(s);
-      if (!kind || s.up >= 0 || s.l1 === s.l0) continue;
       g.fillStyle = this.heat ? theme.block : hue === null ? theme.fadedLand : this.tint(kind, hue);
       for (let c = Math.floor(s.l0 / t.per); c <= Math.floor(s.l1 / t.per); c++) {
         const a = Math.max(s.l0 - c * t.per, 0);
@@ -604,6 +605,26 @@ export class View extends Marks {
     Object.assign(l, { size: fit.size, box: { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h } });
   }
 
+  /** The name of a folder goes to its corner where it would cover the very box in it that is pointed out. */
+  makeWay(above, keep) {
+    const { g, cam } = this;
+    const boxes = [...keep].map((n) => cam.rect(n));
+    const hides = (b) => boxes.some((r) => r.x < b.x + b.w && b.x < r.x + r.w && r.y < b.y + b.h && b.y < r.y + r.h);
+    for (const l of this.labels) {
+      if (l.kind !== 'centre' || !above.has(l.node) || !hides(l.box)) continue;
+      const size = Math.min(l.size, 12);
+      setFont(g, 700, size);
+      const text = fitLine(g, l.node.names, l.r.w - 8);
+      if (!text) continue;
+      const box = { x: l.r.x + 4, y: l.r.y + 3, w: g.measureText(text).width, h: size };
+      Object.assign(l, { kind: 'head', size, text, more: [], box, paper: null });
+      Object.assign(
+        this.placed.find((p) => p.node === l.node),
+        box,
+      );
+    }
+  }
+
   drawLabel(l, alpha) {
     if (alpha <= 0) return;
     const { g } = this;
@@ -708,6 +729,13 @@ export function isFaded(n) {
   if (n.type === 'file') return n.cls !== 0;
   n.faded ??= n.kids.every(isFaded);
   return n.faded;
+}
+
+/** What gets a block in a file. Methods lie on their class, or a file with one class would be one plain slab. */
+function blocksOf(f) {
+  const types = new Set(f.syms.filter(isTypeSymbol).map((s) => s.id));
+  const all = f.syms.filter((s) => blockKind(s) && s.l1 > s.l0);
+  return [...all.filter((s) => s.up < 0), ...all.filter((s) => types.has(s.up) && isFunction(s))];
 }
 
 export function blockKind(s) {

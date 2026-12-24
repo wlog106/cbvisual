@@ -152,5 +152,8 @@ export function entryPoints(graph) {
   const mains = graph.syms.filter((s) => s.name === 'main' && s.kind === 'func' && s.file.cls === CODE && s.file.lang !== 'bash');
   const named = graph.files.filter((f) => f.entry && f.cls === CODE);
   const said = new Set(named);
-  return [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => size(b) - size(a));
+  // What the project is for comes before the tools it is made with.
+  const rank = (n) =>
+    /(^|\/)(tools?|scripts?|build|ci|examples?|samples?|benchmarks?|docs?|hack)\//i.test(fileOf(n).path) ? 1 : 0;
+  return [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => rank(a) - rank(b) || size(b) - size(a));
 }

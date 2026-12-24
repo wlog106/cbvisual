@@ -1,5 +1,6 @@
 // The search box and its list.
 import { $, h } from './dom.js';
+import { isShown } from './relations.js';
 import { search } from './search.js';
 
 export class Finder {
@@ -38,7 +39,14 @@ export class Finder {
     $('cancel').title = words.cancel;
     $('cancel').setAttribute('aria-label', words.cancel);
   }
+  /** Show on the map where a hit is, if it can be seen. */
+  point(n) {
+    const { view, root } = this.app;
+    view.hint = n && isShown(n, root) ? n : null;
+    view.redraw();
+  }
   close() {
+    if (!this.list.hidden) this.point(null);
     this.list.hidden = true;
     this.input.setAttribute('aria-expanded', 'false');
     this.input.removeAttribute('aria-activedescendant');
@@ -100,6 +108,7 @@ export class Finder {
     this.current = (to + rows.length) % rows.length;
     rows[this.current].setAttribute('aria-selected', 'true');
     rows[this.current].scrollIntoView({ block: 'nearest' });
+    this.point(this.hits[this.current].node);
     this.input.setAttribute('aria-activedescendant', rows[this.current].id);
   }
   choose(i) {

@@ -185,3 +185,74 @@ test('a panel that changes under a mouse that rests points at nothing, and its h
     });
     assert.deepEqual(lies, []);
   }));
+
+test('methods stand out from their class', () =>
+  open({}, async (page) => {
+    const shades = await page.evaluate(() => {
+      const { view, graph } = cbv;
+      const f = graph.files.find((x) => x.path === 'viewer/minimap.js');
+      const { l, t } = view.cam.inset;
+      const k = (view.cam.k * 3) / view.cam.lineHeight(f);
+      view.cam.set([f.x, f.y, k]);
+      view.cam.pan(l + 20 - view.cam.sx(f.x), t + 20 - view.cam.sy(f.y));
+      view.draw();
+      const css = (kind) => view.tint(kind, view.hueOf(f));
+      return [css('type') !== css('func'), f.blocks.filter((s) => s.up >= 0).length, f.blocks.some((s) => s.up < 0)];
+    });
+    assert.ok(shades[0] && shades[1] > 3 && shades[2], shades.join());
+  }));
+
+test('the name of a folder does not lie on the box in it that is selected', () =>
+  open({}, async (page) => {
+    const bad = await page.evaluate(() => {
+      const { view, graph } = cbv;
+      const out = [];
+      for (const f of graph.files) {
+        if (!f.parent || f.parent === cbv.root) continue;
+        cbv.select(f);
+        view.draw();
+        if (!view.relations(f).out.length && !view.relations(f).in.length) continue; // nothing is dimmed then
+        const r = view.cam.rect(f);
+        for (const l of view.labels) {
+          const { box: b, kind, node } = l;
+          const hits = r.x < b.x + b.w && b.x < r.x + r.w && r.y < b.y + b.h && b.y < r.y + r.h;
+          if (kind === 'centre' && node.type === 'dir' && hits) out.push(`${node.path} on ${f.path}`);
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+  }));
+
+test('what is said about an arrow does not cover its head', () =>
+  open({}, async (page) => {
+    const spots = await page.evaluate(() => {
+      cbv.view.draw();
+      const { lines, arrows } = cbv.view;
+      return lines.flatMap(({ xs, ys }, i) => {
+        const at = [0.5, 0.8]
+          .map((t) => Math.floor((xs.length - 1) * t))
+          .find((j) => cbv.view.arrowAt(xs[j], ys[j], 5) === arrows[i]);
+        return at === undefined ? [] : [{ x: xs[at], y: ys[at], head: [xs.at(-1), ys.at(-1)] }];
+      });
+    });
+    assert.ok(spots.length);
+    for (const { x, y, head } of spots) {
+      await page.mouse.move(x, y);
+      await page.waitForFunction(() => cbv.view.over && !document.getElementById('tip').hidden);
+      const r = await page.locator('#tip').boundingBox();
+      const hides = head[0] > r.x && head[0] < r.x + r.width && head[1] > r.y && head[1] < r.y + r.height;
+      assert.ok(!hides, `the head at ${head}`);
+      await page.mouse.move(2, 400);
+      await page.settle();
+    }
+  }));
+
+test('the hit that is chosen in the list is pointed out on the map, until the list is closed', () =>
+  open({}, async (page) => {
+    await page.fill('#q', 'scan.js');
+    await page.settle();
+    assert.equal(await page.evaluate(() => cbv.view.hint?.path), 'src/scan.js');
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => cbv.view.hint), null);
+  }));
