@@ -1,6 +1,6 @@
 // What the PHP files of a repository declare, and what a name means at one place in them. Classes and functions go by
 // namespace and not by file, and for both of them it does not matter how the letters are written.
-import { field, parse } from '../parse.js';
+import { child, field, parse } from '../parse.js';
 import { common, each, found } from './walk.js';
 import { HOLDS, builtin } from './php-library.js';
 import { NONE, NULL, array, both, called, either, nameOf, object, one, partsOf, put } from './php-types.js';
@@ -39,7 +39,8 @@ export class Program {
     this.types = [];
   }
   read(f) {
-    return parse('php', f.src);
+    // The grammar knows `public readonly` only.
+    return parse('php', f.src.replace(/\b(readonly)(\s+)(public|protected|private)(?=\s)/g, '$3$2$1'));
   }
   /** Is there anything in a namespace of that name? */
   get spaces() {
@@ -65,20 +66,33 @@ export class Program {
     if (map.has(key)) map.get(key).push(d);
     else map.set(key, [d]);
   }
-  /** Of several with one name, the one in the same file, or else in the nearest folder that is no test. */
-  nearest(all, f) {
+  /**
+   * Of several with one name, the one in the same file, or else in the nearest folder that is no test. What is there only
+   * if something is not, or in a file with another name, comes after the others. Of two alike neither is the one.
+   */
+  nearest(all, f, isConstant = false) {
     if (!all || all.length === 1) return all?.[0] || null;
-    const here = all.filter((d) => d.file === f);
+    const isReal = all.some((d) => !d.isSpare);
+    const here = all.filter((d) => d.file === f && !(isReal && d.isSpare));
     if (here.length) return here[0];
-    const score = (d) => common(d.file.path, f.path) * 2 - (d.file.cls && !f.cls ? 100 : 0);
-    let best = all[0];
-    for (const d of all) if (score(d) > score(best)) best = d;
-    return best;
+    const score = (d) =>
+      common(d.file.path, f.path) * 2 - (d.isSpare ? 300 : 0) - (d.file.cls && !f.cls ? 100 : 0) + (isNamesake(d) ? 1 : 0);
+    const most = Math.max(...all.map(score));
+    const best = all.filter((d) => score(d) === most);
+    if (isConstant) best.sort((a, b) => (a.file.path < b.file.path ? -1 : 1)); // either will do: they are there to say the same
+    return isConstant || best.every((d) => d.file === best[0].file) ? best[0] : null;
   }
   classOf(key, f) {
-    return this.nearest(this.classes.get(key), f);
+    return isPhps(key) ? null : this.nearest(this.classes.get(key), f);
+  }
+  /** What a repository brings for versions of PHP that do not have it. The name leads there, but what it has is PHP's. */
+  standIn(key, f) {
+    return isPhps(key) ? this.nearest(this.classes.get(key), f) : null;
   }
 }
+
+const isPhps = (key) => !key.includes('\\') && builtin(key) !== undefined;
+const isNamesake = (d) => d.file.path.split('/').pop().toLowerCase() === `${d.name}.php`.toLowerCase();
 
 /** The part of a file that has one namespace, with what it imports. */
 export class Section {
@@ -279,8 +293,8 @@ export class Callable {
     this.over = null;
     if (!this.of || this.key === '__construct') return null;
     for (const t of this.of.above()) {
-      const hit = t.d && t.d !== this.of && !this.of.traits.includes(t.x) ? t.d.find('methods', this.key) : null;
-      if (!hit?.m || hit.m === this) continue;
+      const hit = t.d && t.d !== this.of ? t.d.find('methods', this.key) : null;
+      if (!hit?.m || hit.m === this || (this.of.traits.includes(t.x) && !hit.m.isAbstract)) continue;
       const args = hit.args.map((a) => put(a, bindings(t.d, t.args)));
       this.over = { m: hit.m, known: bindings(hit.m.of, args) };
       break;
@@ -298,15 +312,16 @@ export class Callable {
       if (!id) continue;
       const name = this.file.src.slice(id.s, id.e).replace(/^&?(\.\.\.)?/, '');
       const isOpen = p.t === 'variadic_parameter';
+      const isChanged = child(p, 'reference_modifier') !== undefined; // &$shop
       const written = typeOfNode(field(p, 'type'), this.ctx);
       let doc = said.has(name) ? typeOfDoc(said.get(name), this.ctx) : null;
-      if (!doc && p.t === 'property_promotion_parameter') doc = varAbove(this.file.src, p.s, this.ctx);
+      if (!doc && p.t === 'property_promotion_parameter') doc = varAbove(this.file.src, p.s, this.ctx, name);
       if (!doc && !said.has(name) && above && said.size === 0) {
         const theirs = above.m.takes[this.list.length];
         doc = theirs && put(theirs.said, above.known);
       }
       const type = decided(written, doc);
-      this.list.push({ name, type: isOpen ? array(type) : type, one: type, said: doc || written, node: p, isOpen });
+      this.list.push({ name, type: isOpen ? array(type) : type, one: type, said: doc || written, node: p, isOpen, isChanged });
     }
     return this.list;
   }
@@ -357,7 +372,9 @@ export function classNamed(written, ctx) {
     return up || null;
   }
   const key = ctx.section.fullName(written).toLowerCase();
-  return object(key, ctx.program.classOf(key, ctx.f));
+  const { program, f } = ctx;
+  const standIn = program.standIn(key, f);
+  return standIn ? { ...object(key), standIn } : object(key, program.classOf(key, f));
 }
 
 /** A type as code has it: ?Shop, int|Shop, Shop&Named. `note` hears of every name of a class. */

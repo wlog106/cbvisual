@@ -14,6 +14,10 @@ export const CLASS_KIND = {
   anonymous_class: 'class',
 };
 
+/** if (!function_exists('total')) { ... } or if (PHP_VERSION_ID < 80000) { ... } */
+const IF_MISSING =
+  /!\s*\\?(function|class|interface|trait|enum)_exists\b|!\s*\\?defined\b|\bPHP_VERSION(_ID)?\s*<|\bversion_compare\b[^)]*['"](<|lt)/i;
+
 /** What a file has at a place: f.php.at is offset -> namespace section, class or function. */
 export class Declarer {
   constructor(program, f) {
@@ -38,15 +42,18 @@ export class Declarer {
   /** isDeep: inside a function, where what is declared gets no box of its own. */
   inside(n, parent, isDeep) {
     for (const k of n.k) {
+      const old = this.isSpare;
+      this.isSpare ||= k.t === 'if_statement' && IF_MISSING.test(this.text(field(k, 'condition')));
       if (k.t === 'namespace_definition') this.space(k, parent);
       else if (k.t === 'namespace_use_declaration') this.use(k);
       else if (CLASS_KIND[k.t]) this.type(k, parent, isDeep);
       else if (k.t === 'function_definition') this.func(k, parent);
       else if (k.t === 'const_declaration') this.constants(k, parent);
       else {
-        if (k.t === 'function_call_expression' && this.text(field(k, 'function')).toLowerCase() === 'define') this.define(k, parent); // prettier-ignore
+        if (k.t === 'function_call_expression' && this.text(field(k, 'function')).replace(/^\\/, '').toLowerCase() === 'define') this.define(k, parent); // prettier-ignore
         this.inside(k, parent, isDeep || /^(anonymous_function|arrow_function)$/.test(k.t));
       }
+      this.isSpare = old;
     }
   }
   /** `namespace A;` goes on to the end of the file or the next one, `namespace A { }` to the bracket. */
@@ -95,7 +102,15 @@ export class Declarer {
     const name = this.text(id);
     const key = this.section.inSpace(name).toLowerCase();
     const sym = this.def(name, 'func', n, id, parent);
-    const d = new Callable(this.program, { name, key, file: this.f, section: this.section, sym, node: n });
+    const d = new Callable(this.program, {
+      name,
+      key,
+      file: this.f,
+      section: this.section,
+      sym,
+      node: n,
+      how: { isSpare: this.isSpare },
+    });
     this.program.add(this.program.functions, key, d);
     this.f.php.at.set(n.s, d);
     this.inside(field(n, 'body') || NOTHING, sym, true);
@@ -114,6 +129,7 @@ export class Declarer {
     const doc = isNameless ? '' : docBefore(f.src, n.s);
     const d = new ClassDef(program, { name, key, kind, file: f, section, sym, doc });
     d.isShown = isShown;
+    d.isSpare = this.isSpare;
     f.php.at.set(n.s, d);
     if (!isNameless) {
       program.add(program.classes, key, d);
@@ -149,8 +165,9 @@ export class Declarer {
         const id = e.t === 'property_element' && field(e, 'name');
         if (!id) continue;
         const name = this.text(id);
-        const type = () => decided(typeOfNode(field(m, 'type'), d.ctx), varAbove(f.src, m.s, d.ctx, name));
-        d.properties.set(name.slice(1), { name, of: d, type, isStatic: has('static'), node: e });
+        const written = () => typeOfNode(field(m, 'type'), d.ctx);
+        const type = () => decided(written(), varAbove(f.src, m.s, d.ctx, name));
+        d.properties.set(name.slice(1), { name, of: d, type, written, isStatic: has('static'), node: e });
       }
     } else if (m.t === 'method_declaration') {
       const id = field(m, 'name');
@@ -171,7 +188,7 @@ export class Declarer {
     for (const [i, p] of (field(m, 'parameters')?.k || []).entries()) {
       if (p.t !== 'property_promotion_parameter' || !field(p, 'name')) continue;
       const name = this.text(field(p, 'name')).replace(/^&/, '');
-      d.properties.set(name.slice(1), { name, of: d, type: () => made.takes[i]?.type || null, node: p });
+      d.properties.set(name.slice(1), { name, of: d, type: () => made.takes[i]?.type || null, written: () => typeOfNode(field(p, 'type'), d.ctx), node: p }); // prettier-ignore
     }
   }
   /** use Walks, Talks { Walks::go insteadof Talks; Talks::go as private talkGo; } */
@@ -223,10 +240,18 @@ export function importsIn(n, src) {
 
 /** The type of a property: as declared, as a comment of the class has it, or as the constructor sets it. */
 export function propertyType(d, name) {
+  const nearest = ownSaid(d, name);
+  if (nearest) return { hit: null, type: nearest };
   const hit = d.find('properties', name);
   if (hit?.m) return { hit, type: hit.m.type() };
   const said = saidOf(d, name);
   return said ? { hit: null, type: said } : null;
+}
+function ownSaid(d, name) {
+  if (d.properties.has(name)) return null;
+  d.magic ||= new Map(['property', 'property-read'].flatMap((tag) => [...paramsIn(d.tags, tag)]));
+  const type = d.magic.get(`$${name}`);
+  return type ? typeOfDoc(type, d.ctx) : null;
 }
 /** @property Shop $shop, on the class or on one above it */
 function saidOf(d, name, depth = 0) {

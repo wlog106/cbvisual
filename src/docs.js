@@ -49,11 +49,13 @@ export function summarise(f) {
   }
   if (f.lang === 'php') {
     // Licence, namespace and imports come first; what the file is about stands above its class.
-    const m =
-      /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*(?:#\[[^\n]*\]\s*)*(?:(?:final|abstract|readonly)\s+)*(?:class|interface|trait|enum)\s/i.exec(
-        f.src.slice(0, 20000),
-      );
-    return m ? comment(`/**${m[1]}*/`) : '';
+    const all = f.src.slice(0, 20000);
+    for (const m of all.matchAll(/\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*/g))
+      if (
+        /^(?:(?:final|abstract|readonly)\s+)*(?:class|interface|trait|enum)\s/i.test(afterAttributes(all, m.index + m[0].length))
+      )
+        return comment(m[0].trimEnd());
+    return '';
   }
   if (f.lang === 'csharp') return ofType(src, stemOf(f));
   if (f.lang === 'go') {
@@ -80,6 +82,21 @@ export function summarise(f) {
     rest = after;
   }
   return '';
+}
+
+/** What comes after #[Route('/a')] #[Quiet], which may go over several lines. */
+function afterAttributes(src, from) {
+  let at = from;
+  while (src.startsWith('#[', at)) {
+    let open = 0;
+    for (; at < src.length; at++) {
+      if (src[at] === '[') open++;
+      else if (src[at] === ']' && --open === 0) break;
+    }
+    at++;
+    while (/\s/.test(src[at] || '')) at++;
+  }
+  return src.slice(at, at + 200);
 }
 
 /** In C# a comment is about the type below it. Of several, the one that the file is named after counts. */

@@ -84,6 +84,10 @@ class OraclePhp implements PHPStan\Rules\Rule
     private function eachClass(PHPStan\Type\Type $type, callable $find): ?array
     {
         $out = [];
+        if ($type instanceof PHPStan\Type\UnionType) {
+            $objects = array_filter($type->getTypes(), fn($t) => $t->isObject()->yes());
+            if ($objects) $type = PHPStan\Type\TypeCombinator::union(...$objects);
+        }
         foreach ($type->getObjectClassReflections() as $class) {
             $hit = $find($class);
             if ($hit) $out[] = $hit;

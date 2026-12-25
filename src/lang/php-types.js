@@ -15,7 +15,14 @@ export function one(x) {
   return ones.get(x);
 }
 export const NULL = one('null');
-export const array = (of = null, key = null, parts = null) => ({ k: 'arr', of, key, parts });
+const MOST_DEPTH = 6;
+/** An array in an array in an array: [$x, $x] of [$x, $x] and so on would be written out for ever. */
+const depthOf = (t) =>
+  t?.k === 'arr' ? t.depth : t?.all ? Math.max(0, ...t.all.map(depthOf)) : t?.k === 'fn' ? depthOf(t.gives) : 0;
+export function array(of = null, key = null, parts = null) {
+  const depth = 1 + Math.max(depthOf(of), ...(parts ? [...parts.values()].map(depthOf) : []));
+  return depth > MOST_DEPTH ? { k: 'arr', of: null, key: null, parts: null, depth: 1 } : { k: 'arr', of, key, parts, depth };
+}
 export const object = (x, d = null, args = []) => ({ k: 'obj', x, d, args });
 export const nameOf = (of) => ({ k: 'cls', of });
 export const called = (takes, gives) => ({ k: 'fn', takes, gives });

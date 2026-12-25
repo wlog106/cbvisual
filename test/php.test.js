@@ -45,6 +45,57 @@ test('php: half a file is no reason to stop', async () => {
   for (let i = 0; i < 40; i++) await arrowsOf(sources().map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
 });
 
+test('php: what is still being written is no reason to stop', async () => {
+  const lines = [
+    'isset($a, );',
+    'isset($a, &);',
+    'isset($a, x: );',
+    'isset(...);',
+    'empty(...);',
+    'is_a($a, ...);',
+    'unset($a, );',
+  ];
+  const more = ['array_map(...);', 'usort($a, ...);', 'get_class(...) === A::class;', 'assert(...);', 'preg_match($a, );'];
+  const all = [...lines, ...more].map((l, i) => file(`${i}.php`, `<?php\nclass Shop${i} { }\n${l}\nnew Shop${i};\n`));
+  const table = await arrowsOf(all, []);
+  assert.deepEqual([...table.partly], []);
+  for (const f of table.files) assert.equal(f.refs.length, 1, `${f.src} loses what comes after it`);
+});
+
+test('php: one long line does not take for ever', async () => {
+  const of = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join('');
+  const all = {
+    either: `$x = ${of(40, (i) => `$a${i} ?: `)}$b;`,
+    match: `$x = ${of(25, () => 'match(')}$a${of(25, () => ') { 1 => 2, 3 => 4, default => 5 }')};`,
+    pairs: `$x = new Shop; ${of(40, () => '$x = [$x, $x]; ')}$f = fn() => $x; $f();`,
+    summary: `/** Sells. */ ${of(40, () => '#[A] ')} function f() { }`,
+  };
+  for (const [name, src] of Object.entries(all)) {
+    const start = performance.now();
+    const f = file(`${name}.php`, `<?php\n${src}\n`);
+    await arrowsOf([f], []);
+    summarise(f);
+    const ms = performance.now() - start;
+    assert.ok(ms < 3000, `${name} takes ${Math.round(ms)} ms`);
+  }
+});
+
+test('php: of two that could be meant, the order of the files does not choose one', async () => {
+  const shop = '<?php\nclass Shop { }\n';
+  const all = () => [
+    file('a/Shop.php', shop),
+    file('b/Shop.php', shop),
+    file('c/total.php', "<?php\nif (!function_exists('total')) { function total() { } }\n"),
+    file('d/total.php', '<?php\nfunction total() { }\n'),
+    file('use.php', '<?php\nnew Shop; total();\n'),
+  ];
+  for (const files of [all(), all().reverse()]) {
+    const table = await arrowsOf(files, []);
+    const { refs } = table.byPath.get('use.php');
+    assert.deepEqual(refs.map(([, , to]) => table.syms[to].file.path), ['d/total.php']); // prettier-ignore
+  }
+});
+
 test('php: a class above itself, a type inside itself, and a page without any code', async () => {
   const table = await arrowsOf(
     [
@@ -94,6 +145,8 @@ final class Shop {
 `,
   );
   assert.equal(summarise(shop), 'Sells what there is.');
+  shop.src = shop.src.replace('#[Service]', "#[Service] #[Route(\n  '/shop',\n  ['a']\n)]");
+  assert.equal(summarise(shop), 'Sells what there is.', 'attributes may go over several lines');
   const tool = file('bin/tool', '#!/usr/bin/env php\n<?php\n');
   const other = file('bin/other.php', '<?php\n');
   markEntries([{ path: 'composer.json', dir: '', src: '{"bin": ["bin/tool", "bin/other.php"]}' }, tool, other, shop]);
@@ -140,3 +193,35 @@ trait Keeps {
       assert.ok((await analyse(dir)).table.syms.length);
     },
   ));
+
+test('php: a long text ends where it says, and what stands outside of the code is none', () => {
+  const src = text`
+<p>Don't use this class for anything</p>
+<?php
+$a = <<<SQL
+  SELECT 'x
+  FROM shops
+  SQL;
+$b = <<<'html'
+  <b class="a">
+  html;
+$c = <<<A
+A;
+return 1; // done ?> <b>if</b>
+<?= $a ?>
+Isn't it?
+<?php class Shop { }
+`;
+  const lines = tokenize({ ...file('a.php', src), name: 'a.php', syms: [], refAt: [], refLen: [], refTo: [] });
+  const of = (line) => lines[line].map(([, t, c]) => `${c}:${t.trim()}`);
+  assert.deepEqual(of(0), ["0:<p>Don't use this class for anything</p>"]);
+  assert.deepEqual([of(4), of(7)], [['2:FROM shops'], ['2:<b class="a">']]);
+  assert.ok(of(6).includes('0:$b'), of(6).join(' | '));
+  assert.ok(of(9).includes('0:$c'), of(9).join(' | '));
+  assert.ok(
+    of(11).includes('1:return') && of(11).includes('3:// done') && of(11).at(-1) === '0:?> <b>if</b>',
+    of(11).join(' | '),
+  );
+  assert.deepEqual(of(13), ["0:Isn't it?"]);
+  assert.ok(of(14).includes('1:class'), of(14).join(' | '));
+});

@@ -1,3 +1,10 @@
+a-later-part-of-a-swapped-array
+  a-later-part-of-a-swapped-array/a.php:3:26 Shop -> a-later-part-of-a-swapped-array/a.php:2:7
+  a-later-part-of-a-swapped-array/a.php:3:36 Till -> a-later-part-of-a-swapped-array/a.php:2:42
+  a-later-part-of-a-swapped-array/a.php:3:67 open -> a-later-part-of-a-swapped-array/a.php:2:23 or a-later-part-of-a-swapped-array/a.php:2:58
+  a-later-part-of-a-swapped-array/a.php:3:85 Shop -> a-later-part-of-a-swapped-array/a.php:2:7
+  a-later-part-of-a-swapped-array/a.php:3:95 Till -> a-later-part-of-a-swapped-array/a.php:2:42
+  a-later-part-of-a-swapped-array/a.php:3:133 count -> a-later-part-of-a-swapped-array/a.php:2:78
 anonymous-class
   anonymous-class/a.php:3:39 Base -> anonymous-class/a.php:2:42
   anonymous-class/a.php:3:55 Says -> anonymous-class/a.php:2:11
@@ -9,8 +16,8 @@ array-functions
   array-functions/a.php:3:75 open -> array-functions/a.php:2:23
   array-functions/a.php:3:107 open -> array-functions/a.php:2:23
   array-functions/a.php:3:125 open -> array-functions/a.php:2:23
-  array-functions/a.php:3:144 open -> ? -- drawn to array-functions/a.php:2:23
-  array-functions/a.php:3:169 open -> ? -- drawn to array-functions/a.php:2:23
+  array-functions/a.php:3:144 open -> array-functions/a.php:2:23
+  array-functions/a.php:3:169 open -> array-functions/a.php:2:23
   array-functions/a.php:3:207 open -> array-functions/a.php:2:23
   array-functions/a.php:3:222 open -> array-functions/a.php:2:23
 array-shapes
@@ -27,6 +34,11 @@ assert-of-a-parameter
   assert-of-a-parameter/a.php:4:18 Check -> assert-of-a-parameter/a.php:3:7
   assert-of-a-parameter/a.php:4:25 shop -> assert-of-a-parameter/a.php:3:62
   assert-of-a-parameter/a.php:4:39 open -> assert-of-a-parameter/a.php:2:23
+assert-with-a-message
+  assert-with-a-message/a.php:3:39 Shop -> assert-with-a-message/a.php:2:7
+  assert-with-a-message/a.php:3:45 why -> assert-with-a-message/a.php:2:45
+  assert-with-a-message/a.php:3:57 Shop -> assert-with-a-message/a.php:2:7
+  assert-with-a-message/a.php:3:76 open -> assert-with-a-message/a.php:2:23
 attributes
   attributes/a.php:3:15 Route -> attributes/a.php:2:21
   attributes/a.php:3:31 Route -> attributes/a.php:2:21
@@ -38,6 +50,10 @@ class-string
   class-string/a.php:6:50 open -> class-string/a.php:2:23
   class-string/a.php:6:63 Shop -> class-string/a.php:2:7
   class-string/a.php:6:86 open -> class-string/a.php:2:23
+classes-of-two-objects-compared
+  classes-of-two-objects-compared/a.php:3:32 Record -> classes-of-two-objects-compared/a.php:2:11
+  classes-of-two-objects-compared/a.php:3:55 Record -> classes-of-two-objects-compared/a.php:2:11
+  classes-of-two-objects-compared/a.php:3:117 key -> classes-of-two-objects-compared/a.php:3:135
 closures
   closures/a.php:3:51 Shop -> closures/a.php:2:7
   closures/a.php:3:94 open -> closures/a.php:2:23
@@ -45,6 +61,15 @@ closures
   closures/a.php:3:135 open -> closures/a.php:2:23
   closures/a.php:3:175 Shop -> closures/a.php:2:7
   closures/a.php:3:190 open -> ? -- drawn to closures/a.php:2:23
+comment-above-a-global
+  comment-above-a-global/a.php:4:24 open -> comment-above-a-global/a.php:2:23
+comment-of-what-a-trait-asks-for
+  comment-of-what-a-trait-asks-for/a.php:3:95 shop -> comment-of-what-a-trait-asks-for/a.php:4:55
+  comment-of-what-a-trait-asks-for/a.php:3:103 open -> comment-of-what-a-trait-asks-for/a.php:2:23
+  comment-of-what-a-trait-asks-for/a.php:4:18 Sells -> comment-of-what-a-trait-asks-for/a.php:3:7
+condition-that-assigns-an-array-part
+  condition-that-assigns-an-array-part/a.php:2:30 Profile -> condition-that-assigns-an-array-part/a.php:2:7
+  condition-that-assigns-an-array-part/a.php:4:82 add -> condition-that-assigns-an-array-part/a.php:2:26 -- not drawn
 constants
   constants/a.php:3:21 A -> constants/a.php:2:7
   constants/a.php:3:25 B -> constants/a.php:2:22
@@ -58,6 +83,9 @@ constructor-arrow
   constructor-arrow/a.php:2:69 Shop -> constructor-arrow/a.php:2:7
   constructor-arrow/a.php:3:31 Shop -> constructor-arrow/a.php:2:7
   constructor-arrow/a.php:3:44 Small -> constructor-arrow/a.php:2:55
+define-with-a-backslash
+  define-with-a-backslash/a.php:4:24 DWB_LIMIT -> define-with-a-backslash/a.php:3:10
+  define-with-a-backslash/a.php:4:36 DWB_LIMIT -> define-with-a-backslash/a.php:3:10
 doc-of-the-method-above
   doc-of-the-method-above/a.php:5:22 Finds -> doc-of-the-method-above/a.php:3:11
   doc-of-the-method-above/a.php:5:54 open -> doc-of-the-method-above/a.php:2:23
@@ -69,7 +97,11 @@ doc-types
   doc-types/a.php:6:92 open -> doc-types/a.php:2:23
   doc-types/a.php:6:120 open -> doc-types/a.php:2:23
   doc-types/a.php:6:135 first -> doc-types/a.php:4:37
-  doc-types/a.php:6:144 open -> ? -- drawn to doc-types/a.php:2:23
+  doc-types/a.php:6:144 open -> doc-types/a.php:2:23
+element-of-a-group
+  element-of-a-group/a.php:5:94 name -> element-of-a-group/a.php:2:25
+  element-of-a-group/a.php:6:87 name -> element-of-a-group/a.php:2:25 -- not drawn
+  element-of-a-group/a.php:6:99 name -> element-of-a-group/a.php:2:25 -- not drawn
 enum
   enum/a.php:2:78 Spades -> enum/a.php:2:45
   enum/a.php:3:48 Hearts -> enum/a.php:2:26
@@ -116,6 +148,10 @@ generics
   generics/a.php:7:86 open -> generics/a.php:2:23
   generics/a.php:7:96 get -> generics/a.php:3:114
   generics/a.php:7:106 open -> generics/a.php:2:23
+given-by-reference
+  given-by-reference/a.php:3:31 Till -> given-by-reference/a.php:2:42
+  given-by-reference/a.php:4:25 Shop -> given-by-reference/a.php:2:7
+  given-by-reference/a.php:4:31 turn -> given-by-reference/a.php:3:10
 group-use
   group-use/b.php:2:10 One -> group-use/a.php:2:22
   group-use/b.php:2:15 Two -> group-use/a.php:2:54
@@ -183,6 +219,11 @@ mixin
   mixin/a.php:4:12 Model -> mixin/a.php:3:29
   mixin/a.php:4:28 where -> mixin/a.php:2:26
   mixin/a.php:4:37 where -> mixin/a.php:2:26
+named-var-above-a-promoted-property
+  named-var-above-a-promoted-property/a.php:2:61 Keeps -> named-var-above-a-promoted-property/a.php:2:11
+  named-var-above-a-promoted-property/a.php:5:15 Keeps -> named-var-above-a-promoted-property/a.php:2:11
+  named-var-above-a-promoted-property/a.php:5:64 get -> named-var-above-a-promoted-property/a.php:2:28 or named-var-above-a-promoted-property/a.php:2:78
+  named-var-above-a-promoted-property/a.php:5:86 all -> named-var-above-a-promoted-property/a.php:2:97
 namespaces-and-not-files
   namespaces-and-not-files/App.php:3:15 Store -> namespaces-and-not-files/Data/Store.php:3:7
   namespaces-and-not-files/App.php:4:11 Store -> namespaces-and-not-files/Other/Store.php:3:7
@@ -207,6 +248,15 @@ nested-functions-and-conditions
   nested-functions-and-conditions/a.php:3:110 Shop -> nested-functions-and-conditions/a.php:2:7
   nested-functions-and-conditions/a.php:3:140 Shop -> nested-functions-and-conditions/a.php:2:7
   nested-functions-and-conditions/a.php:3:146 inner -> nothing -- drawn to nested-functions-and-conditions/a.php:3:27
+new-of-a-name-in-a-list
+  new-of-a-name-in-a-list/a.php:3:24 Covers -> new-of-a-name-in-a-list/a.php:2:7
+  new-of-a-name-in-a-list/a.php:3:39 Uses -> new-of-a-name-in-a-list/a.php:2:80
+  new-of-a-name-in-a-list/a.php:3:83 ALL -> new-of-a-name-in-a-list/a.php:3:17
+  new-of-a-name-in-a-list/a.php:3:106 __invoke -> new-of-a-name-in-a-list/a.php:2:115 or new-of-a-name-in-a-list/a.php:2:44 -- not drawn
+newer-php-has-it-itself
+  newer-php-has-it-itself/a.php:3:52 Shop -> newer-php-has-it-itself/a.php:2:7
+  newer-php-has-it-itself/b.php:2:43 Till -> newer-php-has-it-itself/a.php:3:39 or newer-php-has-it-itself/a.php:4:7
+  newer-php-has-it-itself/b.php:2:58 open -> newer-php-has-it-itself/a.php:2:23
 null-checks
   null-checks/a.php:2:59 Shop -> null-checks/a.php:2:7
   null-checks/a.php:3:21 Shop -> null-checks/a.php:2:7
@@ -219,6 +269,16 @@ null-checks
   null-checks/a.php:3:143 Shop -> null-checks/a.php:2:7
   null-checks/a.php:3:149 find -> null-checks/a.php:2:50
   null-checks/a.php:3:163 open -> null-checks/a.php:2:23
+one-and-not-the-other
+  one-and-not-the-other/a.php:3:12 One -> one-and-not-the-other/a.php:2:11
+  one-and-not-the-other/a.php:3:40 Many -> one-and-not-the-other/a.php:2:44
+  one-and-not-the-other/a.php:3:64 One -> one-and-not-the-other/a.php:2:11
+  one-and-not-the-other/a.php:4:43 Many -> one-and-not-the-other/a.php:2:44
+  one-and-not-the-other/a.php:4:67 One -> one-and-not-the-other/a.php:2:11
+  one-and-not-the-other/a.php:4:79 go -> one-and-not-the-other/a.php:2:26 or one-and-not-the-other/a.php:2:60
+  one-and-not-the-other/a.php:4:109 One -> one-and-not-the-other/a.php:2:11
+  one-and-not-the-other/a.php:4:132 Many -> one-and-not-the-other/a.php:2:44
+  one-and-not-the-other/a.php:4:145 go -> one-and-not-the-other/a.php:2:26 or one-and-not-the-other/a.php:2:60
 one-of-two-ways
   one-of-two-ways/a.php:2:55 Node -> one-of-two-ways/a.php:2:7
   one-of-two-ways/a.php:3:12 Node -> one-of-two-ways/a.php:2:7
@@ -227,6 +287,9 @@ one-of-two-ways
   one-of-two-ways/a.php:3:81 Text -> one-of-two-ways/a.php:2:42
   one-of-two-ways/a.php:3:103 Prints -> one-of-two-ways/a.php:2:74
   one-of-two-ways/a.php:3:118 data -> one-of-two-ways/a.php:2:23
+one-of-two-with-magic
+  one-of-two-with-magic/a.php:4:16 App -> one-of-two-with-magic/a.php:3:7
+  one-of-two-with-magic/a.php:4:26 open -> one-of-two-with-magic/a.php:2:95
 parameter-and-property-types
   parameter-and-property-types/a.php:3:23 Shop -> parameter-and-property-types/a.php:2:7
   parameter-and-property-types/a.php:3:49 Shop -> parameter-and-property-types/a.php:2:7
@@ -234,8 +297,8 @@ parameter-and-property-types
   parameter-and-property-types/a.php:4:26 Shop -> parameter-and-property-types/a.php:2:7
   parameter-and-property-types/a.php:4:50 open -> parameter-and-property-types/a.php:2:23
   parameter-and-property-types/a.php:4:63 open -> parameter-and-property-types/a.php:2:23
-  parameter-and-property-types/a.php:4:81 open -> ? -- drawn to parameter-and-property-types/a.php:2:23
-  parameter-and-property-types/a.php:4:103 open -> ? -- drawn to parameter-and-property-types/a.php:2:23
+  parameter-and-property-types/a.php:4:81 open -> parameter-and-property-types/a.php:2:23
+  parameter-and-property-types/a.php:4:103 open -> parameter-and-property-types/a.php:2:23
 parent-self-static
   parent-self-static/a.php:3:21 Base -> parent-self-static/a.php:2:7
   parent-self-static/a.php:3:65 go -> parent-self-static/a.php:2:77
@@ -244,9 +307,15 @@ parent-self-static
   parent-self-static/a.php:3:126 A -> parent-self-static/a.php:3:34
   parent-self-static/a.php:3:138 A -> parent-self-static/a.php:2:92
   parent-self-static/a.php:3:150 A -> parent-self-static/a.php:3:34
+php-method-out-of-a-reference
+  php-method-out-of-a-reference/a.php:3:25 Shop -> php-method-out-of-a-reference/a.php:2:7
 promoted-property
   promoted-property/a.php:3:52 Shop -> promoted-property/a.php:2:7
   promoted-property/a.php:3:120 open -> promoted-property/a.php:2:23
+property-in-a-comment-below-a-real-one
+  property-in-a-comment-below-a-real-one/a.php:4:46 Base -> property-in-a-comment-below-a-real-one/a.php:3:7
+  property-in-a-comment-below-a-real-one/a.php:4:79 ink -> property-in-a-comment-below-a-real-one/a.php:2:92
+  property-in-a-comment-below-a-real-one/a.php:4:97 draw -> property-in-a-comment-below-a-real-one/a.php:2:38 or property-in-a-comment-below-a-real-one/a.php:2:72
 readonly-and-hooks
   readonly-and-hooks/a.php:3:57 Shop -> readonly-and-hooks/a.php:2:7
   readonly-and-hooks/a.php:4:24 Shop -> readonly-and-hooks/a.php:2:7
@@ -257,16 +326,35 @@ readonly-and-hooks
   readonly-and-hooks/a.php:5:21 Hooked -> readonly-and-hooks/a.php:4:7
   readonly-and-hooks/a.php:5:44 open -> readonly-and-hooks/a.php:2:23
   readonly-and-hooks/a.php:5:62 open -> readonly-and-hooks/a.php:2:23
+readonly-before-public
+  readonly-before-public/a.php:3:51 Shop -> readonly-before-public/a.php:2:7
+  readonly-before-public/a.php:3:97 open -> readonly-before-public/a.php:2:23
 shop-or-false
   shop-or-false/a.php:3:16 Shop -> shop-or-false/a.php:2:7
   shop-or-false/a.php:3:22 find -> shop-or-false/a.php:2:56
-  shop-or-false/a.php:3:30 open -> ? -- drawn to shop-or-false/a.php:2:90
+  shop-or-false/a.php:3:30 open -> shop-or-false/a.php:2:90
+something-unknown-in-a-typed-property
+  something-unknown-in-a-typed-property/a.php:3:21 Shop -> something-unknown-in-a-typed-property/a.php:2:7
+  something-unknown-in-a-typed-property/a.php:3:81 open -> something-unknown-in-a-typed-property/a.php:2:23
+  something-unknown-in-a-typed-property/a.php:3:133 open -> something-unknown-in-a-typed-property/a.php:2:23
+stand-in-and-the-real-one
+  stand-in-and-the-real-one/m.php:2:55 total -> stand-in-and-the-real-one/z-real.php:2:42
+stand-in-for-a-class-of-php
+  stand-in-for-a-class-of-php/use.php:2:16 SplFixedArray -> stand-in-for-a-class-of-php/Fixed.php:3:7
 static-property-and-constant-types
   static-property-and-constant-types/a.php:2:55 Shop -> static-property-and-constant-types/a.php:2:7
   static-property-and-constant-types/a.php:2:80 Shop -> static-property-and-constant-types/a.php:2:7
   static-property-and-constant-types/a.php:2:130 open -> static-property-and-constant-types/a.php:2:23
   static-property-and-constant-types/a.php:2:138 App -> static-property-and-constant-types/a.php:2:42
   static-property-and-constant-types/a.php:2:150 open -> static-property-and-constant-types/a.php:2:23
+this-is-no-array
+  this-is-no-array/a.php:5:25 go -> this-is-no-array/a.php:4:102
+  this-is-no-array/a.php:5:54 go -> this-is-no-array/a.php:4:102
+  this-is-no-array/a.php:5:86 go -> this-is-no-array/a.php:4:102
+trait-asks-and-classes-differ
+  trait-asks-and-classes-differ/a.php:2:39 go -> trait-asks-and-classes-differ/a.php:3:33 or trait-asks-and-classes-differ/a.php:3:76 -- not drawn
+  trait-asks-and-classes-differ/a.php:3:17 Walks -> trait-asks-and-classes-differ/a.php:2:7
+  trait-asks-and-classes-differ/a.php:3:60 Walks -> trait-asks-and-classes-differ/a.php:2:7
 trait-asks-for-what-a-class-has
   trait-asks-for-what-a-class-has/a.php:3:77 composer -> trait-asks-for-what-a-class-has/a.php:2:35
   trait-asks-for-what-a-class-has/a.php:4:23 Command -> trait-asks-for-what-a-class-has/a.php:2:16
@@ -291,6 +379,10 @@ trait-insteadof
   trait-insteadof/a.php:4:67 go -> trait-insteadof/a.php:3:24
   trait-insteadof/a.php:4:115 go -> trait-insteadof/a.php:2:24
   trait-insteadof/a.php:4:128 swim -> trait-insteadof/a.php:3:24
+trait-method-replaced-by-every-class
+  trait-method-replaced-by-every-class/a.php:2:39 go -> trait-method-replaced-by-every-class/a.php:3:33 or trait-method-replaced-by-every-class/a.php:3:76 -- not drawn
+  trait-method-replaced-by-every-class/a.php:3:17 Walks -> trait-method-replaced-by-every-class/a.php:2:7
+  trait-method-replaced-by-every-class/a.php:3:60 Walks -> trait-method-replaced-by-every-class/a.php:2:7
 trait-own-before-parent
   trait-own-before-parent/a.php:3:19 Base -> trait-own-before-parent/a.php:2:41
   trait-own-before-parent/a.php:3:30 Walks -> trait-own-before-parent/a.php:2:7

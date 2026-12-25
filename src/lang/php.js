@@ -7,7 +7,17 @@ import { each, found } from './walk.js';
 import { Declarer, constantKey, importsIn, propertyType } from './php-declare.js';
 import { State, meet } from './php-flow.js';
 import { Program, argsAs, bindings, classNamed, decided, elementOf, typeOfDoc, typeOfNode } from './php-names.js';
-import { CALLS_WITH, GIVES_ONE, HOLDS, ONE_OF, SAME_ARRAY, builtin, isBuiltinFunction } from './php-library.js';
+import {
+  CALLS_WITH,
+  GIVES_ONE,
+  HOLDS,
+  KEEPS_PLACES,
+  ONE_OF,
+  SAME_ARRAY,
+  builtin,
+  changedBy,
+  isBuiltinFunction,
+} from './php-library.js';
 import {
   NONE,
   NULL,
@@ -111,12 +121,14 @@ export class Reader {
   classRef(n) {
     const written = this.text(n).replace(/\s/g, '');
     const type = classNamed(written, this.ctx);
-    if (type?.d && !SPECIAL.test(written)) this.note(lastName(n), type.d.sym);
+    const d = type?.d || type?.standIn;
+    if (d && !SPECIAL.test(written)) this.note(lastName(n), d.sym);
     return type;
   }
   typeRef(n) {
     return typeOfNode(n, this.ctx, (name, type) => {
-      if (type?.d && !SPECIAL.test(this.text(name))) this.note(lastName(name), type.d.sym);
+      const d = type?.d || type?.standIn;
+      if (d && !SPECIAL.test(this.text(name))) this.note(lastName(name), d.sym);
     });
   }
   /** A function or a constant of the repository. One without a namespace is looked for here first and then outside of all. */
@@ -125,7 +137,7 @@ export class Reader {
     const written = this.text(n).replace(/\s/g, '');
     const isFunction = what === 'functions';
     const keyOf = (full) => (isFunction ? full.toLowerCase() : constantKey(full));
-    const at = (full) => program.nearest(program[what].get(keyOf(full)), this.f);
+    const at = (full) => program.nearest(program[what].get(keyOf(full)), this.f, !isFunction);
     if (written.includes('\\')) return at(section.fullName(written));
     const imported = section[what].get(isFunction ? written.toLowerCase() : written);
     if (imported) return at(imported);
@@ -151,7 +163,7 @@ export class Reader {
     const { src } = this.f;
     let at = n.s - 1;
     while (at > 0 && /\s/.test(src[at])) at--;
-    if (src[at] !== '/' || src[at - 1] !== '*' || !/_statement$/.test(n.t)) return null;
+    if (src[at] !== '/' || src[at - 1] !== '*' || !/_statement$|^global_declaration$/.test(n.t)) return null;
     const doc = docBefore(src, n.s);
     if (!/@[\w-]*var\b/.test(doc)) return null;
     return [...paramsIn(tagsOf(doc), 'var')].map(([name, type]) => [name, typeOfDoc(type, this.ctx)]);
@@ -177,7 +189,7 @@ export class Reader {
     for (const { kind, full, node } of importsIn(n, f.src)) {
       const maps = { function: program.functions, const: program.constants, class: program.classes };
       const key = kind === 'const' ? constantKey(full) : full.toLowerCase();
-      const d = program.nearest(maps[kind].get(key), f);
+      const d = program.nearest(maps[kind].get(key), f, kind === 'const');
       if (d) this.note(lastName(node), d.sym);
       else if (full.includes('\\') && !program.spaces.has(full.toLowerCase())) program.table.external(f, full.split('\\').slice(0, 2).join('\\')); // prettier-ignore
     }
@@ -324,7 +336,8 @@ export class Reader {
     this.now.isDead = true;
   }
   global_declaration(n) {
-    for (const k of n.k) this.now.set(this.text(k), null);
+    const said = new Map(this.saidAbove(n) || []);
+    for (const k of n.k) this.now.set(this.text(k), said.get(this.text(k)) || null);
   }
   function_static_declaration(n) {
     for (const k of n.k) this.now.set(this.text(field(k, 'name')), either([this.ex(field(k, 'value')), null]));
@@ -542,7 +555,20 @@ export class Reader {
     if (!isRead && n.t !== 'variable_name') this.place(n);
     if (n.t === 'subscript_expression') return void this.assignPart(n, type);
     const key = this.keyOf(n);
-    if (key) this.now.set(key, type);
+    if (key) this.now.set(key, type || this.saidOf(n));
+  }
+  /** What a property is said to hold, whatever is put in it. */
+  saidOf(n) {
+    if (n.t !== 'member_access_expression' || field(n, 'name')?.t !== 'name') return null;
+    const on = this.dryly(field(n, 'object'));
+    const hit = on?.k === 'obj' && on.d?.find('properties', this.text(field(n, 'name')));
+    return hit?.m?.written ? put(hit.m.written(), bindings(hit.m.of, hit.args)) : null;
+  }
+  /** f($shop), where f takes it by reference: from now on it is what f has made of it. */
+  changed(n, type, made = null) {
+    const key = n && this.keyOf(n);
+    if (!key || key === '$this') return;
+    this.now.set(key, made || (type?.k === 'arr' ? array(type.of, type.key) : null));
   }
   /** [$a, 'k' => $b] = $pair */
   unpack(n, type) {
@@ -564,7 +590,11 @@ export class Reader {
     const [on, index] = n.k;
     const key = this.keyOf(on);
     if (!key) return;
-    const old = this.now.vars.has(key) ? this.now.vars.get(key) : on.t === 'variable_name' ? array(NONE) : this.dryly(on);
+    const old = this.now.vars.has(key)
+      ? this.now.vars.get(key)
+      : on.t === 'variable_name' && key !== '$this'
+        ? array(NONE)
+        : this.dryly(on);
     if (old?.k !== 'arr') return;
     const name = index && /^(string|integer)$/.test(index.t) ? this.text(index).replace(/^['"]|['"]$/g, '') : null;
     let { parts } = old;
@@ -585,8 +615,7 @@ export class Reader {
   conditional_expression(n, wanted) {
     const about = field(n, 'condition');
     const body = field(n, 'body');
-    const type = body ? null : this.dryly(about);
-    const [yes, no] = this.test(about);
+    const [yes, no, type = one('bool')] = this.test(about);
     this.now = yes;
     const first = body ? this.ex(body, wanted) : whenTrue(type);
     const after = this.now;
@@ -598,7 +627,9 @@ export class Reader {
   match_expression(n, wanted) {
     const about = field(n, 'condition')?.k[0];
     const isTrue = this.text(about).toLowerCase() === 'true';
-    if (!isTrue) this.ex(about);
+    const given = isTrue ? null : this.ex(about);
+    const path = this.keyOf(about);
+    const now = () => (path && this.now.vars.has(path) ? this.now.vars.get(path) : given);
     let rest = this.now;
     const ends = [];
     const types = [];
@@ -606,7 +637,7 @@ export class Reader {
       this.now = rest.copy();
       const any = [];
       for (const c of field(arm, 'conditional_expressions')?.k || []) {
-        const [yes, no] = isTrue ? this.test(c) : this.equal(about, c);
+        const [yes, no] = isTrue ? this.test(c) : this.equal(about, c, now());
         any.push(yes);
         this.now = no;
       }
@@ -830,6 +861,7 @@ export class Reader {
     const key = name.toLowerCase();
     const out = [];
     let isAll = Boolean(type);
+    let isMagic = false;
     for (const part of partsOf(type)) {
       const t = part.k === 'par' ? settled(part) : part;
       if (t?.k === 'and') {
@@ -847,8 +879,10 @@ export class Reader {
       const hit = methodOf(this.program, t, key);
       if (hit?.m) out.push({ m: hit.m, known: bindings(hit.m.of, hit.args), self: type.k === 'and' ? type : t });
       else if (hit?.gives) out.push({ gives: hit.gives });
-      else if (t.d.isOpen() || t.d.find('methods', '__call') || t.d.find('methods', key) || t.d.kind === 'trait') isAll = false;
+      else if (t.d.isOpen() || t.d.find('methods', key) || t.d.kind === 'trait') isAll = false;
+      else if (t.d.find('methods', '__call')) isMagic = true;
     }
+    if (isMagic && !out.length) isAll = false;
     return { hits: out, isAll: isAll || (type?.k === 'and' && out.length > 0) };
   }
   callOn(type, id, args, self) {
@@ -899,6 +933,10 @@ export class Reader {
       types[i] = this.ex(node, p && known ? put(p.one, known, self) : null);
       if (p && known) learn(p.one, types[i], known);
     }
+    all.forEach((a, i) => {
+      const p = takes[i] ?? (takes.at(-1)?.isOpen ? takes.at(-1) : null);
+      if (p?.isChanged && !field(a, 'name')) this.changed(a.k.at(-1), types[i], settled(put(p.one, known || new Map(), self)));
+    });
     return types;
   }
   /** @phpstan-assert Shop $value: after the call this is known. */
@@ -968,9 +1006,12 @@ export class Reader {
   }
   /** What comes with PHP. Of interest is only where values go through it. */
   builtinCall(name, n, list) {
-    const nodes = (list?.k || []).map((a) => a.k.at(-1));
+    const nodes = (list?.k || []).map((a) => a.k.at(-1)).filter(Boolean);
     if (name === 'assert' && nodes[0]) {
-      [this.now] = this.test(nodes[0]);
+      const [yes, no] = this.test(nodes[0]);
+      this.now = no;
+      for (const k of nodes.slice(1)) this.ex(k);
+      this.now = yes;
       return one('bool');
     }
     if (name === 'die' || name === 'exit') {
@@ -991,12 +1032,14 @@ export class Reader {
     let gives = null;
     if (at !== undefined && nodes[at]) {
       const of = name === 'array_map' && nodes.length > 2 ? types.slice(1).map(elementOf) : Array(count).fill(elementOf(types[from])); // prettier-ignore
-      gives = this.ex(nodes[at], called(of, null));
+      gives = this.ex(nodes[at], called(name === 'array_filter' && nodes.length > 2 ? [null, null] : of, null)); // it may be given the key
     }
+    const more = /^array_(push|unshift)$/.test(name) && types[0]?.k === 'arr' ? array(either([types[0].of, ...types.slice(1)]), types[0].key) : null; // prettier-ignore
+    for (const i of changedBy(name)) this.changed(nodes[i], types[i], more);
     if (name === 'array_map') return array(partsOf(gives)[0]?.k === 'fn' ? partsOf(gives)[0].gives : null, types[1]?.key);
     if (ONE_OF.has(name)) return joined(elementOf(types[0]), one('false'));
     if (name === 'array_merge' || name === 'array_replace') return types.every((t) => t?.k === 'arr') ? either(types) : array();
-    if (SAME_ARRAY.has(name)) return types[0]?.k === 'arr' ? array(types[0].of, types[0].key, name === 'array_filter' ? null : types[0].parts) : array(elementOf(types[0])); // prettier-ignore
+    if (SAME_ARRAY.has(name)) return types[0]?.k === 'arr' ? array(types[0].of, types[0].key, KEEPS_PLACES.has(name) ? types[0].parts : null) : array(elementOf(types[0])); // prettier-ignore
     if (name === 'array_combine') return array(elementOf(types[1]), elementOf(types[0]));
     if (name === 'array_fill') return array(types[2] || null);
     if (name === 'array_fill_keys') return array(types[1] || null, elementOf(types[0]));
@@ -1047,7 +1090,8 @@ export class Reader {
       const name = this.text(k).replace(/^&\s*/, '');
       inner.vars.set(name, this.now.vars.get(name) ?? null);
     }
-    if (!isArrow && this.now.vars.has('$this')) inner.vars.set('$this', this.now.vars.get('$this'));
+    if (/^static\b/.test(this.text(n))) inner.vars.set('$this', null);
+    else if (!isArrow && this.now.vars.has('$this')) inner.vars.set('$this', this.now.vars.get('$this'));
     this.loops = [];
     this.gives = [];
     this.now = inner;
@@ -1088,11 +1132,11 @@ export class Reader {
 
   // ---- what a check tells ----
 
-  /** Reads a condition. Gives the two states that it leads to: when it holds, and when it does not. */
+  /** Reads a condition. Gives the two states that it leads to, when it holds and when it does not, and its type. */
   test(n) {
     if (!n) return [this.now, this.now.copy()];
     if (n.t === 'parenthesized_expression') return this.test(n.k[0]);
-    if (n.t === 'unary_op_expression' && this.f.src[n.s] === '!') return this.test(field(n, 'argument') || n.k[0]).reverse();
+    if (n.t === 'unary_op_expression' && this.f.src[n.s] === '!') return turned(this.test(field(n, 'argument') || n.k[0]));
     if (n.t === 'binary_expression') {
       const op = this.operator(n);
       const [left, right] = [field(n, 'left'), field(n, 'right')];
@@ -1113,8 +1157,8 @@ export class Reader {
         const of = this.scope(right);
         return this.told(left, type, (t) => both(t, of), (t) => without(t, of)); // prettier-ignore
       }
-      if (/^={2,3}$/.test(op)) return this.equal(left, right, true);
-      if (/^(!={1,2}|<>)$/.test(op)) return this.equal(left, right, true).reverse();
+      if (/^={2,3}$/.test(op)) return this.equal(left, right);
+      if (/^(!={1,2}|<>)$/.test(op)) return turned(this.equal(left, right));
     }
     if (n.t === 'function_call_expression') {
       const fn = field(n, 'function');
@@ -1124,7 +1168,7 @@ export class Reader {
     const type = this.ex(n);
     const states = this.told(isAssigned(n) ? field(n, 'left') : n, type, whenTrue, whenFalse);
     this.toldByCall(n, states);
-    return states;
+    return [...states, type];
   }
   /** Is it a function of the repository after all? */
   dryly2(fn) {
@@ -1160,8 +1204,8 @@ export class Reader {
     return [yes, no];
   }
   /** $a === null, $shop::class === Shop::class, get_class($shop) === Shop::class */
-  equal(left, right, isBoth = false) {
-    const type = isBoth ? this.ex(left) : this.dryly(left);
+  equal(left, right, given) {
+    const type = given === undefined ? this.ex(left) : given;
     const other = this.ex(right);
     const [a, b] = [this.text(left).toLowerCase(), this.text(right).toLowerCase()];
     if (b === 'null') return this.told(left, type, () => NULL, withoutNull);
@@ -1169,6 +1213,12 @@ export class Reader {
     if (b === 'false') return this.told(left, type, whenFalse, (t) => only(t, (u) => !(u.k === 'one' && u.x === 'false')));
     if (b === 'true') return this.told(left, type, whenTrue, (t) => t);
     const about = this.classAsked(left);
+    const asked = this.classAsked(right);
+    if (about && asked && type?.k === 'cls' && type.of && other?.k === 'cls' && other.of) {
+      const [yes, no] = this.told(about, type.of, (t) => both(t, other.of), (t) => t); // prettier-ignore
+      if (this.keyOf(asked)) yes.tell(this.keyOf(asked), both(other.of, plain(type.of)));
+      return [yes, no];
+    }
     if (about && other?.k === 'cls' && other.of) return this.told(about, this.dryly(about), (t) => both(t, other.of), (t) => t); // prettier-ignore
     if (other?.k === 'one' || other?.k === 'cls') return this.told(left, type, withoutNull, (t) => t);
     return [this.now, this.now.copy()];
@@ -1180,7 +1230,7 @@ export class Reader {
     return field(n, 'arguments')?.k[0]?.k.at(-1) || null;
   }
   testBy(name, n) {
-    const nodes = (field(n, 'arguments')?.k || []).map((a) => a.k.at(-1));
+    const nodes = (field(n, 'arguments')?.k || []).map((a) => a.k.at(-1)).filter(Boolean); // isset($a, ) is still being written
     const [first, second] = nodes;
     if (!first) return [this.now, this.now.copy()];
     if (name === 'isset') {
@@ -1301,7 +1351,8 @@ const TESTS = new Map([
 /** What is left when a check has failed. */
 function without(t, of) {
   if (!t || !of) return t;
-  return only(t, (u) => !(u.k === 'obj' && partsOf(of).some((o) => o.k === 'obj' && isA(u, o) === true)) && !partsOf(of).includes(u)); // prettier-ignore
+  const isIn = (u) => partsOf(of).some((o) => o === u || (u.k === 'obj' && o.k === 'obj' && isA(u, o) === true));
+  return only(t, (u) => !isIn(u) && !(u.k === 'and' && of.k === 'obj' && u.all.some(isIn)));
 }
 /** One or the other. When only one of them is known, that is still the best guess for a call. */
 const joined = (a, b) => (a && b ? either([a, b]) : null);
@@ -1317,6 +1368,7 @@ function partAt(type, key) {
   if (!hit?.m) return elementOf(t);
   return put(hit.m.gives, bindings(hit.m.of, hit.args.map((a) => put(a, bindings(t.d, t.args)))), t) || elementOf(t); // prettier-ignore
 }
+const turned = ([yes, no]) => [no, yes];
 const plain = (t) => (t?.isThis ? { ...t, isThis: false } : t);
 
 /** Learns from what is given for a parameter what the type parameters in it stand for. */
@@ -1374,6 +1426,11 @@ function methodOf(program, t, key) {
   // What a trait only asks for, its classes have.
   const real = t.d.kind === 'trait' && (!hit?.m || hit.m.isAbstract) ? agreed(usersOf(program, t.d), 'methods', key) : null;
   if (real) return real;
+  if (t.d.kind === 'trait' && hit?.m) {
+    const users = usersOf(program, t.d).filter((u) => u.kind !== 'trait');
+    const theirs = users.map((u) => u.find('methods', key)?.m);
+    if (users.length && theirs.every((m) => m && m !== hit.m)) return agreed(users, 'methods', key);
+  }
   if (hit?.m) return { m: hit.m, args: hit.args.map((a) => put(a, bindings(t.d, t.args))) };
   if (hit === 'outside') return null;
   const magic = magicOf(t.d, key);

@@ -54,9 +54,8 @@ const KEYWORDS = {
     unset shift set source trap`),
 };
 
-// Groups: 1 comment, 2 string, 3 number, 4 word, 5 blanks, 6 punctuation, 7 newline.
-const rules = (comment, string, punctuation) =>
-  new RegExp(`(${comment})|(${string})|(\\b\\d[\\w.]*)|([A-Za-z_$][\\w$]*)|([^\\S\\n]+)|(${punctuation})|(\\n)`, 'g');
+const rules = (comment, string, punctuation, outside = '') =>
+  new RegExp(`${outside}(?<com>${comment})|(?<str>${string})|(?<num>\\b\\d[\\w.]*)|(?<word>[A-Za-z_$][\\w$]*)|(?<gap>[^\\S\\n]+)|(?:${punctuation})|(?<end>\\n)`, 'g'); // prettier-ignore
 const SLASH = '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)';
 const DOUBLE = '"(?:\\\\.|[^"\\\\\\n])*"?';
 const SINGLE = "'(?:\\\\.|[^'\\\\\\n])*'?";
@@ -73,11 +72,13 @@ const GO_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|\`[^\`]*\`?`, '[^\\w\\s"\'`/$
 // Rust lifetimes ('a) would open a string that never closes.
 const RUST_RULES = rules(SLASH, `${DOUBLE}|'(?:\\\\[^\\n]+?|[^'\\\\\\n])'|'`, '[^\\w\\s"\'/$]+|\\/|\\$');
 const HASH_RULES = rules('#[^\\n]*', `${TRIPLE}|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"?|${SINGLE}`, '[^\\w\\s"\'#$]+|\\$');
-// # starts a comment in PHP, and #[ an attribute.
+// # starts a comment in PHP, and #[ an attribute. A text that starts with <<<END goes on to a line with END. What stands
+// outside of <?php ... ?> is no code, and an apostrophe there no string.
 const PHP_RULES = rules(
-  `${SLASH}|#(?!\\[)[^\\n]*`,
-  `<<<[ \\t]*["']?\\w+["']?\\n[\\s\\S]*?\\n[ \\t]*[A-Z_]+\\b|"(?:\\\\[\\s\\S]|[^"\\\\])*"?|'(?:\\\\[\\s\\S]|[^'\\\\])*'?`,
-  '[^\\w\\s"\'/$#<]+|\\/|\\$|#|<',
+  `(?:\\/\\/|#(?!\\[))(?:(?!\\?>)[^\\n])*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)`,
+  `<<<[ \\t]*(?<quote>["']?)(?<label>\\w+)\\k<quote>\\n(?:[\\s\\S]*?\\n)?[ \\t]*\\k<label>\\b|"(?:\\\\[\\s\\S]|[^"\\\\])*"?|'(?:\\\\[\\s\\S]|[^'\\\\])*'?`,
+  '\\?(?!>)|[^\\w\\s"\'/$#<?]+|\\/|\\$|#|<',
+  '(?<out>(?:(?<![\\s\\S])|\\?>)[\\s\\S]*?(?:<\\?(?:php\\b|=)|(?![\\s\\S])))|',
 );
 const RULES = {
   python: HASH_RULES,
@@ -130,9 +131,10 @@ function codeLines(f) {
     const text = m[0];
     while (next < f.refAt.length && f.refAt[next] < at) next++;
     const linked = f.refAt[next] === at;
-    if (m[7]) newline(at + 1);
-    else if (m[5]) col += widthOf(text, col);
-    else if (m[1] || m[2]) {
+    const { out, com, str, num, word, gap, end: isEnd } = m.groups;
+    if (isEnd) newline(at + 1);
+    else if (gap) col += widthOf(text, col);
+    else if (out || com || str) {
       let start = at;
       for (const [i, part] of text.split('\n').entries()) {
         if (i) newline(start);
@@ -144,18 +146,18 @@ function codeLines(f) {
           push(expandTabs(f.src.slice(done, to), col), cls);
           done = to;
         };
-        if (m[2] && !linked) {
+        if (str && !linked) {
           for (const [from, to] of holes(start, end)) {
             write(from, T.str);
             write(to, T.link);
           }
         }
-        write(end, m[1] ? T.com : linked ? T.link : T.str);
+        write(end, out ? T.text : com ? T.com : linked ? T.link : T.str);
         start = end + 1;
       }
-    } else if (m[4]) {
+    } else if (word) {
       push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : keys?.has(text) ? T.key : T.text);
-    } else push(text, m[3] ? T.num : T.text);
+    } else push(text, num ? T.num : T.text);
   }
   return lines;
 }

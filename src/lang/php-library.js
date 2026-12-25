@@ -2,12 +2,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-let functions; // the names of all functions
+let functions; // name of a function -> the places of the arguments that it may give a new value
 let classes; // name -> { name, kind, above: [name], methods: Map(name -> the class it gives, or '') }
 
 function load() {
   const [first, ...lines] = fs.readFileSync(path.join(import.meta.dirname, 'php-library.txt'), 'utf8').split('\n');
-  functions = new Set(first.split(' ').map((n) => n.toLowerCase()));
+  functions = new Map(first.toLowerCase().split(' ').map((n) => n.split('&')).map(([n, at = '']) => [n, at ? at.split(',').map(Number) : []])); // prettier-ignore
   classes = new Map();
   for (const line of lines) {
     const [, kind, name, above, methods] = /^(\w+) ([\w\\]+):([^|]*)(.*)$/.exec(line) || [];
@@ -24,6 +24,12 @@ function load() {
 export function isBuiltinFunction(name) {
   if (!functions) load();
   return functions.has(name.toLowerCase());
+}
+/** Which arguments a function of PHP may give a new value: 2 for preg_match($a, $b, $found). */
+export function changedBy(name) {
+  if (!functions) load();
+  if (/^(end|reset|next|prev|key|current)$/.test(name)) return []; // these only look at another place in an array
+  return functions.get(name) || [];
 }
 export function builtin(name) {
   if (!classes) load();
@@ -83,6 +89,8 @@ export const SAME_ARRAY = new Set([
   'array_change_key_case',
   'iterator_to_array',
 ]);
+/** Of these, the ones after which [0] is still what it was. */
+export const KEEPS_PLACES = new Set(['array_values', 'array_merge', 'array_replace', 'array_pad', 'iterator_to_array']);
 /** Functions that call what they are given with values of an array: name -> [place of the function, place of the array, how many values] */
 export const CALLS_WITH = new Map([
   ['array_map', [0, 1, 1]],

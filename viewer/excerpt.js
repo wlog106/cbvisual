@@ -66,6 +66,8 @@ export function docOf(s) {
       flow(
         out
           .join('\n')
+          .replace(/\{@inheritdoc\}|^\s*@inheritdoc\b/gi, '')
+          .replace(/\{@(?:see|link)\s+(\S+?)(?:\s+([^}]*))?\}/g, (_, what, said) => said || what)
           .split(/^\s*@\w/m)[0]
           .split('\n'),
       ),

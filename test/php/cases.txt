@@ -216,3 +216,107 @@ class Shop { function open() { } }
 final readonly class Till { function __construct(public Shop $shop) { } }
 class Hooked { private Shop $own; public Shop $shop { get => $this->own; set(Shop $v) { $v->open(); $this->own = $v; } } }
 function f(Till $t, Hooked $h) { $t->shop->open(); $h->shop->open(); }
+=== assert-with-a-message
+class Shop { function open() { } } function why(string $s) { return $s; }
+function f($x) { assert($x instanceof Shop, why('no ' . Shop::class)); $x->open(); }
+=== define-with-a-backslash
+--- a.php
+<?php
+namespace DefineWithABackslash;
+\define('DWB_LIMIT', 9);
+function f() { return \DWB_LIMIT . DWB_LIMIT; }
+=== one-of-two-with-magic
+class Plain { function __call($n, $a) { } } class Shop { function __call($n, $a) { } function open() { } }
+class App { /** @var Plain|Shop */ public static $it; }
+function f() { App::$it->open(); }
+=== given-by-reference
+class Shop { function open() { } } class Till { function open() { } }
+function turn(&$x) { $x = new Till; }
+function f() { $a = new Shop; turn($a); $a->open(); }
+=== trait-method-replaced-by-every-class
+trait Walks { function run() { $this->go(); } function go() { } }
+class Man { use Walks; function go() { } } class Dog { use Walks; function go() { } }
+=== trait-asks-and-classes-differ
+trait Walks { function run() { $this->go(); } abstract function go(); }
+class Man { use Walks; function go() { } } class Dog { use Walks; function go() { } }
+=== classes-of-two-objects-compared
+interface Record { function key(); }
+abstract class Base implements Record { function same(Record $r) { return get_class($this) === get_class($r) && $r->key(); } function key() { } }
+=== stand-in-and-the-real-one
+--- a-stand-in.php
+<?php
+namespace StandInAndTheRealOne; if (!function_exists('StandInAndTheRealOne\total')) { function total() { return 0; } }
+--- m.php
+<?php
+namespace StandInAndTheRealOne; function f() { return total(); }
+--- z-real.php
+<?php
+namespace StandInAndTheRealOne; function total() { return 1; }
+=== readonly-before-public
+class Shop { function open() { } }
+class Till { function __construct(readonly public Shop $shop) { } function run() { $this->shop->open(); } }
+=== element-of-a-group
+class Column { function name() { } }
+/** @param array<string, Column> $a
+ * @param array<string, Column> $b */
+function f(array $a, array $b) { $by = []; foreach ($a as $x) { foreach ($b as $y) { $by[$x->name()][] = [$y, $x, 1]; } }
+ foreach ($by as $all) { if (count($all) !== 1) { continue; } [$p, $q] = $all[0]; $p->name(); $q->name(); } }
+=== condition-that-assigns-an-array-part
+class Profile { function add(Profile $p) { } }
+class Listener { /** @var \SplObjectStorage<object, Profile> */ private \SplObjectStorage $all;
+ function f(object $a, object $b) { if (isset($this->all[$a])) { $this->all[$a]->add($this->all[$b]); } } }
+=== new-of-a-name-in-a-list
+class Covers { static $above = 1; function __invoke($a) { return $a; } } class Uses { static $above = 1; function __invoke($a) { return $a; } }
+class F { const ALL = [Covers::class, Uses::class]; function f() { foreach (self::ALL as $a) { (new $a)->__invoke([]); } } }
+=== this-is-no-array
+class Shop { function open() { } }
+class Box implements \ArrayAccess { function offsetExists(mixed $k): bool { return true; } function offsetGet(mixed $k): mixed { return 1; }
+  function offsetSet(mixed $k, mixed $v): void { } function offsetUnset(mixed $k): void { } function go() { }
+  function f() { $this->go(); $this['a'] = 1; $this->go(); $g = function () { $this->go(); }; } }
+=== property-in-a-comment-below-a-real-one
+class Page extends \TCPDF { function draw() { } } class Svg { function draw() { } function ink() { } }
+class Base { /** @var Page|Svg|null */ protected $on; }
+/** @property Svg $on */ class Below extends Base { function f() { $this->on->ink(); $this->on->draw(); } }
+=== named-var-above-a-promoted-property
+interface Keeps { function get(); } class Keeper implements Keeps { function get() { } function all() { } }
+class App { function __construct(
+    /** @var Keeper $keeper */
+    protected Keeps $keeper) { } function f() { $this->keeper->get(); $this->keeper->all(); } }
+=== something-unknown-in-a-typed-property
+class Shop { function open() { } }
+class App { private Shop $shop; function f($x) { $this->shop = $x; $this->shop->open(); $this->shop = $x['a'] ?? null; $this->shop->open(); } }
+=== one-and-not-the-other
+interface One { function go(); } interface Many { function go(); }
+function f(One $x) { if ($x instanceof Many && !($x instanceof One)) { $x->go(); } }
+function g(object $x) { if ($x instanceof Many && !($x instanceof One)) { $x->go(); } elseif ($x instanceof One && !($x instanceof Many)) { $x->go(); } }
+=== stand-in-for-a-class-of-php
+--- Fixed.php
+<?php
+if (class_exists('SplFixedArray')) { return; }
+class SplFixedArray { function toArray() { return []; } }
+--- use.php
+<?php
+function fixed(SplFixedArray $a) { return $a->toArray(); }
+=== comment-above-a-global
+class Shop { function open() { } }
+function f() { /** @var Shop $shop */
+  global $shop; $shop->open(); }
+=== comment-of-what-a-trait-asks-for
+class Shop { function open() { } }
+trait Sells { /** @return Shop */ abstract protected function shop(); function run() { $this->shop()->open(); } }
+class Till { use Sells; public $s; protected function shop() { return $this->s; } }
+=== php-method-out-of-a-reference
+class Shop { function open() { } }
+function f() { $m = new Shop; preg_match('/a/', 'a', $m); $m->open(); }
+=== this-in-a-static-closure
+class Shop { function open() { } function f() { return static fn() => $this->open(); } }
+=== a-later-part-of-a-swapped-array
+class Shop { function open() { } } class Till { function open() { } function count() { } }
+function f() { $c = [new Shop, new Till]; array_shift($c); $c[0]->open(); $d = [new Shop, new Till]; $r = array_reverse($d); $r[0]->count(); }
+=== newer-php-has-it-itself
+class Shop { function open() { } }
+if (\PHP_VERSION_ID >= 80000) { class Till extends Shop { } return; }
+class Till { function open() { } }
+--- b.php
+<?php
+namespace NewerPhpHasItItself; function f(Till $t) { $t->open(); }
