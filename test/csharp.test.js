@@ -10,7 +10,7 @@ import { CLASS, classify } from '../src/scan.js';
 import { docOf } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
 import { check, checked, random, text, withProject } from './helpers.js';
-import { compared, programs } from '../tools/accuracy/csharp-cases.js';
+import { compared, programs } from '../tools/accuracy/cases.js';
 
 const project = (inside = '') =>
   `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup>${inside}</ItemGroup></Project>\n`;
@@ -554,7 +554,7 @@ test('c#: half a file is no reason to stop', async () => {
   const rnd = random(5);
   const sources = checked.filter((f) => f.lang === 'csharp');
   assert.ok(sources.length > 10);
-  for (const [file, src] of programs())
+  for (const [file, src] of programs('csharp'))
     if (file.endsWith('.cs')) sources.push({ path: file, dir: file.slice(0, file.lastIndexOf('/')), lang: 'csharp', cls: CLASS.code, src }); // prettier-ignore
   // Names that belong to a method and to a field at once.
   const twice =
@@ -572,9 +572,9 @@ test('c#: half a file is no reason to stop', async () => {
 });
 
 test('c#: arrows go where the compiler says', async () => {
-  const { is, wouldBe } = await compared();
+  const { is, wouldBe } = await compared('csharp');
   const lines = (a, b) => a.split('\n').filter((l) => !b.includes(`${l}\n`)); // prettier-ignore
   const [now, before] = [lines(wouldBe, is), lines(is, wouldBe)];
-  const hint = 'If this is better than before: node tools/accuracy/csharp-cases.js --marks';
+  const hint = 'If this is better than before: node tools/accuracy/cases.js csharp --marks';
   assert.equal(now.join('\n'), before.join('\n'), `The arrows of test/csharp/cases.txt have changed. ${hint}`);
 });

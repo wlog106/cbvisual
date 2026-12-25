@@ -1,52 +1,60 @@
-// Small C# programs, each about something that once went wrong: test/csharp/cases.txt. Where their arrows go is not
-// for us to say but for the compiler, and what it says is kept in test/csharp/arrows.txt, so that `npm test` needs
-// no .NET. A line there is `use -> definition`, and after `--` stands what the map does if that is something else.
-// Where the compiler names nothing, for what is written is too new for it or wrong, stands a question mark.
+// Small programs, each about something that once went wrong: test/csharp/cases.txt, test/php/cases.txt. Where their
+// arrows go is not for us to say but for the compiler (for PHP: PHPStan), and what it says is kept in arrows.txt beside
+// them, so that `npm test` needs neither. A line there is `use -> definition`, and after `--` stands what the map does if
+// that is something else. Where the compiler names nothing, for what is written is too new for it or wrong, stands a
+// question mark.
 //
-//   node tools/accuracy/csharp-cases.js           asks the compiler and writes arrows.txt (needs the .NET SDK)
-//   node tools/accuracy/csharp-cases.js --check   fails if the compiler says something else than arrows.txt
-//   node tools/accuracy/csharp-cases.js --marks   writes only what the map does, after a change to the map
+//   node tools/accuracy/cases.js csharp|php           asks the compiler and writes arrows.txt (needs the .NET SDK, or PHP)
+//   node tools/accuracy/cases.js csharp|php --check   fails if the compiler says something else than arrows.txt
+//   node tools/accuracy/cases.js csharp|php --marks   writes only what the map does, after a change to the map
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { analyse } from '../../src/analyse.js';
 import { isOwnLine } from './compare.js';
+import { phpstan } from './phpstan.js';
 
 const here = import.meta.dirname;
-const CASES = path.join(here, '../../test/csharp/cases.txt');
-const ARROWS = path.join(here, '../../test/csharp/arrows.txt');
 const PROJECT =
   '<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup></Project>\n';
+const LANGUAGES = {
+  csharp: { first: 'A.cs', extra: ['App.csproj', PROJECT], ask: (root, out) => ['oracle-csharp.js', root, out] },
+  php: { first: 'a.php', ask: async (root, out) => ['oracle-php.js', root, out, await phpstan()] },
+};
+const keptIn = (lang, name) => path.join(here, '../../test', lang, `${name}.txt`);
 
+/** PHPStan reads all programs as one, so each has a namespace of its own: `trait-own-before-parent` is TraitOwnBeforeParent. */
+const spaceOf = (name) => name.replace(/(^|-)(\w)/g, (_, dash, letter) => letter.toUpperCase());
 /** The programs that an older compiler reads in another way: name -> the first C# that has it right. */
 const since = new Map();
 /**
  * path -> text, for all programs: each has a folder of its own. `=== name` starts one, `=== name (C# 13)` one that needs
  * a compiler of that year, and `--- file` a file in it.
  */
-export function programs() {
+export function programs(lang) {
+  const { first: usual, extra } = LANGUAGES[lang];
   const files = new Map();
-  for (const part of fs.readFileSync(CASES, 'utf8').split(/^=== /m).slice(1)) {
+  for (const part of fs.readFileSync(keptIn(lang, 'cases'), 'utf8').split(/^=== /m).slice(1)) {
     const [title, ...lines] = part.split('\n');
     const [, name, version] = /^(\S+)(?: \(C# (\d+)\))?$/.exec(title) || [];
     if (!name) throw new Error(`What is this program called? ${title}`);
     if (version) since.set(name, Number(version));
     const [first, ...others] = lines.join('\n').split(/^--- /m);
-    const list = first.trim() ? [['A.cs', first]] : [];
+    const list = first.trim() ? [[usual, lang === 'php' ? `<?php namespace ${spaceOf(name)};\n${first}` : first]] : [];
     for (const f of others) list.push([f.slice(0, f.indexOf('\n')).trim(), f.slice(f.indexOf('\n') + 1)]);
-    if (!list.some(([f]) => f.endsWith('.csproj'))) list.push(['App.csproj', PROJECT]);
+    if (extra && !list.some(([f]) => f.endsWith('.csproj'))) list.push(extra);
     if (files.has(`${name}/${list[0][0]}`)) throw new Error(`Two programs are called ${name}`);
     for (const [f, src] of list) files.set(`${name}/${f}`, src);
   }
   return files;
 }
 /** Calls `run` with a folder that has all programs in it. */
-async function unpacked(run) {
+async function unpacked(lang, run) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cbvisual-cases-')));
   const root = path.join(base, 'cases');
   try {
-    for (const [f, src] of programs()) {
+    for (const [f, src] of programs(lang)) {
       fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
       fs.writeFileSync(path.join(root, f), src);
     }
@@ -107,26 +115,28 @@ function written(said, table) {
 }
 
 /** arrows.txt as it is, and as it would be with what the map does now. */
-export const compared = () =>
-  unpacked(async (root) => {
-    const now = fs.readFileSync(ARROWS, 'utf8');
+export const compared = (lang) =>
+  unpacked(lang, async (root) => {
+    const now = fs.readFileSync(keptIn(lang, 'arrows'), 'utf8');
     const { table } = await analyse(root, { untracked: true });
     return { is: now, wouldBe: written(saidIn(now), table) };
   });
 
-const asked = () =>
-  unpacked(async (root, base) => {
+const asked = (lang) =>
+  unpacked(lang, async (root, base) => {
     const out = path.join(base, 'truth.json');
-    execFileSync(process.execPath, [path.join(here, 'oracle-csharp.js'), root, out], { stdio: 'inherit' });
+    const [oracle, ...args] = await LANGUAGES[lang].ask(root, out);
+    execFileSync(process.execPath, [path.join(here, oracle), ...args], { stdio: 'inherit' });
     const { table } = await analyse(root, { untracked: true });
     const said = saidBy(JSON.parse(fs.readFileSync(out, 'utf8')), table);
     return { said, text: written(said, table) };
   });
 /** Where the compiler at hand contradicts what is kept. An older one may not know what a newer one said. */
-function contradictions(said) {
-  const kept = saidIn(fs.readFileSync(ARROWS, 'utf8'));
+function contradictions(lang, said) {
+  const kept = saidIn(fs.readFileSync(keptIn(lang, 'arrows'), 'utf8'));
   const text = (to) => to?.join(' or ') || 'nothing';
-  const now = parseInt(execFileSync('dotnet', ['--version'], { encoding: 'utf8' })) + 4; // .NET 8 has C# 12
+  // .NET 8 has C# 12
+  const now = lang === 'csharp' ? parseInt(execFileSync('dotnet', ['--version'], { encoding: 'utf8' })) + 4 : Infinity;
   return [...new Set([...kept.keys(), ...said.keys()])]
     .filter((use) => !(since.get(use.split('/')[0]) > now))
     .filter((use) => ![kept, said].some((s) => s.get(use)?.[0] === '?') && text(kept.get(use)) !== text(said.get(use)))
@@ -134,11 +144,13 @@ function contradictions(said) {
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const { text, said } = process.argv.includes('--marks') ? { text: (await compared()).wouldBe } : await asked();
-  if (!process.argv.includes('--check')) fs.writeFileSync(ARROWS, text);
+  const lang = process.argv[2];
+  if (!LANGUAGES[lang]) throw new Error(`Which language? ${Object.keys(LANGUAGES).join(', ')}`);
+  const { text, said } = process.argv.includes('--marks') ? { text: (await compared(lang)).wouldBe } : await asked(lang);
+  if (!process.argv.includes('--check')) fs.writeFileSync(keptIn(lang, 'arrows'), text);
   else {
-    const others = contradictions(said);
-    if (others.length) console.error(`The compiler says something else than test/csharp/arrows.txt:\n${others.join('\n')}`);
+    const others = contradictions(lang, said);
+    if (others.length) console.error(`The compiler says something else than test/${lang}/arrows.txt:\n${others.join('\n')}`);
     if (others.length) process.exitCode = 1;
   }
   const lines = text.split('\n').filter((l) => l.startsWith('  '));

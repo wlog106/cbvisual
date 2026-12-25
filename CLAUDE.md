@@ -30,6 +30,9 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   `csharp.js` what the code says, with `csharp-calls.js` for overloads, `csharp-types.js` for what can be given for what,
   `csharp-names.js` for what a name means, `csharp-library.js` for .NET's own types (`csharp-library.txt`, made by
   `tools/csharp-library/make.js`), `csharp-if.js` for project files, `csharp-mend.js` for what the grammar misreads.
+- PHP too: `php-declare.js` reads what there is, `php.js` what the code says, with `php-names.js` for classes and what
+  they inherit, `php-types.js` for types, `php-doc.js` for those in comments, `php-flow.js` for what is known at a place in
+  the code (`instanceof`, `=== null`), `php-library.js` for PHP's own (`php-library.txt`, made by `tools/php-library/make.php`).
 - `src/git.js` is the only file that runs git, with everything switched off that could run other programs. `src/diff.js`
   finds changed lines, `src/history.js` when and how often files changed, `src/serve.js` serves the live map.
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.
@@ -50,8 +53,8 @@ npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed,
 ```
 
 A wrong or missing arrow becomes a case in `test/resolution.test.js`; `check()` there also reads the files in reverse,
-for their order must not matter. For C# it becomes a small program in `test/csharp/cases.txt`: where its arrows go is
-written into `arrows.txt` by the compiler (`tools/accuracy/csharp-cases.js`). How right the arrows are is measured against the
+for their order must not matter. For C# and PHP it becomes a small program in `test/csharp/cases.txt` or
+`test/php/cases.txt`: where its arrows go is written into `arrows.txt` by the compiler, or PHPStan (`tools/accuracy/cases.js`). How right the arrows are is measured against the
 compilers: `tools/compare-go.js` for Go, `tools/accuracy/run.js` for the others. The commands are at the
 top of each. CI fails below their limits; raise the limits when the numbers go up.
 

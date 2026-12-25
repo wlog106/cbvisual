@@ -12,6 +12,7 @@ const FAMILY = {
   rust: /^rust$/,
   java: /^java$/,
   cs: /^csharp$/,
+  php: /^php$/,
 };
 
 export function compare(table, truth) {
@@ -45,7 +46,10 @@ export function compare(table, truth) {
         continue;
       }
       if (good) right++;
-      else wrong.push(`${line(f.path, o)} ${u.n} -> ${line(...splitPlace(at(s)))}, should be ${u.d ? line(...u.d[0]) : u.k}`);
+      else
+        wrong.push(
+          `${line(f.path, o)} ${u.n} -> ${line(...splitPlace(at(s)))}, should be ${u.d?.length ? line(...u.d[0]) : u.k || u.c}`,
+        );
       answered.set(use, good);
     }
   }

@@ -12,7 +12,7 @@ const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 export function signature(s) {
   const lines = s.file.src.split('\n');
   // A class in C# is long, and what is in it is listed anyway: its first line says what it is.
-  if (s.file.lang === 'csharp' && /^(class|struct|interface|record)$/.test(s.kind)) {
+  if (/^(csharp|php)$/.test(s.file.lang) && /^(class|struct|interface|record|trait|enum)$/.test(s.kind)) {
     const head = lines.slice(s.line, Math.min(s.l1, s.line + MAX_LINES) + 1).join('\n');
     return dedent(/^[^{;]*/.exec(head)[0].trimEnd().split('\n'));
   }
@@ -52,13 +52,24 @@ function dedent(lines) {
 export function docOf(s) {
   const lines = s.file.src.split('\n');
   if (s.file.lang === 'python') return docstring(lines.slice(s.line, s.line + 20).join('\n'));
-  const isTagged = s.file.lang === 'csharp';
+  const isPhp = s.file.lang === 'php';
+  const isTagged = isPhp || s.file.lang === 'csharp';
   const out = [];
   for (let i = s.l0 - 1; i >= 0 && out.length < (isTagged ? MAX_TAGGED : MAX_LINES); i--) {
     const l = lines[i].trim();
     if (!COMMENT.test(l) && !l.endsWith('*/')) break;
     if (!NOT_PROSE.test(l)) out.unshift(l.replace(MARKS, '').replace(/^[@\\]brief\s+/, ''));
   }
+  // @param and the like are for tools, and there may be many of them.
+  if (isPhp)
+    return shorten(
+      flow(
+        out
+          .join('\n')
+          .split(/^\s*@\w/m)[0]
+          .split('\n'),
+      ),
+    );
   return shorten(flow(isTagged ? untagged(out.join('\n')).split('\n') : out));
 }
 

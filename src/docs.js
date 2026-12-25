@@ -47,6 +47,14 @@ export function summarise(f) {
       );
     return m ? comment(`/**${m[1]}*/`) : '';
   }
+  if (f.lang === 'php') {
+    // Licence, namespace and imports come first; what the file is about stands above its class.
+    const m =
+      /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*(?:#\[[^\n]*\]\s*)*(?:(?:final|abstract|readonly)\s+)*(?:class|interface|trait|enum)\s/i.exec(
+        f.src.slice(0, 20000),
+      );
+    return m ? comment(`/**${m[1]}*/`) : '';
+  }
   if (f.lang === 'csharp') return ofType(src, stemOf(f));
   if (f.lang === 'go') {
     const m = /((?:^\/\/[^\n]*\n)+|\/\*[\s\S]*?\*\/\n)package /m.exec(src);

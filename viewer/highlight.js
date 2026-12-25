@@ -43,6 +43,12 @@ const KEYWORDS = {
     protected public readonly record ref required return sbyte sealed set short sizeof stackalloc static string struct
     switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while
     with yield`),
+  php: words(`
+    abstract and array as bool break callable case catch class clone const continue declare default do echo else elseif
+    empty enddeclare endfor endforeach endif endswitch endwhile enum extends false final finally float fn for foreach
+    function global goto if implements include include_once instanceof insteadof int interface isset iterable list match
+    mixed namespace never new null object or parent print private protected public readonly require require_once return
+    self static string switch throw trait true try unset use var void while xor yield`),
   bash: words(`
     if then else elif fi for while until do done case esac in function select return exit local export readonly declare
     unset shift set source trap`),
@@ -67,7 +73,21 @@ const GO_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|\`[^\`]*\`?`, '[^\\w\\s"\'`/$
 // Rust lifetimes ('a) would open a string that never closes.
 const RUST_RULES = rules(SLASH, `${DOUBLE}|'(?:\\\\[^\\n]+?|[^'\\\\\\n])'|'`, '[^\\w\\s"\'/$]+|\\/|\\$');
 const HASH_RULES = rules('#[^\\n]*', `${TRIPLE}|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"?|${SINGLE}`, '[^\\w\\s"\'#$]+|\\$');
-const RULES = { python: HASH_RULES, bash: HASH_RULES, '': HASH_RULES, rust: RUST_RULES, csharp: CSHARP_RULES, go: GO_RULES };
+// # starts a comment in PHP, and #[ an attribute.
+const PHP_RULES = rules(
+  `${SLASH}|#(?!\\[)[^\\n]*`,
+  `<<<[ \\t]*["']?\\w+["']?\\n[\\s\\S]*?\\n[ \\t]*[A-Z_]+\\b|"(?:\\\\[\\s\\S]|[^"\\\\])*"?|'(?:\\\\[\\s\\S]|[^'\\\\])*'?`,
+  '[^\\w\\s"\'/$#<]+|\\/|\\$|#|<',
+);
+const RULES = {
+  python: HASH_RULES,
+  bash: HASH_RULES,
+  '': HASH_RULES,
+  rust: RUST_RULES,
+  csharp: CSHARP_RULES,
+  php: PHP_RULES,
+  go: GO_RULES,
+};
 const PROSE = /\.(md|markdown|txt|rst|adoc)$|LICENSE/;
 
 export function tokenize(f) {

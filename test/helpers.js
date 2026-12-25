@@ -38,7 +38,7 @@ export async function modelOf(dir, name = 'sample') {
 /** All files that were given to check(), for tests that need text in every language. */
 export const checked = [];
 
-function arrows(table) {
+export function arrows(table) {
   const got = {};
   for (const f of table.files) {
     for (const [o, l, t] of [...f.refs].sort((a, b) => a[0] - b[0])) {

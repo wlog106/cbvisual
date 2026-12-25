@@ -5,6 +5,7 @@ import { Table } from './table.js';
 import { analyseGo } from './lang/go.js';
 import { analyseCsharp } from './lang/csharp.js';
 import { analyseGeneric } from './lang/generic.js';
+import { analysePhp } from './lang/php.js';
 
 /** options: see scan(). */
 export async function analyse(root, options) {
@@ -23,6 +24,7 @@ export async function arrowsOf(files, packages, aside = []) {
   table.manifests = [...files, ...aside];
   analyseGo(table);
   analyseCsharp(table);
+  analysePhp(table);
   analyseGeneric(table);
   return table;
 }

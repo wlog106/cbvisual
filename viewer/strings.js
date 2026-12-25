@@ -153,6 +153,7 @@ export const EN = {
     record: 'Record',
     enum: 'Enum',
     delegate: 'Delegate',
+    trait: 'Trait',
     constructor: 'Constructor',
     property: 'Property',
     const: 'Constant',
@@ -299,6 +300,7 @@ export const ZH = {
     record: '記錄',
     enum: '列舉',
     delegate: '委派',
+    trait: '特徵',
     constructor: '建構子',
     property: '屬性',
     const: '常數',
@@ -324,5 +326,6 @@ export const LANG_NAMES = {
   rust: 'Rust',
   java: 'Java',
   csharp: 'C#',
+  php: 'PHP',
   bash: 'Shell',
 };

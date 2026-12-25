@@ -16,6 +16,7 @@ export const KINDS = [
   'delegate',
   'constructor',
   'property',
+  'trait',
 ];
 
 export class Table {

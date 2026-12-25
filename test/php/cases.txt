@@ -1,0 +1,218 @@
+=== namespaces-and-not-files
+--- Data/Store.php
+<?php
+namespace Shop\Data;
+class Store { static function open(): self { return new self; } function save(int $id): void { } }
+function total(array $all): int { return count($all); }
+const LIMIT = 9;
+--- Other/Store.php
+<?php
+namespace Other;
+class Store { function save(int $id): void { } }
+function total(): int { return 0; }
+--- App.php
+<?php
+namespace Shop;
+use Shop\Data\Store;
+use Other\Store as Old;
+use function Shop\Data\total;
+use const Shop\Data\LIMIT;
+class App {
+  private Store $store;
+  function __construct() { $this->store = Store::open(); }
+  function run(): void { $this->store->save(LIMIT); (new Old)->save(total([])); \Other\total(); $this->again(); }
+  function again(): void { $this->RUN(); }
+}
+=== group-use
+--- a.php
+<?php
+namespace A\B; class One { function go() { } } class Two { function go() { } } function f() { }
+--- b.php
+<?php
+use A\B\{One, Two as Zwei, function f};
+(new One)->go(); (new Zwei)->go(); f();
+=== function-outside-of-all-namespaces
+--- a.php
+<?php
+function helper() { } function count_all() { }
+--- b.php
+<?php
+namespace App;
+function count_all() { }
+function run() { helper(); count_all(); \count_all(); strlen('a'); }
+=== polyfill-of-a-builtin
+--- a.php
+<?php
+if (!function_exists('str_contains')) { function str_contains($a, $b) { return true; } }
+class Polyfilled { function run() { return str_contains('a', 'b'); } }
+=== parameter-and-property-types
+class Shop { function open(): void { } }
+class Till { private ?Shop $shop = null; public Shop|null $other;
+  function run(Shop $a, ?Shop $b, self $c) { $a->open(); $b?->open(); $c->shop->open(); $this->other->open(); $c->run($a, $b, $c); } }
+=== promoted-property
+class Shop { function open(): void { } }
+class Till { function __construct(private readonly Shop $shop, protected int $n = 1) { } function run() { $this->shop->open(); } }
+=== constructor-arrow
+class Shop { function __construct(int $n) { } } class Small extends Shop { }
+function make() { return [new Shop(1), new Small(2)]; }
+=== parent-self-static
+class Base { static function make(): static { return new static; } function go() { } const A = 1; }
+class Child extends Base { const A = 2; function go() { parent::go(); self::make()->go(); static::make()->go(); return self::A + parent::A + static::A; } }
+=== trait-own-before-parent
+trait Walks { function go() { } } class Base { function go() { } }
+class Man extends Base { use Walks; function run() { $this->go(); parent::go(); } }
+=== trait-asks-for-what-a-class-has
+abstract class Command { function composer() { } }
+trait Completes { abstract function composer(); function suggest() { $this->composer(); } }
+class Install extends Command { use Completes; function run() { $this->composer(); } }
+=== trait-asks-for-what-its-class-has
+trait Sends { abstract function request(); function get() { return $this->request(); } }
+class Client { use Sends; function request() { } }
+=== trait-calls-its-class
+trait Loud { function shout() { return $this->name() . static::MARK; } }
+trait Louder { use Loud; }
+interface Marks { const MARK = '!'; }
+class Dog implements Marks { use Louder; function name() { return 'dog'; } }
+=== trait-insteadof
+trait Walks { function go() { } }
+trait Swims { function go() { } }
+class Duck { use Walks, Swims { Walks::go insteadof Swims; Swims::go as protected swim; } function run() { $this->go(); $this->swim(); } }
+=== interface-methods
+interface Named { const TOP = 1; function name(): string; } interface Known extends Named { }
+abstract class Thing implements Known { function show() { return $this->name() . self::TOP; } }
+function show(Known $k) { return $k->name(); }
+=== enum
+enum Suit: string { case Hearts = 'h'; case Spades = 's'; const Wild = self::Spades;
+  static function first(): self { return self::Hearts; } function label(): string { return ucfirst($this->value); } }
+function f(Suit $s) { return Suit::first()->label() . Suit::from('h')->label() . Suit::Wild->label() . ($s === Suit::Hearts); }
+=== static-property-and-constant-types
+class Shop { function open() { } } class App { static Shop $shop; const KIND = Shop::class; static function run() { self::$shop->open(); App::$shop->open(); } }
+=== doc-types
+class Shop { function open() { } }
+class App { /** @var Shop[] */ private $shops; /** @var array<string, Shop>|null */ private $byName;
+  /** @return Shop|null */ function first() { return $this->shops[0] ?? null; }
+  /** @param list<Shop> $more */
+  function run($more) { foreach ($this->shops as $s) $s->open(); foreach ($more as $m) $m->open(); $this->byName['a']->open(); $this->first()->open(); } }
+=== doc-of-the-method-above
+class Shop { function open() { } }
+interface Finds { /** @param Shop $s
+   * @return Shop */ function find($s); }
+class App implements Finds { function find($s) { $s->open(); return $s; } function run() { $this->find(new Shop)->open(); } }
+=== generics
+class Shop { function open() { } }
+/** @template T */ class Box { /** @param T $x */ function __construct(private $x) { } /** @return T */ function get() { return $this->x; }
+  /** @template U
+   * @param callable(T): U $f
+   * @return Box<U> */ function map(callable $f) { return new Box($f($this->x)); } }
+function f() { $b = new Box(new Shop); $b->get()->open(); $b->map(fn($s) => [$s, $s->open()])->get()[0]->open(); }
+=== generic-parent
+class Shop { function open() { } }
+/** @template T */ abstract class Repository { /** @return T|null */ function find(int $id) { return null; } /** @return array<T> */ function all() { return []; } }
+/** @extends Repository<Shop> */ class Shops extends Repository { function run() { foreach ($this->all() as $s) $s->open(); return $this->find(1)?->open(); } }
+=== class-string
+class Shop { function open() { } }
+class Container { /** @template T of object
+   * @param class-string<T> $id
+   * @return T */ function get(string $id) { return new $id; } }
+function f(Container $c) { $c->get(Shop::class)->open(); $k = Shop::class; (new $k)->open(); }
+=== array-shapes
+class Shop { function open() { } }
+/** @param array{shop: Shop, n: int} $o */ function f(array $o) { $o['shop']->open(); ['shop' => $s] = $o; $s->open(); [$a, $b] = [new Shop, 1]; $a->open(); }
+=== instanceof
+class Shop { function open() { } } class Corner extends Shop { function shut() { } }
+function f($x, Shop $s) { if ($x instanceof Shop) { $x->open(); } if (!$s instanceof Corner) { return; } $s->shut(); $s->open(); }
+=== instanceof-that-cannot-fail
+class Shop { function open() { } }
+function f(Shop $s) { $is = $s instanceof Shop; if ($is) { $s->open(); } return $s->open(); }
+=== one-of-two-ways
+class Node { function data() { } } class Text extends Node { } interface Prints { }
+function f(Node $n) { if (($n instanceof Text && $n->data()) || (!$n instanceof Text && $n instanceof Prints)) { $n->data(); } }
+=== null-checks
+class Shop { function open() { } static function find(): ?Shop { return null; } }
+function f() { $s = Shop::find(); if ($s === null) { $s = new Shop; } $s->open(); if (null !== $t = Shop::find()) { $t->open(); } while ($u = Shop::find()) { $u->open(); } }
+=== shop-or-false
+class Shop { /** @return Shop|false */ static function find() { return false; } function open() { } }
+function f() { Shop::find()->open(); }
+=== xor-in-a-loop
+class A { function f(array $all, bool $legacy) { foreach ($all as $a) { if ($legacy xor str_contains($a, 'x')) { continue; } $this->g(); } return $this->g(); } function g() { } }
+=== closures
+class Shop { function open() { } }
+class App { private array $all = []; function run(Shop $s) { $f = function () use ($s) { $s->open(); $this->go(); }; $g = fn() => $s->open(); $f(); $g(); array_map(function (Shop $x) { $x->open(); }, []); return $f; } function go() { } }
+=== first-class-callables
+class Shop { function open() { } static function make(): Shop { return new Shop; } } function build(): Shop { return new Shop; }
+function f(Shop $s) { $a = $s->open(...); $b = Shop::make(...); $b()->open(); $c = build(...); $c()->open(); }
+=== array-functions
+class Shop { function open(): Shop { return $this; } }
+/** @param Shop[] $all */ function f(array $all) { array_filter($all)[0]->open(); array_map(fn($s) => $s->open(), $all)[0]->open(); end($all)->open(); array_pop($all)->open(); usort($all, fn($a, $b) => $a->open() <=> $b->open()); }
+=== match-and-switch
+class A { function go() { } } class B { function go() { } }
+function f(int $n, object $o) { $x = match (true) { $n > 1 => new A, default => new A }; $x->go(); switch (true) { case $o instanceof A: $o->go(); break; case $o instanceof B: $o->go(); break; } }
+=== try-and-catch
+class Oops extends \Exception { function why() { } } class Shop { function open() { } }
+function f() { try { $s = new Shop; } catch (Oops $e) { $e->why(); return; } finally { } $s->open(); }
+=== magic-in-comments
+class Shop { function open() { } }
+/** @method Shop find(int $id)
+ * @property Shop $shop */ class Model { function __get($n) { } function __call($n, $a) { } }
+function f(Model $m) { $m->find(1)->open(); $m->shop->open(); }
+=== mixin
+class Builder { function where(): static { return $this; } }
+/** @mixin Builder */ class Model { function __call($n, $a) { } }
+function f(Model $m) { $m->where()->where(); }
+=== assert-if-true-this
+abstract class Meta { /** @phpstan-assert-if-true Covers $this */ function isCovers(): bool { return false; } }
+class Covers extends Meta { function target() { } }
+function f(Meta $m) { if ($m->isCovers()) { $m->target(); } }
+=== assert-of-a-parameter
+class Shop { function open() { } }
+class Check { /** @phpstan-assert Shop $x */ static function shop($x): void { } }
+function f($x) { Check::shop($x); $x->open(); }
+=== iterators
+class Shop { function open() { } }
+/** @implements \IteratorAggregate<int, Shop> */ class Shops implements \IteratorAggregate { function getIterator(): \Iterator { return new \ArrayIterator([]); } }
+function all() { yield new Shop; }
+function f(Shops $all) { foreach ($all as $s) $s->open(); foreach (all() as $s) $s->open(); }
+=== anonymous-class
+interface Says { function say(); } class Base { function go() { } }
+function f() { $x = new class extends Base implements Says { function say() { $this->go(); } }; $x->say(); $x->go(); }
+=== attributes
+#[\Attribute] class Route { const GET = 1; function __construct(public string $path, public int $how = 0) { } }
+class App { #[Route('/', how: Route::GET)] function home() { } }
+=== constants
+const A = 1; define('B', 2);
+class K { const C = A + B; const D = self::C; final protected const int E = K::D; function f() { return A . B . static::E . PHP_EOL . true; } }
+=== nested-functions-and-conditions
+class Shop { function open() { } }
+function f($a) { function inner() { return new Shop; } $s = $a ? new Shop : new Shop; $s->open(); ($a ?: new Shop)->open(); $t = $a ?? new Shop; inner()->open(); }
+=== html-around-it
+--- page.phtml
+<html><?php foreach (shops() as $shop): ?>
+  <b><?= $shop->name() ?></b>
+<?php endforeach; ?></html>
+--- shops.php
+<?php
+class Shop { function name(): string { return ''; } }
+/** @return Shop[] */ function shops() { return []; }
+=== letters-do-not-matter
+class Shop { static function OPEN() { } const Top = 1; } function Build() { }
+function f() { shop::open(); BUILD(); return SHOP::Top; }
+=== what-is-not-there
+class A { function f(Unknown $u, $x) { $u->f(); $x->f(); missing(); A::missing(); $this->nothing(); return MISSING; } }
+=== heredoc
+class Shop { public Shop $next; function name() { } }
+function f(Shop $s) { return <<<TEXT
+  Hello {$s->name()} and {$s->next->name()} and $s->next
+  TEXT . "{$s->name()}"; }
+=== list-with-a-comment
+class Shop { function open() { } } class Link { function to() { } }
+function f(array $rows) { foreach ($rows as $row) {
+  /**
+   * @var Shop $shop
+   * @var Link $link
+   */
+  [$shop, $link] = $row; $shop->open(); $link->to(); } }
+=== readonly-and-hooks
+class Shop { function open() { } }
+final readonly class Till { function __construct(public Shop $shop) { } }
+class Hooked { private Shop $own; public Shop $shop { get => $this->own; set(Shop $v) { $v->open(); $this->own = $v; } } }
+function f(Till $t, Hooked $h) { $t->shop->open(); $h->shop->open(); }

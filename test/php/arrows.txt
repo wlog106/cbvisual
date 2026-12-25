@@ -1,0 +1,308 @@
+anonymous-class
+  anonymous-class/a.php:3:39 Base -> anonymous-class/a.php:2:42
+  anonymous-class/a.php:3:55 Says -> anonymous-class/a.php:2:11
+  anonymous-class/a.php:3:86 go -> anonymous-class/a.php:2:58
+  anonymous-class/a.php:3:101 say -> anonymous-class/a.php:3:71 -- not drawn
+  anonymous-class/a.php:3:112 go -> anonymous-class/a.php:2:58
+array-functions
+  array-functions/a.php:2:31 Shop -> array-functions/a.php:2:7
+  array-functions/a.php:3:75 open -> array-functions/a.php:2:23
+  array-functions/a.php:3:107 open -> array-functions/a.php:2:23
+  array-functions/a.php:3:125 open -> array-functions/a.php:2:23
+  array-functions/a.php:3:144 open -> ? -- drawn to array-functions/a.php:2:23
+  array-functions/a.php:3:169 open -> ? -- drawn to array-functions/a.php:2:23
+  array-functions/a.php:3:207 open -> array-functions/a.php:2:23
+  array-functions/a.php:3:222 open -> array-functions/a.php:2:23
+array-shapes
+  array-shapes/a.php:3:79 open -> array-shapes/a.php:2:23
+  array-shapes/a.php:3:112 open -> array-shapes/a.php:2:23
+  array-shapes/a.php:3:136 Shop -> array-shapes/a.php:2:7
+  array-shapes/a.php:3:150 open -> array-shapes/a.php:2:23
+assert-if-true-this
+  assert-if-true-this/a.php:3:22 Meta -> assert-if-true-this/a.php:2:16
+  assert-if-true-this/a.php:4:12 Meta -> assert-if-true-this/a.php:2:16
+  assert-if-true-this/a.php:4:31 isCovers -> assert-if-true-this/a.php:2:76
+  assert-if-true-this/a.php:4:49 target -> assert-if-true-this/a.php:3:38
+assert-of-a-parameter
+  assert-of-a-parameter/a.php:4:18 Check -> assert-of-a-parameter/a.php:3:7
+  assert-of-a-parameter/a.php:4:25 shop -> assert-of-a-parameter/a.php:3:62
+  assert-of-a-parameter/a.php:4:39 open -> assert-of-a-parameter/a.php:2:23
+attributes
+  attributes/a.php:3:15 Route -> attributes/a.php:2:21
+  attributes/a.php:3:31 Route -> attributes/a.php:2:21
+  attributes/a.php:3:38 GET -> attributes/a.php:2:35
+class-string
+  class-string/a.php:6:12 Container -> class-string/a.php:3:7
+  class-string/a.php:6:32 get -> class-string/a.php:5:28
+  class-string/a.php:6:36 Shop -> class-string/a.php:2:7
+  class-string/a.php:6:50 open -> class-string/a.php:2:23
+  class-string/a.php:6:63 Shop -> class-string/a.php:2:7
+  class-string/a.php:6:86 open -> class-string/a.php:2:23
+closures
+  closures/a.php:3:51 Shop -> closures/a.php:2:7
+  closures/a.php:3:94 open -> closures/a.php:2:23
+  closures/a.php:3:109 go -> closures/a.php:3:228
+  closures/a.php:3:135 open -> closures/a.php:2:23
+  closures/a.php:3:175 Shop -> closures/a.php:2:7
+  closures/a.php:3:190 open -> ? -- drawn to closures/a.php:2:23
+constants
+  constants/a.php:3:21 A -> constants/a.php:2:7
+  constants/a.php:3:25 B -> constants/a.php:2:22
+  constants/a.php:3:44 C -> constants/a.php:3:17
+  constants/a.php:3:77 K -> constants/a.php:3:7
+  constants/a.php:3:80 D -> constants/a.php:3:34
+  constants/a.php:3:105 A -> constants/a.php:2:7
+  constants/a.php:3:109 B -> constants/a.php:2:22
+  constants/a.php:3:121 E -> constants/a.php:3:73
+constructor-arrow
+  constructor-arrow/a.php:2:69 Shop -> constructor-arrow/a.php:2:7
+  constructor-arrow/a.php:3:31 Shop -> constructor-arrow/a.php:2:7
+  constructor-arrow/a.php:3:44 Small -> constructor-arrow/a.php:2:55
+doc-of-the-method-above
+  doc-of-the-method-above/a.php:5:22 Finds -> doc-of-the-method-above/a.php:3:11
+  doc-of-the-method-above/a.php:5:54 open -> doc-of-the-method-above/a.php:2:23
+  doc-of-the-method-above/a.php:5:99 find -> doc-of-the-method-above/a.php:5:39
+  doc-of-the-method-above/a.php:5:108 Shop -> doc-of-the-method-above/a.php:2:7
+  doc-of-the-method-above/a.php:5:115 open -> doc-of-the-method-above/a.php:2:23
+doc-types
+  doc-types/a.php:6:58 open -> doc-types/a.php:2:23
+  doc-types/a.php:6:92 open -> doc-types/a.php:2:23
+  doc-types/a.php:6:120 open -> doc-types/a.php:2:23
+  doc-types/a.php:6:135 first -> doc-types/a.php:4:37
+  doc-types/a.php:6:144 open -> ? -- drawn to doc-types/a.php:2:23
+enum
+  enum/a.php:2:78 Spades -> enum/a.php:2:45
+  enum/a.php:3:48 Hearts -> enum/a.php:2:26
+  enum/a.php:4:12 Suit -> enum/a.php:2:6
+  enum/a.php:4:30 Suit -> enum/a.php:2:6
+  enum/a.php:4:36 first -> enum/a.php:3:19
+  enum/a.php:4:45 label -> enum/a.php:3:67
+  enum/a.php:4:55 Suit -> enum/a.php:2:6
+  enum/a.php:4:72 label -> enum/a.php:3:67
+  enum/a.php:4:82 Suit -> enum/a.php:2:6
+  enum/a.php:4:88 Wild -> enum/a.php:2:65
+  enum/a.php:4:94 label -> enum/a.php:3:67
+  enum/a.php:4:112 Suit -> enum/a.php:2:6
+  enum/a.php:4:118 Hearts -> enum/a.php:2:26
+first-class-callables
+  first-class-callables/a.php:2:58 Shop -> first-class-callables/a.php:2:7
+  first-class-callables/a.php:2:76 Shop -> first-class-callables/a.php:2:7
+  first-class-callables/a.php:2:104 Shop -> first-class-callables/a.php:2:7
+  first-class-callables/a.php:2:122 Shop -> first-class-callables/a.php:2:7
+  first-class-callables/a.php:3:12 Shop -> first-class-callables/a.php:2:7
+  first-class-callables/a.php:3:32 open -> first-class-callables/a.php:2:23
+  first-class-callables/a.php:3:48 Shop -> first-class-callables/a.php:2:7
+  first-class-callables/a.php:3:54 make -> first-class-callables/a.php:2:50
+  first-class-callables/a.php:3:71 open -> first-class-callables/a.php:2:23
+  first-class-callables/a.php:3:84 build -> first-class-callables/a.php:2:95
+  first-class-callables/a.php:3:102 open -> first-class-callables/a.php:2:23
+function-outside-of-all-namespaces
+  function-outside-of-all-namespaces/b.php:4:18 helper -> function-outside-of-all-namespaces/a.php:2:10
+  function-outside-of-all-namespaces/b.php:4:28 count_all -> function-outside-of-all-namespaces/b.php:3:10
+  function-outside-of-all-namespaces/b.php:4:42 count_all -> function-outside-of-all-namespaces/a.php:2:32
+generic-parent
+  generic-parent/a.php:4:54 Repository -> generic-parent/a.php:3:35
+  generic-parent/a.php:4:100 all -> generic-parent/a.php:3:143
+  generic-parent/a.php:4:117 open -> generic-parent/a.php:2:23
+  generic-parent/a.php:4:139 find -> generic-parent/a.php:3:79
+  generic-parent/a.php:4:149 open -> generic-parent/a.php:2:23
+generics
+  generics/a.php:6:63 Box -> generics/a.php:3:26
+  generics/a.php:7:25 Box -> generics/a.php:3:26
+  generics/a.php:7:33 Shop -> generics/a.php:2:7
+  generics/a.php:7:44 get -> generics/a.php:3:114
+  generics/a.php:7:51 open -> generics/a.php:2:23
+  generics/a.php:7:63 map -> generics/a.php:6:33
+  generics/a.php:7:86 open -> generics/a.php:2:23
+  generics/a.php:7:96 get -> generics/a.php:3:114
+  generics/a.php:7:106 open -> generics/a.php:2:23
+group-use
+  group-use/b.php:2:10 One -> group-use/a.php:2:22
+  group-use/b.php:2:15 Two -> group-use/a.php:2:54
+  group-use/b.php:2:37 f -> group-use/a.php:2:89
+  group-use/b.php:3:6 One -> group-use/a.php:2:22
+  group-use/b.php:3:12 go -> group-use/a.php:2:37 or group-use/a.php:2:69
+  group-use/b.php:3:23 Zwei -> group-use/a.php:2:54
+  group-use/b.php:3:30 go -> group-use/a.php:2:37 or group-use/a.php:2:69
+  group-use/b.php:3:36 f -> group-use/a.php:2:89
+heredoc
+  heredoc/a.php:3:12 Shop -> heredoc/a.php:2:7
+  heredoc/a.php:4:14 name -> heredoc/a.php:2:42
+  heredoc/a.php:4:37 name -> heredoc/a.php:2:42
+  heredoc/a.php:5:16 name -> heredoc/a.php:2:42
+html-around-it
+  html-around-it/page.phtml:1:22 shops -> html-around-it/shops.php:3:32
+  html-around-it/page.phtml:2:17 name -> html-around-it/shops.php:2:23
+instanceof-that-cannot-fail
+  instanceof-that-cannot-fail/a.php:3:12 Shop -> instanceof-that-cannot-fail/a.php:2:7
+  instanceof-that-cannot-fail/a.php:3:43 Shop -> instanceof-that-cannot-fail/a.php:2:7
+  instanceof-that-cannot-fail/a.php:3:64 open -> instanceof-that-cannot-fail/a.php:2:23
+  instanceof-that-cannot-fail/a.php:3:85 open -> instanceof-that-cannot-fail/a.php:2:23
+instanceof
+  instanceof/a.php:2:57 Shop -> instanceof/a.php:2:7
+  instanceof/a.php:3:16 Shop -> instanceof/a.php:2:7
+  instanceof/a.php:3:45 Shop -> instanceof/a.php:2:7
+  instanceof/a.php:3:57 open -> instanceof/a.php:2:23
+  instanceof/a.php:3:86 Corner -> instanceof/a.php:2:42
+  instanceof/a.php:3:110 shut -> instanceof/a.php:2:73
+  instanceof/a.php:3:122 open -> instanceof/a.php:2:23
+interface-methods
+  interface-methods/a.php:2:85 Named -> interface-methods/a.php:2:11
+  interface-methods/a.php:3:33 Known -> interface-methods/a.php:2:71
+  interface-methods/a.php:3:73 name -> interface-methods/a.php:2:43
+  interface-methods/a.php:3:88 TOP -> interface-methods/a.php:2:25
+  interface-methods/a.php:4:15 Known -> interface-methods/a.php:2:71
+  interface-methods/a.php:4:38 name -> interface-methods/a.php:2:43
+iterators
+  iterators/a.php:4:28 Shop -> iterators/a.php:2:7
+  iterators/a.php:5:12 Shops -> iterators/a.php:3:56
+  iterators/a.php:5:51 open -> ? -- drawn to iterators/a.php:2:23
+  iterators/a.php:5:68 all -> iterators/a.php:4:10
+letters-do-not-matter
+  letters-do-not-matter/a.php:3:16 shop -> letters-do-not-matter/a.php:2:7
+  letters-do-not-matter/a.php:3:22 open -> letters-do-not-matter/a.php:2:30
+  letters-do-not-matter/a.php:3:30 BUILD -> letters-do-not-matter/a.php:2:67
+  letters-do-not-matter/a.php:3:46 SHOP -> letters-do-not-matter/a.php:2:7
+  letters-do-not-matter/a.php:3:52 Top -> letters-do-not-matter/a.php:2:47
+list-with-a-comment
+  list-with-a-comment/a.php:8:33 open -> list-with-a-comment/a.php:2:23
+  list-with-a-comment/a.php:8:48 to -> list-with-a-comment/a.php:2:58
+magic-in-comments
+  magic-in-comments/a.php:5:12 Model -> magic-in-comments/a.php:4:34
+  magic-in-comments/a.php:5:37 open -> magic-in-comments/a.php:2:23
+  magic-in-comments/a.php:5:55 open -> magic-in-comments/a.php:2:23
+match-and-switch
+  match-and-switch/a.php:3:67 A -> match-and-switch/a.php:2:7
+  match-and-switch/a.php:3:85 A -> match-and-switch/a.php:2:7
+  match-and-switch/a.php:3:94 go -> match-and-switch/a.php:2:20 or match-and-switch/a.php:2:50
+  match-and-switch/a.php:3:135 A -> match-and-switch/a.php:2:7
+  match-and-switch/a.php:3:142 go -> match-and-switch/a.php:2:20 or match-and-switch/a.php:2:50
+  match-and-switch/a.php:3:174 B -> match-and-switch/a.php:2:37
+  match-and-switch/a.php:3:181 go -> match-and-switch/a.php:2:20 or match-and-switch/a.php:2:50
+mixin
+  mixin/a.php:4:12 Model -> mixin/a.php:3:29
+  mixin/a.php:4:28 where -> mixin/a.php:2:26
+  mixin/a.php:4:37 where -> mixin/a.php:2:26
+namespaces-and-not-files
+  namespaces-and-not-files/App.php:3:15 Store -> namespaces-and-not-files/Data/Store.php:3:7
+  namespaces-and-not-files/App.php:4:11 Store -> namespaces-and-not-files/Other/Store.php:3:7
+  namespaces-and-not-files/App.php:5:24 total -> namespaces-and-not-files/Data/Store.php:4:10
+  namespaces-and-not-files/App.php:6:21 LIMIT -> namespaces-and-not-files/Data/Store.php:5:7
+  namespaces-and-not-files/App.php:8:11 Store -> namespaces-and-not-files/Data/Store.php:3:7
+  namespaces-and-not-files/App.php:9:43 Store -> namespaces-and-not-files/Data/Store.php:3:7
+  namespaces-and-not-files/App.php:9:50 open -> namespaces-and-not-files/Data/Store.php:3:31
+  namespaces-and-not-files/App.php:10:40 save -> namespaces-and-not-files/Data/Store.php:3:74
+  namespaces-and-not-files/App.php:10:45 LIMIT -> namespaces-and-not-files/Data/Store.php:5:7
+  namespaces-and-not-files/App.php:10:58 Old -> namespaces-and-not-files/Other/Store.php:3:7
+  namespaces-and-not-files/App.php:10:64 save -> namespaces-and-not-files/Other/Store.php:3:24
+  namespaces-and-not-files/App.php:10:69 total -> namespaces-and-not-files/Data/Store.php:4:10
+  namespaces-and-not-files/App.php:10:88 total -> namespaces-and-not-files/Other/Store.php:4:10
+  namespaces-and-not-files/App.php:10:104 again -> namespaces-and-not-files/App.php:11:12
+  namespaces-and-not-files/App.php:11:35 RUN -> namespaces-and-not-files/App.php:10:12
+nested-functions-and-conditions
+  nested-functions-and-conditions/a.php:3:48 Shop -> nested-functions-and-conditions/a.php:2:7
+  nested-functions-and-conditions/a.php:3:70 Shop -> nested-functions-and-conditions/a.php:2:7
+  nested-functions-and-conditions/a.php:3:81 Shop -> nested-functions-and-conditions/a.php:2:7
+  nested-functions-and-conditions/a.php:3:91 open -> nested-functions-and-conditions/a.php:2:23
+  nested-functions-and-conditions/a.php:3:110 Shop -> nested-functions-and-conditions/a.php:2:7
+  nested-functions-and-conditions/a.php:3:140 Shop -> nested-functions-and-conditions/a.php:2:7
+  nested-functions-and-conditions/a.php:3:146 inner -> nothing -- drawn to nested-functions-and-conditions/a.php:3:27
+null-checks
+  null-checks/a.php:2:59 Shop -> null-checks/a.php:2:7
+  null-checks/a.php:3:21 Shop -> null-checks/a.php:2:7
+  null-checks/a.php:3:27 find -> null-checks/a.php:2:50
+  null-checks/a.php:3:63 Shop -> null-checks/a.php:2:7
+  null-checks/a.php:3:75 open -> null-checks/a.php:2:23
+  null-checks/a.php:3:101 Shop -> null-checks/a.php:2:7
+  null-checks/a.php:3:107 find -> null-checks/a.php:2:50
+  null-checks/a.php:3:121 open -> null-checks/a.php:2:23
+  null-checks/a.php:3:143 Shop -> null-checks/a.php:2:7
+  null-checks/a.php:3:149 find -> null-checks/a.php:2:50
+  null-checks/a.php:3:163 open -> null-checks/a.php:2:23
+one-of-two-ways
+  one-of-two-ways/a.php:2:55 Node -> one-of-two-ways/a.php:2:7
+  one-of-two-ways/a.php:3:12 Node -> one-of-two-ways/a.php:2:7
+  one-of-two-ways/a.php:3:42 Text -> one-of-two-ways/a.php:2:42
+  one-of-two-ways/a.php:3:54 data -> one-of-two-ways/a.php:2:23
+  one-of-two-ways/a.php:3:81 Text -> one-of-two-ways/a.php:2:42
+  one-of-two-ways/a.php:3:103 Prints -> one-of-two-ways/a.php:2:74
+  one-of-two-ways/a.php:3:118 data -> one-of-two-ways/a.php:2:23
+parameter-and-property-types
+  parameter-and-property-types/a.php:3:23 Shop -> parameter-and-property-types/a.php:2:7
+  parameter-and-property-types/a.php:3:49 Shop -> parameter-and-property-types/a.php:2:7
+  parameter-and-property-types/a.php:4:16 Shop -> parameter-and-property-types/a.php:2:7
+  parameter-and-property-types/a.php:4:26 Shop -> parameter-and-property-types/a.php:2:7
+  parameter-and-property-types/a.php:4:50 open -> parameter-and-property-types/a.php:2:23
+  parameter-and-property-types/a.php:4:63 open -> parameter-and-property-types/a.php:2:23
+  parameter-and-property-types/a.php:4:81 open -> ? -- drawn to parameter-and-property-types/a.php:2:23
+  parameter-and-property-types/a.php:4:103 open -> ? -- drawn to parameter-and-property-types/a.php:2:23
+parent-self-static
+  parent-self-static/a.php:3:21 Base -> parent-self-static/a.php:2:7
+  parent-self-static/a.php:3:65 go -> parent-self-static/a.php:2:77
+  parent-self-static/a.php:3:77 make -> parent-self-static/a.php:2:30
+  parent-self-static/a.php:3:99 make -> parent-self-static/a.php:2:30
+  parent-self-static/a.php:3:126 A -> parent-self-static/a.php:3:34
+  parent-self-static/a.php:3:138 A -> parent-self-static/a.php:2:92
+  parent-self-static/a.php:3:150 A -> parent-self-static/a.php:3:34
+promoted-property
+  promoted-property/a.php:3:52 Shop -> promoted-property/a.php:2:7
+  promoted-property/a.php:3:120 open -> promoted-property/a.php:2:23
+readonly-and-hooks
+  readonly-and-hooks/a.php:3:57 Shop -> readonly-and-hooks/a.php:2:7
+  readonly-and-hooks/a.php:4:24 Shop -> readonly-and-hooks/a.php:2:7
+  readonly-and-hooks/a.php:4:42 Shop -> readonly-and-hooks/a.php:2:7
+  readonly-and-hooks/a.php:4:78 Shop -> readonly-and-hooks/a.php:2:7
+  readonly-and-hooks/a.php:4:93 open -> readonly-and-hooks/a.php:2:23
+  readonly-and-hooks/a.php:5:12 Till -> readonly-and-hooks/a.php:3:22
+  readonly-and-hooks/a.php:5:21 Hooked -> readonly-and-hooks/a.php:4:7
+  readonly-and-hooks/a.php:5:44 open -> readonly-and-hooks/a.php:2:23
+  readonly-and-hooks/a.php:5:62 open -> readonly-and-hooks/a.php:2:23
+shop-or-false
+  shop-or-false/a.php:3:16 Shop -> shop-or-false/a.php:2:7
+  shop-or-false/a.php:3:22 find -> shop-or-false/a.php:2:56
+  shop-or-false/a.php:3:30 open -> ? -- drawn to shop-or-false/a.php:2:90
+static-property-and-constant-types
+  static-property-and-constant-types/a.php:2:55 Shop -> static-property-and-constant-types/a.php:2:7
+  static-property-and-constant-types/a.php:2:80 Shop -> static-property-and-constant-types/a.php:2:7
+  static-property-and-constant-types/a.php:2:130 open -> static-property-and-constant-types/a.php:2:23
+  static-property-and-constant-types/a.php:2:138 App -> static-property-and-constant-types/a.php:2:42
+  static-property-and-constant-types/a.php:2:150 open -> static-property-and-constant-types/a.php:2:23
+trait-asks-for-what-a-class-has
+  trait-asks-for-what-a-class-has/a.php:3:77 composer -> trait-asks-for-what-a-class-has/a.php:2:35
+  trait-asks-for-what-a-class-has/a.php:4:23 Command -> trait-asks-for-what-a-class-has/a.php:2:16
+  trait-asks-for-what-a-class-has/a.php:4:37 Completes -> trait-asks-for-what-a-class-has/a.php:3:7
+  trait-asks-for-what-a-class-has/a.php:4:72 composer -> trait-asks-for-what-a-class-has/a.php:2:35
+trait-asks-for-what-its-class-has
+  trait-asks-for-what-its-class-has/a.php:2:75 request -> trait-asks-for-what-its-class-has/a.php:3:36
+  trait-asks-for-what-its-class-has/a.php:3:20 Sends -> trait-asks-for-what-its-class-has/a.php:2:7
+trait-calls-its-class
+  trait-calls-its-class/a.php:2:47 name -> trait-calls-its-class/a.php:5:51
+  trait-calls-its-class/a.php:2:64 MARK -> trait-calls-its-class/a.php:4:25
+  trait-calls-its-class/a.php:3:20 Loud -> trait-calls-its-class/a.php:2:7
+  trait-calls-its-class/a.php:5:22 Marks -> trait-calls-its-class/a.php:4:11
+  trait-calls-its-class/a.php:5:34 Louder -> trait-calls-its-class/a.php:3:7
+trait-insteadof
+  trait-insteadof/a.php:4:18 Walks -> trait-insteadof/a.php:2:7
+  trait-insteadof/a.php:4:25 Swims -> trait-insteadof/a.php:3:7
+  trait-insteadof/a.php:4:33 Walks -> trait-insteadof/a.php:2:7
+  trait-insteadof/a.php:4:40 go -> trait-insteadof/a.php:2:24
+  trait-insteadof/a.php:4:53 Swims -> trait-insteadof/a.php:3:7
+  trait-insteadof/a.php:4:60 Swims -> trait-insteadof/a.php:3:7
+  trait-insteadof/a.php:4:67 go -> trait-insteadof/a.php:3:24
+  trait-insteadof/a.php:4:115 go -> trait-insteadof/a.php:2:24
+  trait-insteadof/a.php:4:128 swim -> trait-insteadof/a.php:3:24
+trait-own-before-parent
+  trait-own-before-parent/a.php:3:19 Base -> trait-own-before-parent/a.php:2:41
+  trait-own-before-parent/a.php:3:30 Walks -> trait-own-before-parent/a.php:2:7
+  trait-own-before-parent/a.php:3:61 go -> trait-own-before-parent/a.php:2:24 or trait-own-before-parent/a.php:2:57
+  trait-own-before-parent/a.php:3:75 go -> trait-own-before-parent/a.php:2:24 or trait-own-before-parent/a.php:2:57
+try-and-catch
+  try-and-catch/a.php:3:31 Shop -> try-and-catch/a.php:2:60
+  try-and-catch/a.php:3:46 Oops -> try-and-catch/a.php:2:7
+  try-and-catch/a.php:3:61 why -> try-and-catch/a.php:2:42
+  try-and-catch/a.php:3:94 open -> try-and-catch/a.php:2:76
+what-is-not-there
+  what-is-not-there/a.php:2:69 A -> what-is-not-there/a.php:2:7
+xor-in-a-loop
+  xor-in-a-loop/a.php:2:133 g -> xor-in-a-loop/a.php:2:170
+  xor-in-a-loop/a.php:2:154 g -> xor-in-a-loop/a.php:2:170

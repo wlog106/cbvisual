@@ -11,6 +11,7 @@ export const FAMILY = {
   rust: 'rs',
   java: 'java',
   csharp: 'cs',
+  php: 'php',
   bash: 'sh',
 };
 

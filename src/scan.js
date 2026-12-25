@@ -32,6 +32,8 @@ const CODE_EXT = {
   tsx: 'tsx',
   rs: 'rust',
   java: 'java',
+  php: 'php',
+  phtml: 'php',
   cs: 'csharp',
   sh: 'bash',
   bash: 'bash',
@@ -63,6 +65,7 @@ const TEST_NAME = new RegExp(
     '[.-](test|cy)\\.[a-z]+$', // a.test.ts, a-test.js, a.cy.ts
     '[._-]spec\\.([cm]?[jt]sx?|rb|lua)$', // a.spec.ts, a_spec.rb; resource_spec.go is a specification
     '[a-z](Test|Tests|IT)\\.java$', // FooTest.java
+    '[A-Za-z]Test(Case)?\\.php$', // FooTest.php
     '[a-z]Tests?\\.cs$|([a-z]|\\.)(Tests?|Specs)(\\.[\\w.]+)?/.*\\.cs$|\\.tests?/.*\\.cs$', // FooTests.cs, Shop.UnitTests/Foo.cs, Shop.Specs/Foo.cs
     '\\.bats$',
   ].join('|'),
@@ -213,6 +216,7 @@ const RUNS = {
   dash: 'bash',
   ksh: 'bash',
   zsh: 'bash',
+  php: 'php',
   python: 'python',
   node: 'javascript',
   deno: 'typescript',

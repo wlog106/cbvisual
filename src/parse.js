@@ -17,6 +17,7 @@ const GRAMMAR = {
   rust: 'rust',
   java: 'java',
   csharp: 'c-sharp',
+  php: 'php',
   bash: 'bash',
 };
 

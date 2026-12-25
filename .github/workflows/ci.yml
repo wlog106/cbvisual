@@ -88,14 +88,14 @@ jobs:
       - run: ./oracle-go subject > truth.tsv
       - run: node tools/compare-go.js subject truth.tsv --precision 99.99 --recall 99.9 --show 20
 
-  # The same for the other languages, against the TypeScript checker, pyright, libclang, rustdoc, javac and Roslyn.
+  # The same for the other languages, against the TypeScript checker, pyright, libclang, rustdoc, javac, Roslyn and PHPStan.
   accuracy:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        lang: [ts, py, c, rust, java, cs]
+        lang: [ts, py, c, rust, java, cs, php]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -109,5 +109,7 @@ jobs:
       - run: pip install -r tools/accuracy/requirements.txt
         if: matrix.lang == 'c'
       - run: node tools/accuracy/run.js ${{ matrix.lang }} --show 15 --python python
-      - run: node tools/accuracy/csharp-cases.js --check
+      - run: node tools/accuracy/cases.js csharp --check
         if: matrix.lang == 'cs'
+      - run: node tools/accuracy/cases.js php --check
+        if: matrix.lang == 'php'
