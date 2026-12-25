@@ -23,7 +23,7 @@ npm install
 node bin/cbvisual.js path/to/repo
 ```
 
-This writes `<repo>.map.html`: one file with the map, the source and the viewer in it. It opens offline in any browser.
+This writes `<repo>.map.html`: one file with the map, the source and the viewer in it. It opens offline, in Chrome, Firefox and Safari.
 It also contains all of the repository's source, so share it only where you would share the repository.
 
 ```bash
@@ -64,15 +64,16 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 | `0` | See the whole map |
 | `?` | List all keys |
 
-The panel of the whole map also names folders that use each other, and finds functions that nothing names. The arrow button (or `p`)
-saves what you see as a picture.
-
-The panel of a function lists what it uses, by number or **in order**, where each call unfolds into what is called there.
+The panel of the whole map says what the parts are for, names folders that **use each other**, and finds functions that
+nothing names. That of a function lists what it uses, by number or **in order**, where each call unfolds into what is
+called there, and says how many more depend on it through others. Where a function goes on in the next column of its
+file, a tag at the foot leads there, and so does Page Down.
 
 Whatever is selected has two buttons in the panel. **Find a path…** shows the shortest way in which one thing reaches
 another, through calls, implementations and types. **Show only neighbours** leaves out everything that has nothing to
-do with it. The address of the page follows the selection, so a link leads to the same function.
-Written by hand it may also end in a line, as in `#src/scan.js:40`.
+do with it. The address of the page follows both the selection and a path, so a link shows somebody else the same.
+Written by hand it may also end in a line, as in `#src/scan.js:40`. `p`, or the last button beside the map, **saves a
+picture** of what you see, with a line that says what the colours mean.
 
 Deep inside, a small map in the corner shows where you are; click or drag on it to go elsewhere.
 
