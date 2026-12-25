@@ -230,6 +230,7 @@ export class Input {
     const twice = this.last && time - this.last.time < DOUBLE_MS && Math.hypot(p[0] - this.last.p[0], p[1] - this.last.p[1]) < 22;
     const { was } = this.last || {};
     this.last = twice ? null : { p, time, was: view.selected };
+    if (performance.now() - app.jumped < DOUBLE_MS) return; // the second half of a double-click on a link
     if (view.cam.trip && !twice) {
       // What passes under the pointer on the way somewhere is not what was meant: be there at once instead.
       this.last = null;
@@ -237,7 +238,6 @@ export class Input {
       view.redraw();
       return;
     }
-    if (performance.now() - app.jumped < DOUBLE_MS) return; // the second half of a double-click on a link
     const link = this.linkAt(p);
     if (link) {
       this.last = null;

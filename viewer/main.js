@@ -48,6 +48,7 @@ class App {
     this.view.relations = (n) => this.relations(n);
     this.view.onframe = () => {
       this.showPlace();
+      this.followMarks();
       document.body.classList.toggle('reading', this.view.reading > 0.5);
       this.minimap?.update();
     };
@@ -242,7 +243,6 @@ class App {
   showCard() {
     clearTimeout(this.cardTimer);
     this.panel.show(this.view.selected || this.place);
-    this.showMeaning();
     this.keys.say();
   }
   /** Select a node and fly to it, or to a line of it. */
@@ -620,44 +620,62 @@ class App {
       h('ul', {}, steps),
     );
   }
-  /** What the arrows and frames stand for that are on the map now. */
+  /** What the arrows and frames stand for that are on the map now; once it stands still, or the key would flicker. */
+  followMarks() {
+    const marks = [...this.view.marksDrawn(), this.view.theme && this.mode, Boolean(this.pair)].sort().join();
+    if (marks === this.marks) return;
+    this.marks = marks;
+    clearTimeout(this.marksTimer);
+    this.marksTimer = setTimeout(() => this.showMeaning(), 120);
+  }
   showMeaning() {
-    const { view, root, pair } = this;
+    const { view } = this;
     const { theme } = view;
     if (!theme) return; // not on the screen yet
     const words = this.words.meaning;
+    const drawn = view.marksDrawn();
     const frame = (colour) => h('span', { class: 'frame', style: `color:${colour}` });
-    const row = (text, colour, { framed = null, isDashed = false } = {}) =>
+    /** `from` and `to` are the colours of the frames at both ends. */
+    const row = (text, colour, { from = null, to = null, isDashed = false } = {}) =>
       h(
         'li',
         {},
-        framed === 'start' && frame(colour),
+        from && frame(from),
         h('i', { class: isDashed && 'dashed', style: `color:${colour}` }),
-        framed === 'end' && frame(colour),
+        to && frame(to),
         h('span', {}, text),
       );
-    const rel = view.selected && this.relations(view.selected);
-    const drawn = root.areaLinks.slice(0, view.arrowCount);
-    const isKin = rel && rel.subs.length + rel.bases.length > 0;
-    const isAlone = !view.selected && !pair && drawn.length > 0;
-    const rows = [
-      isAlone && row(words.use, theme.link),
-      isAlone && drawn.some((l) => l[3]) && row(words.lesser, theme.link, { isDashed: true }),
-      rel && rel.out.length + rel.bases.length > 0 && row(words.out, theme.out, { framed: 'end' }),
-      rel && rel.in.length + rel.subs.length > 0 && row(words.in, theme.in, { framed: 'start' }),
-      isKin && row(words.kin, theme.link, { isDashed: true }),
-    ].filter(Boolean);
-    $('meaning').replaceChildren(...rows);
+    const self = view.selected || view.settled ? theme.pick : null;
+    const framed = (name) => (drawn.has(`${name} frame`) ? theme[name] : null);
+    const rows = this.pair
+      ? [
+          drawn.has('out') && row(words.use, theme.out),
+          drawn.has('kin') && row(this.words.implementedBy, theme.out, { isDashed: true }),
+        ]
+      : [
+          drawn.has('out') && row(words.out, theme.out, { from: self, to: framed('out') }),
+          drawn.has('in') && row(words.in, theme.in, { from: framed('in'), to: self }),
+          drawn.has('kin') && row(words.kin, theme.link, { isDashed: true }),
+          drawn.has('use') && row(words.use, theme.link),
+          drawn.has('lesser') && row(words.lesser, theme.link, { isDashed: true }),
+        ];
+    $('meaning').replaceChildren(...rows.filter(Boolean));
     this.placeMeaning();
   }
-  /** Beside the switches, if it fits there. */
+  /** Beside the switches, or above them where it does not fit there. */
   placeMeaning() {
     const box = $('meaning');
     box.hidden = !box.children.length;
     if (box.hidden) return;
     const left = $('layers').getBoundingClientRect().right + 12;
+    box.classList.remove('above');
     box.style.left = `${left}px`;
-    box.hidden = left + box.offsetWidth > innerWidth - this.covered - 64;
+    box.style.bottom = '';
+    if (left + box.offsetWidth <= innerWidth - this.covered - 64) return;
+    const below = $('legend').hidden ? $('layers') : $('legend');
+    box.style.left = '';
+    box.style.bottom = `${innerHeight - below.getBoundingClientRect().top + 8}px`;
+    box.classList.add('above');
   }
   /** Where there is little room the switches scroll sideways, and fade out where there are more. */
   showOverflow() {

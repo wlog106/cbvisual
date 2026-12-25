@@ -17,6 +17,7 @@ export const THEMES = {
     note: (h) => `oklch(0.42 0.04 ${h})`,
     faded: 'oklch(0.924 0.006 100)',
     fadedLand: 'oklch(0.88 0.008 100)',
+    heatLand: ['oklch(0.88 0.008 100)', 'oklch(0.924 0.006 100)'], // folders while colours are by history
     heat: [
       'oklch(0.975 0.012 300)',
       'oklch(0.89 0.045 300)',
@@ -58,6 +59,7 @@ export const THEMES = {
     note: (h) => `oklch(0.83 0.035 ${h})`,
     faded: 'oklch(0.24 0.006 265)',
     fadedLand: 'oklch(0.29 0.008 265)',
+    heatLand: ['oklch(0.245 0.009 265)', 'oklch(0.215 0.008 265)'],
     heat: [
       'oklch(0.295 0.022 300)', // lighter than the ground, or what is old looks like nothing at all
       'oklch(0.355 0.06 300)',

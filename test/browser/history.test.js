@@ -130,6 +130,20 @@ test('a file keeps its colour around the text at every distance', () =>
     }
   }));
 
+test('what is dimmed beside a selection keeps the colour of its age', () =>
+  open({ colorScheme: 'dark' }, async (page) => {
+    await page.evaluate(() => {
+      // Without what lies on the boxes: only their own colours are asked for.
+      for (const name of ['drawArrows', 'outline', 'ring']) cbv.view[name] = () => {};
+      cbv.setColour('age');
+    });
+    await page.settle();
+    const plain = await papers(page);
+    await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/heat.js')));
+    await page.settle();
+    assert.deepEqual(await papers(page), plain);
+  }));
+
 test('names, small folders, the small map and the legend follow the colours and the theme', () =>
   open({ colorScheme: 'light' }, async (page) => {
     const picture = (id) => page.evaluate((x) => document.getElementById(x).toDataURL(), id);

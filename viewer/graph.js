@@ -229,14 +229,17 @@ export function namesOf(names, ending = null) {
 export function tailsOf(names) {
   const cuts = new Map();
   const shared = new Map();
+  const ends = new Map(); // how many names end in this: Breaker is no name for AsyncBreaker beside FastBreaker
+  const restOf = (name, i) => name.slice(i).replace(/^[._-]+/, '');
   for (const name of new Set(names)) {
     const at = [...name.matchAll(/(?<=.)[-_](?=.)|\.(?=[A-Z])|(?<=[a-z\d])(?=[A-Z])/g)].map((m) => m.index).filter((i) => i > 3);
     cuts.set(name, at);
+    for (const i of new Set([0, ...at])) ends.set(restOf(name, i), (ends.get(restOf(name, i)) || 0) + 1);
     for (const i of at) shared.set(name.slice(0, i), (shared.get(name.slice(0, i)) || 0) + 1);
   }
   const rest = ([name, at]) => [
     name,
-    at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i).replace(/^[._-]+/, '')}`),
+    at.filter((i) => shared.get(name.slice(0, i)) > 2 && ends.get(restOf(name, i)) === 1).map((i) => `…${restOf(name, i)}`),
   ];
   return new Map([...cuts].map(rest));
 }

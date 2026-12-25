@@ -34,6 +34,18 @@ export function clip(g, s, width) {
   return lo ? `${s.slice(0, lo).trimEnd()}…` : '';
 }
 
+/** The start and the end of a name, or '' where there is no room for four letters of each. */
+export function clipInside(g, name, width) {
+  const cut = (n) => `${name.slice(0, Math.ceil(n / 2))}…${name.slice(name.length - Math.floor(n / 2))}`;
+  let [lo, hi] = [0, name.length - 1];
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (g.measureText(cut(mid)).width <= width) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo >= 8 && !/[\uD800-\uDFFF]/.test(name) ? cut(lo) : '';
+}
+
 /** The start of a name, cut where a word of it ends if that leaves enough of it. */
 export function clipName(g, name, width) {
   const cut = clip(g, name, width);

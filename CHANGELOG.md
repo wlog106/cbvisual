@@ -8,7 +8,8 @@ What one notices when using it. Every commit says more.
 - **Calls in order**: the panel of a function lists what it calls as it is written, and each call unfolds.
 - **What is in here**: folders say what their parts are for. Where no path leads from one thing to another, the panel names
   the function that sets both going.
-- A small key explains arrows and frames. Colours by last change and by number of commits.
+- The panel says **how far a change reaches**: how many depend on a thing through others.
+- A small key explains the arrows and frames that are on the map. Colours by last change and by number of commits.
 - C# and PHP, beside Go, TypeScript, JavaScript, Python, Rust, Java, C, C++ and shell scripts.
 - A map says when it holds what looks like a key, and when git would take it in. Files with secrets are left out.
 - `--include`, `--exclude`, `.cbvisualignore`, `--untracked`, `--since`, `--serve`.

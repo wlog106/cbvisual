@@ -3,7 +3,17 @@ import { $, h, num } from './dom.js';
 import { callsIn } from './calls.js';
 import { docOf, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
-import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, purposeOf, relationsOf } from './relations.js';
+import {
+  between,
+  entryPoints,
+  isShown,
+  librariesOf,
+  mostLeanedOn,
+  publicFace,
+  purposeOf,
+  reachOf,
+  relationsOf,
+} from './relations.js';
 import { LANG_NAMES } from './strings.js';
 import { isFunction, isTypeSymbol, signOf, titleOf } from './symbols.js';
 import { findPath, meetingPoint, mentionOf } from './trace.js';
@@ -66,10 +76,11 @@ export class Panel {
     else if (app.pair) facts = words.references(between(app.graph, app.pair.from, app.pair.to).total);
     else {
       const rel = app.relations(node);
-      facts = [words.sideUsedBy(rel.in.length), words.sideUses(rel.out.length)].join(words.comma);
+      const fact = (tone, text) => h('span', {}, h('i', { class: tone }), text);
+      facts = [fact('in', words.sideUsedBy(rel.in.length)), fact('out', words.sideUses(rel.out.length))];
     }
     const name = app.pair ? `${titleOf(app.pair.from)} → ${titleOf(app.pair.to)}` : titleOf(node);
-    $('peek').replaceChildren(h('b', {}, name), h('span', {}, facts));
+    $('peek').replaceChildren(h('b', {}, name), ...[facts].flat().map((x) => (typeof x === 'string' ? h('span', {}, x) : x)));
     $('peek').title = words.details;
   }
   heading(text) {
@@ -166,10 +177,17 @@ export class Panel {
     };
     return [
       this.section(words.usedBy, rel.in, make, { tone: 'in', unit: words.counted }),
+      rel.in.length > 0 && this.reach(n),
       rel.hidden.map((k, c) => k > 0 && this.absent(k, c)),
       !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && this.withoutUsers(n),
       this.usesOf(n, rel, make),
     ];
+  }
+  /** How many more depend on it without naming it. */
+  reach(n) {
+    const { app } = this;
+    const { others, folders } = reachOf(app.graph, app.root, n);
+    return others > 0 && h('p', { class: 'sub' }, app.words.reach(others, folders));
   }
   /** Nobody names it. It may be used all the same: by whoever makes one, or whoever knows what it implements. */
   withoutUsers(n) {
@@ -528,7 +546,6 @@ export class Panel {
     slider.addEventListener('input', () => {
       view.arrowCount = Number(slider.value);
       count.textContent = words.arrowCount(view.arrowCount, all.length);
-      app.showMeaning();
       view.redraw();
     });
     const make = ([a, b, n]) => {

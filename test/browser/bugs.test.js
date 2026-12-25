@@ -144,6 +144,7 @@ test('a double-click on a name goes to its definition and stays there', () =>
     await page.mouse.dblclick(...spot);
     await landed(page);
     assert.equal(await page.evaluate(() => cbv.view.selected.name), 'tokenize');
+    await page.waitForTimeout(360); // else this would be one more click of the double-click
     // The same for a row of the panel, which is gone by the time of the second click.
     const row = page.locator('#card .row').first();
     const name = await row.locator('b').innerText();
@@ -386,7 +387,7 @@ test('only what has its name on the map can be clicked, and an open folder has a
 test('on a phone, a tap is answered in one line that opens the panel', () =>
   open({ size: 'phone', hasTouch: true, isMobile: true }, async (page) => {
     await page.touchscreen.tap(...(await centreOf(page, `root.kids.find((k) => k.path === 'viewer')`)));
-    assert.match(await page.innerText('#peek'), /used by \d+, uses \d+/);
+    assert.match(await page.innerText('#peek'), /used by \d+\s+uses \d+/);
     assert.equal(await page.isVisible('#layers'), false);
     await page.tap('#peek');
     assert.ok(await page.isVisible('#card h1'));

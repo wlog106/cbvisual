@@ -758,6 +758,7 @@ body.folded #legend {
 }
 /* What the arrows and frames stand for: in the row of #layers, where there is room. */
 #meaning {
+  left: var(--gap);
   bottom: var(--gap);
   display: flex;
   align-items: center;
@@ -1086,6 +1087,17 @@ kbd {
     font-weight: 700;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  #peek i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 5px;
+    border-radius: 2px;
+    background: var(--in);
+  }
+  #peek i.out {
+    background: var(--out);
   }
   #peek span {
     flex: none;

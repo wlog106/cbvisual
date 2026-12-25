@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import { SIZES, maps } from './helpers.js';
+import { SIZES, centreOf, maps } from './helpers.js';
 
 const open = maps();
 const AXE = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
@@ -156,43 +156,85 @@ for (const colorScheme of ['light', 'dark']) {
     }));
 }
 
-test('a small key says what the arrows and frames on the map stand for', () =>
-  open({}, async (page) => {
-    const says = () =>
-      page.evaluate(() => {
-        const box = document.getElementById('meaning');
-        return box.checkVisibility() ? [...box.children].map((e) => e.innerText.trim()) : null;
-      });
-    const all = await says();
-    assert.equal(all[0], 'uses');
-    const { used, alone } = await page.evaluate(() => {
-      const ties = (f) => f.parent && cbv.relations(f);
-      const has = (f, out, into) => ties(f) && ties(f).out.length > 0 === out && ties(f).in.length > 0 === into;
-      return {
-        used: cbv.graph.files.find((f) => has(f, true, true))?.path,
-        alone: cbv.graph.files.find((f) => has(f, false, false))?.path,
+const KEY = {
+  use: 'uses',
+  lesser: 'the weaker of two directions',
+  out: 'it uses',
+  in: 'uses it',
+  kin: 'extends',
+};
+/** The rows of the key, and what they should be by the colours and dashes that are really drawn. */
+const keyOf = async (page) => {
+  await page.settle();
+  await page.waitForTimeout(160);
+  return page.evaluate((words) => {
+    const { view } = cbv;
+    const { theme } = view;
+    const box = document.getElementById('meaning');
+    const rows = box.checkVisibility() ? [...box.children].map((e) => e.innerText.trim()) : [];
+    const should = new Set();
+    for (const a of view.arrows) {
+      const own = a.color === theme.out ? 'out' : a.color === theme.in ? 'in' : 'use';
+      if (cbv.pair) should.add(a.dashed ? 'implemented by' : 'uses');
+      else should.add(words[!a.dashed ? own : own === 'use' ? 'lesser' : 'kin']);
+    }
+    const frames = [...box.querySelectorAll('.frame')].map((e) => e.style.color);
+    return { rows: rows.sort(), should: [...should].sort(), frames: frames.length, isAbove: box.classList.contains('above') };
+  }, KEY);
+};
+
+for (const size of ['desktop', 'laptop'])
+  test(`${size}: the key says what the arrows on the map stand for, and nothing else`, () =>
+    open({ size, colorScheme: size === 'laptop' ? 'dark' : 'light' }, async (page) => {
+      const seen = new Set();
+      const check = async (what) => {
+        const { rows, should, frames } = await keyOf(page);
+        assert.deepEqual(rows, should, what);
+        for (const r of rows) seen.add(r);
+        return frames;
       };
-    });
-    const pick = (path) => page.evaluate((p) => cbv.select(cbv.graph.files.find((f) => f.path === p)), path);
-    await pick(used);
-    assert.deepEqual((await says()).slice(0, 2), ['what it uses', 'what uses it']);
-    // The colours are those on the map, in both themes.
-    for (const mode of ['light', 'dark']) {
-      await page.evaluate((m) => cbv.setMode(m), mode);
-      const [shown, drawn] = await page.evaluate(() => {
-        const colour = (c) => Object.assign(document.createElement('i'), { style: `color:${c}` }).style.color;
-        const { out, in: into } = cbv.view.theme;
-        return [[...document.querySelectorAll('#meaning i')].slice(0, 2).map((e) => e.style.color), [out, into].map(colour)];
+      const pick = (path) => page.evaluate((p) => cbv.select(cbv.graph.files.find((f) => f.path === p)), path);
+      await check('the whole map');
+      await pick('viewer/calls.js');
+      assert.ok((await check('a file')) >= 3, 'its own frame, and those at the other ends');
+      await page.evaluate(() => cbv.select(cbv.graph.syms.find((s) => s.name === 'NamesInC')));
+      await check('a class that extends another and is extended');
+      await page.evaluate(() => cbv.go(cbv.findFolder('src')));
+      await check('inside a folder');
+      await page.evaluate(() => cbv.home());
+      await page.evaluate(() => cbv.select(null));
+      await page.evaluate(() => cbv.showArrow(...cbv.root.areaLinks[0]));
+      await check('an arrow');
+      await page.evaluate(() =>
+        cbv.trace(
+          cbv.findFolder('viewer'),
+          cbv.graph.files.find((f) => f.path === 'viewer/theme.js'),
+        ),
+      );
+      await check('a path');
+      await page.evaluate(() => {
+        cbv.home();
+        cbv.select(null);
+        cbv.view.arrowCount = 40;
+        cbv.view.redraw();
       });
-      assert.deepEqual(shown, drawn);
-    }
-    if (alone) {
-      await pick(alone);
-      assert.equal(await says(), null);
-    }
-    await page.evaluate(() => cbv.setLanguage('zh'));
-    await pick(used);
-    assert.deepEqual((await says()).slice(0, 2), ['它用到的', '用到它的']);
-    await page.setViewportSize({ width: 700, height: 800 });
-    assert.equal(await says(), null, 'no room');
-  }));
+      await check('many arrows');
+      await page.evaluate(() => (cbv.view.arrowCount = 0));
+      await page.evaluate(() => cbv.view.redraw());
+      await check('none');
+      const spot = await centreOf(page, `graph.files.find((f) => f.path === 'viewer/heat.js')`);
+      await page.mouse.move(...spot);
+      await page.waitForTimeout(200);
+      await check('what the pointer rests on');
+      for (const text of ['uses', 'it uses', 'uses it', 'extends']) assert.ok(seen.has(text), `${text} was never needed`);
+      await page.evaluate(() => cbv.setColour('age'));
+      await pick('viewer/heat.js');
+      await check('with colours by history');
+      const covers = await page.evaluate(() => {
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        const k = r('meaning');
+        const over = (b) => k.left < b.right && b.left < k.right && k.top < b.bottom && b.top < k.bottom;
+        return ['layers', 'legend', 'zoom', 'info', 'mini'].filter((id) => over(r(id)));
+      });
+      assert.deepEqual(covers, []);
+    }));

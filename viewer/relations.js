@@ -97,6 +97,28 @@ export function publicFace(folder) {
   return face.sort((a, b) => b[1] - a[1]);
 }
 
+/**
+ * How far a change to n may be felt: who uses it through others, not counting tests nor those that use it directly.
+ * @returns {{ others: number, folders: number }} `folders` counts those of all users
+ */
+export function reachOf(graph, root, n) {
+  const own = n.type === 'sym' ? withMembers(n) : filesIn(n).flatMap((f) => [f, ...f.syms]);
+  const seen = new Map([...own].map((x) => [x, 0]));
+  const places = new Set();
+  let others = 0;
+  for (const [x, way] of seen) {
+    // Whoever calls an interface may well end up in what implements it.
+    for (const user of [...x.in.map(([u]) => u), ...(x.bases || [])]) {
+      const f = fileOf(user);
+      if (seen.has(user) || f.cls === TEST || !isShown(user, root)) continue;
+      seen.set(user, way + 1);
+      places.add(f.dir);
+      if (way > 0) others++;
+    }
+  }
+  return { others, folders: places.size };
+}
+
 /** What a folder or file is for, in a few words: { doc } as it says itself, or { names } that others use, or null. */
 export function purposeOf(n) {
   const said = n.doc && (/^.{12,}?[.!?。](?=\s|$)/s.exec(n.doc)?.[0] || n.doc).replace(/\s+/g, ' ');

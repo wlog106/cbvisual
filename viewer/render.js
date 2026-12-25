@@ -6,7 +6,7 @@ import { Camera } from './camera.js';
 import { crosses } from './arrows.js';
 import { namesOf } from './graph.js';
 import { isFunction, isTypeSymbol } from './symbols.js';
-import { clip, fitFileName, fitLine, fitName, hasHeader, headerSize, setFont } from './labels.js';
+import { clip, clipInside, fitFileName, fitLine, fitName, hasHeader, headerSize, setFont } from './labels.js';
 import { Marks, POINTED, isIn, isSameArrow, outer, smooth } from './marks.js';
 import { CODE_FONT, THEMES } from './theme.js';
 
@@ -15,6 +15,8 @@ const NAMES_OFF = 9; // and at which it can be read well enough to do without th
 const FLASH_MS = 2600;
 const TOP_NAME = 20; // largest name on the map
 const EDGE = 8; // the rim of an open folder that still means the folder
+
+const LEAST_LETTERS = 3; // of a name that is cut
 
 export class View extends Marks {
   constructor(canvas) {
@@ -41,6 +43,7 @@ export class View extends Marks {
     this.heat = null; // colours by history instead of by area
     this.hatches = new Map(); // theme -> the pattern for what has no history
     this.relations = () => null; // set by the app
+    this.framed = new Set(); // colours of the frames that were drawn
     this.onframe = () => {};
     this.countLines = String;
     this.colors = new Map();
@@ -91,7 +94,7 @@ export class View extends Marks {
     if (heat) {
       const level = isWhole ? heat.levelOf(n) : null;
       if (level !== null) return theme.heat[level];
-      return n.type === 'file' || turn ? theme.faded : theme.fadedLand;
+      return n.type === 'file' ? theme.faded : theme.heatLand[turn ? 1 : 0];
     }
     if (isFaded(n)) return n.type === 'file' ? theme.faded : theme.fadedLand;
     return this.tint(n.type === 'file' ? 'sheet' : turn ? 'inner' : 'land', n.region.hue);
@@ -220,6 +223,7 @@ export class View extends Marks {
     this.main = null; // the area that takes up most of the view
     this.reading = 0; // 1 once the view is mostly text to be read: arrows would only cross it out
     this.drawNode(this.root, 0, TOP_NAME);
+    this.framed.clear();
     this.labels = this.tellApart(this.labels.filter((l) => this.measure(l)));
     this.told = new Set(this.labels.filter((l) => l.box.x < cam.w - cam.inset.r).map((l) => l.node)); // not under the panel
 
@@ -569,22 +573,45 @@ export class View extends Marks {
     this.placed.push({ node: l.node, kind: l.kind, ...box });
     return true;
   }
-  /** Two names in a folder that were cut to the same rest say nothing: rather none, a tip shows them whole. */
+  /**
+   * Two names in a folder that were cut to the same rest say nothing. They are cut in the middle then, and where that is
+   * the same as well there is rather no name: a tip shows it whole. Nor does one say much of which two letters are left.
+   */
   tellApart(labels) {
     const textOf = (l) => (l.kind === 'centre' ? l.fit.lines.join('') : l.kind === 'head' ? l.text : '');
-    const key = (l) => (l.node.parent && textOf(l).endsWith('…') ? textOf(l) : null);
-    const seen = new Map(); // folder -> cut name -> how many have it
-    const count = (l) => seen.get(l.node.parent).get(key(l));
-    for (const l of labels) {
-      if (!key(l)) continue;
-      if (!seen.has(l.node.parent)) seen.set(l.node.parent, new Map());
-      seen.get(l.node.parent).set(key(l), (count(l) || 0) + 1);
+    const isCut = (l) => Boolean(l.node.parent) && textOf(l).includes('…');
+    const inFolders = Map.groupBy(labels.filter(isCut), (l) => l.node.parent);
+    const gone = new Set();
+    for (const all of inFolders.values()) {
+      for (const twins of Map.groupBy(all, textOf).values()) if (twins.length > 1) for (const l of twins) this.cutInside(l);
+      for (const twins of Map.groupBy(all, textOf).values())
+        if (twins.length > 1 || textOf(twins[0]).replace(/[^\p{L}\p{N}]/gu, '').length < LEAST_LETTERS)
+          for (const l of twins) gone.add(l);
     }
-    return labels.filter((l) => {
-      if (!key(l) || count(l) < 2) return true;
-      this.named.delete(l.node);
-      return false;
-    });
+    if (!gone.size) return labels;
+    for (const l of gone) this.named.delete(l.node);
+    const nameless = new Set([...gone].map((l) => l.node));
+    this.placed = this.placed.filter((x) => !nameless.has(x.node));
+    return labels.filter((l) => !gone.has(l));
+  }
+  /** AsyncAdvancedBreakerSyntax as AsyncAdv…Syntax: how a name begins and ends. */
+  cutInside(l) {
+    const { node: n } = l;
+    const isHead = l.kind === 'head';
+    const size = isHead ? l.size : l.fit.size;
+    setFont(this.g, n.type === 'dir' ? 700 : 500, size);
+    const room = isHead ? l.r.x + l.r.w * 0.97 - l.box.x : (l.fit.turned ? l.r.h : l.r.w) * 0.92;
+    const text = clipInside(this.g, n.names.findLast((s) => !s.includes('…')) || n.name, room);
+    if (!text) return;
+    if (isHead) Object.assign(l, { text, more: [], box: { ...l.box, w: this.g.measureText(text).width } });
+    else {
+      l.fit = { ...l.fit, lines: [text] };
+      this.measureCentre(l);
+    }
+    Object.assign(
+      this.placed.find((x) => x.node === n),
+      l.box,
+    );
   }
   measureName(l) {
     const { g } = this;

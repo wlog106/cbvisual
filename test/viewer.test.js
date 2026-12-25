@@ -9,11 +9,11 @@ import { docOf, signature } from '../viewer/excerpt.js';
 import { titleOf } from '../viewer/symbols.js';
 import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { namesOf, tailsOf } from '../viewer/graph.js';
-import { clip, fitLine, fitName } from '../viewer/labels.js';
+import { clip, clipInside, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { callsIn } from '../viewer/calls.js';
 import { score, search, searchText } from '../viewer/search.js';
-import { mostLeanedOn, purposeOf, relationsOf } from '../viewer/relations.js';
+import { mostLeanedOn, purposeOf, reachOf, relationsOf } from '../viewer/relations.js';
 import { findPath, mentionOf, meetingPoint } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
@@ -70,10 +70,11 @@ test('light and dark define the same colours', () => {
 
 const lightness = (css) => Number(/oklch\(([\d.]+)/.exec(css)[1]);
 test('the steps of the history are apart from one another, and the oldest from what has no colour at all', () => {
-  for (const [name, { heat, faded, ground }] of Object.entries(THEMES)) {
+  for (const [name, { heat, faded, ground, heatLand }] of Object.entries(THEMES)) {
     const apart = (a, b) => Math.abs(lightness(a) - lightness(b)) + 1e-9;
     heat.forEach((c, i) => i && assert.ok(apart(c, heat[i - 1]) >= 0.06, `${name}: ${heat[i - 1]} and ${c}`));
     assert.ok(apart(heat[0], faded) >= 0.05, `${name}: ${heat[0]} on ${faded}`);
+    for (const g of heatLand) assert.ok(apart(heat[0], g) >= 0.05, `${name}: ${heat[0]} in ${g}`);
     for (const g of ground) assert.ok(apart(heat[0], g) >= 0.02, `${name}: ${heat[0]} on ${g}`);
   }
 });
@@ -332,6 +333,26 @@ test('signatures and comments come out whole, in every language', () =>
     },
   ));
 
+test('a comment on Java code is shown as prose, without its tags', () =>
+  withProject(
+    {
+      'A.java':
+        '/**\n * Reads {@link java.util.Map maps}, <strong>all</strong> of {@code a < b}.\n *\n * <pre>{@code\n * new A();\n * }</pre>\n *\n * @param <T> what\n */\npublic class A<T> {}\n',
+    },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const doc = docOf(graph.syms.find((s) => s.name === 'A'));
+      assert.match(doc, /^Reads .*maps, all of a < b\.$/);
+    },
+  ));
+
+test('a name cut in the middle keeps both ends, or is not shown', () => {
+  const g = { measureText: (s) => ({ width: [...s].length * 5 }) };
+  assert.equal(clipInside(g, 'AsyncAdvancedBreakerSyntax', 80), 'AsyncAdv…rSyntax');
+  assert.equal(clipInside(g, 'AsyncAdvancedBreakerSyntax', 40), '');
+  assert.equal(clipInside(g, '很多字的名字很多字的名字😀很多字', 80), '');
+});
+
 // ---- search -------------------------------------------------------------------------------------------
 test('a class shows its text without the docstring that stands above it; banners are no summaries', () =>
   withProject(
@@ -398,6 +419,14 @@ test('search: better matches come first', () => {
   assert.deepEqual(search(graph, root, 'zzzzqqqq'), []);
 });
 
+test('what is left of a name is not left of another as well', () => {
+  const names = ['AsyncBreakerSyntax', 'AsyncFastBreakerSyntax', 'AsyncSlowBreakerSyntax', 'BreakerSyntax', 'AsyncRetry'];
+  const rests = [...tailsOf(names)].flatMap(([name, tails]) => tails.map((t) => [t.slice(1), name]));
+  assert.ok(rests.length > 2);
+  for (const [t, name] of rests)
+    for (const other of names) assert.ok(other === name || !other.endsWith(t) || t === name, `${t}: ${name}, ${other}`);
+});
+
 test('search in the text: lines and not hits, code first, whatever stands in the query', () =>
   withProject(
     {
@@ -442,6 +471,9 @@ test('two things that do not lead to each other: who sets both going', () =>
       assert.equal(findPath(graph, root, get('put'), get('get')), null);
       assert.equal(meetingPoint(graph, root, get('put'), get('get')).name, 'run');
       assert.equal(meetingPoint(graph, root, get('put'), get('Alone')), null);
+      // put is called by Send, that by run, and that by main.
+      assert.deepEqual(reachOf(graph, root, get('put')), { others: 2, folders: 2 });
+      assert.deepEqual(reachOf(graph, root, get('main')), { others: 0, folders: 0 });
       const folder = (name) => root.kids.find((k) => k.name === name);
       assert.deepEqual(purposeOf(folder('a')), { doc: 'Package a sends what it reads.' });
       assert.deepEqual(purposeOf(folder('b')), { names: ['Take'] });

@@ -53,7 +53,8 @@ export function docOf(s) {
   const lines = s.file.src.split('\n');
   if (s.file.lang === 'python') return docstring(lines.slice(s.line, s.line + 20).join('\n'));
   const isPhp = s.file.lang === 'php';
-  const isTagged = isPhp || s.file.lang === 'csharp';
+  const isJava = s.file.lang === 'java';
+  const isTagged = isPhp || isJava || s.file.lang === 'csharp';
   const out = [];
   for (let i = s.l0 - 1; i >= 0 && out.length < (isTagged ? MAX_TAGGED : MAX_LINES); i--) {
     const l = lines[i].trim();
@@ -69,6 +70,17 @@ export function docOf(s) {
           .replace(/\{@inheritdoc\}|^\s*@inheritdoc\b/gi, '')
           .replace(/\{@(?:see|link)\s+(\S+?)(?:\s+([^}]*))?\}/g, (_, what, said) => said || what)
           .split(/^\s*@\w/m)[0]
+          .split('\n'),
+      ),
+    );
+  if (isJava)
+    return shorten(
+      flow(
+        out
+          .join('\n')
+          .replace(/\{@(?:link|linkplain|code|literal|value)\s+([^{}]*)\}/g, '$1')
+          .split(/^\s*@\w|<pre>/m)[0]
+          .replace(/<\/?[a-z][^<>]*>/gi, '')
           .split('\n'),
       ),
     );

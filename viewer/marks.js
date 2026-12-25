@@ -87,6 +87,17 @@ export class Marks {
       });
     }
   }
+  /** What of all that the key explains is on the map now: 'use', 'lesser', 'out', 'in', 'kin', and 'out frame'. */
+  marksDrawn() {
+    const { theme } = this;
+    const nameOf = (color) => (color === theme.out ? 'out' : color === theme.in ? 'in' : 'use');
+    const marks = new Set([...this.framed].map((color) => `${nameOf(color)} frame`));
+    for (const { color, dashed } of this.arrows) {
+      const name = nameOf(color);
+      marks.add(!dashed ? name : name === 'use' ? 'lesser' : 'kin');
+    }
+    return marks;
+  }
   /** How much of a box is in view, from 0 to 1; one that fills the view is in view. */
   inView(n) {
     const { cam } = this;
@@ -112,7 +123,9 @@ export class Marks {
         const end = this.standIn(n, focus);
         if (end) by.set(end, (by.get(end) || 0) + count);
       }
-      for (const [n, count] of [...by].sort((x, y) => y[1] - x[1]).slice(0, fan)) all.push({ n, count, color, isOut, kind });
+      for (const [n, count] of [...by].sort((x, y) => y[1] - x[1]).slice(0, fan))
+        // Who extends a thing uses it as well: one arrow says so.
+        if (!all.some((x) => x.n === n && x.isOut === isOut)) all.push({ n, count, color, isOut, kind });
     };
     // Implementing or extending is a tie of its own kind: dashed.
     const kin = (list) => list.map((n) => [n, 1]);
@@ -367,6 +380,7 @@ export class Marks {
       for (const [n, count] of list) {
         g.globalAlpha = count ? 0.45 + (0.55 * Math.log2(1 + count)) / Math.log2(1 + most) : 0.9;
         // Used and a user at once: one ring around the other.
+        this.framed.add(color);
         this.ring(cam.rect(n), color, isOut && users.has(n) ? 3.5 : 0);
       }
     };
@@ -474,6 +488,7 @@ export class Marks {
       alpha *= 1 - smooth(0.7, 1.3, Math.max(r.w / cam.w, r.h / cam.h));
     }
     if (alpha < 0.02) return 0;
+    if (this.heat) return alpha; // a colour with a veil on it would be that of another age
     const holes = [];
     for (const n of keep) {
       if (nestedIn(n, keep)) continue;
