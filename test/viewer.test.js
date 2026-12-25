@@ -1,6 +1,7 @@
 // The parts of the viewer that need no browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import vm from 'node:vm';
 import { bundle } from '../src/emit.js';
 import { Camera, zoomPath } from '../viewer/camera.js';
@@ -372,6 +373,13 @@ test('users that are switched off are counted once each, and flat projects are r
       assert.deepEqual([areas[0][0].path, areas[0][1]], ['lib.py', 2]);
     },
   ));
+
+test('docs/model.md names all that is in a map', () => {
+  const said = fs.readFileSync(new URL('../docs/model.md', import.meta.url), 'utf8');
+  const { model } = own.graph;
+  const keys = [model, model.syms, ...model.files].flatMap((o) => Object.keys(o));
+  for (const key of new Set(keys)) assert.match(said, new RegExp(`(^|[\\s{])${key}[:,]`, 'm'), key);
+});
 
 test('search: better matches come first', () => {
   const ranked = ['open', 'openFile', 'reOpen', 'reopen', 'o_p_e_n_ed'];
