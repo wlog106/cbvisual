@@ -50,153 +50,193 @@ const BUILTIN_TYPES = new Set(
   ),
 );
 
-export function analyseGo(table) {
-  const files = table.files.filter((f) => f.lang === 'go');
-  if (!files.length) return;
-  const modules = readModules(table);
-  const pkgs = new Map(); // key -> { key, name, members: Map, }
-  const dirPkg = new Map(); // dir -> the package an import of that folder means
+/** All Go packages of a repository: what they declare first, and then what their code refers to. */
+class GoAnalysis {
+  constructor(table) {
+    this.table = table;
+  }
+  run() {
+    this.files = this.table.files.filter((f) => f.lang === 'go');
+    if (!this.files.length) return;
+    this.modules = readModules(this.table);
+    this.pkgs = new Map(); // key -> { key, name, members: Map, }
+    this.dirPkg = new Map(); // dir -> the package an import of that folder means
 
-  // ---- pass 1: declarations -------------------------------------------------------------
-  let kept = 0;
-  for (const f of files) {
-    const root = table.guard(f, () => parseGo(f.src)) || { k: [] };
-    // The trees are needed again below. Keep them while memory allows, parse again after that.
-    if ((kept += f.src.length) < KEEP) f.go = { tree: root };
-    const text = (n) => f.src.slice(n.s, n.e);
-    const clause = child(root, 'package_clause');
-    const name = clause ? text(clause.k[0]) : 'main';
-    // A folder can hold more than its package: foo_test beside foo, and tools marked `ignore`.
-    const key = `${f.dir}#${name}`;
-    if (!pkgs.has(key)) pkgs.set(key, { key, name, members: new Map(), dir: f.dir, standing: 0 });
-    const pkg = pkgs.get(key);
-    f.go = { tree: f.go?.tree, pkg, imports: new Map(), dot: [], version: moduleOf(f.dir, modules)?.go ?? Infinity };
-    if (!name.endsWith('_test')) pkg.standing += builtOnLinux(f) ? 1 : 0.01;
-    if (!dirPkg.has(f.dir) || pkg.standing > dirPkg.get(f.dir).standing) dirPkg.set(f.dir, pkg);
-    f.go.rawImports = [];
-    for (const n of root.k) {
-      if (n.t === 'import_declaration') {
-        const specs = n.k.flatMap((c) => (c.t === 'import_spec_list' ? c.k : [c])).filter((c) => c.t === 'import_spec');
-        for (const sp of specs) {
-          const p = field(sp, 'path'),
-            nm = field(sp, 'name');
-          f.go.rawImports.push({ path: text(p).slice(1, -1), alias: nm ? text(nm) : null, node: p });
-        }
-      } else if (n.t === 'function_declaration') {
-        const id = field(n, 'name'),
-          nm = text(id);
-        const sym = table.def(f, nm, 'func', n, id);
-        n.sym = sym;
-        if (nm !== '_' && nm !== 'init') addMember(pkg, nm, { sym, kind: 'func', type: funcType(n, f), file: f });
-      } else if (n.t === 'method_declaration') {
-        const id = field(n, 'name');
-        const recv = receiverName(field(n, 'receiver'), text);
-        const sym = table.def(f, text(id), 'method', n, id);
-        table.syms[sym].recv = recv;
-        (pkg.methods ||= []).push({ recv, name: text(id), sym, type: funcType(n, f), file: f });
-      } else if (n.t === 'type_declaration') {
-        for (const sp of n.k) {
-          if (sp.t !== 'type_spec' && sp.t !== 'type_alias') continue;
-          const id = field(sp, 'name'),
-            ty = field(sp, 'type');
-          const isIface = ty?.t === 'interface_type';
-          const extent = n.k.length === 1 ? n : sp;
-          const sym = table.def(f, text(id), isIface ? 'interface' : 'type', extent, id);
-          const m = {
-            sym,
-            kind: 'type',
-            type: typeExpr(ty, f),
-            file: f,
-            methods: new Map(),
-            alias: sp.t === 'type_alias',
-            generic: Boolean(field(sp, 'type_parameters')),
-          };
-          if (isIface) {
-            for (const me of ty.k) {
-              if (me.t !== 'method_elem' && me.t !== 'method_spec') continue;
-              const mid = field(me, 'name');
-              const msym = table.def(f, text(mid), 'method', me, mid, sym);
-              table.syms[msym].recv = text(id);
-              m.methods.set(text(mid), { sym: msym, type: funcType(me, f), file: f });
-            }
+    // ---- pass 1: declarations -------------------------------------------------------------
+    this.kept = 0;
+    for (const f of this.files) {
+      const root = this.table.guard(f, () => parseGo(f.src)) || { k: [] };
+      // The trees are needed again below. Keep them while memory allows, parse again after that.
+      if ((this.kept += f.src.length) < KEEP) f.go = { tree: root };
+      const text = (n) => f.src.slice(n.s, n.e);
+      const clause = child(root, 'package_clause');
+      const name = clause ? text(clause.k[0]) : 'main';
+      // A folder can hold more than its package: foo_test beside foo, and tools marked `ignore`.
+      const key = `${f.dir}#${name}`;
+      if (!this.pkgs.has(key)) this.pkgs.set(key, { key, name, members: new Map(), dir: f.dir, standing: 0 });
+      const pkg = this.pkgs.get(key);
+      f.go = { tree: f.go?.tree, pkg, imports: new Map(), dot: [], version: moduleOf(f.dir, this.modules)?.go ?? Infinity };
+      if (!name.endsWith('_test')) pkg.standing += builtOnLinux(f) ? 1 : 0.01;
+      if (!this.dirPkg.has(f.dir) || pkg.standing > this.dirPkg.get(f.dir).standing) this.dirPkg.set(f.dir, pkg);
+      f.go.rawImports = [];
+      for (const n of root.k) {
+        if (n.t === 'import_declaration') {
+          const specs = n.k.flatMap((c) => (c.t === 'import_spec_list' ? c.k : [c])).filter((c) => c.t === 'import_spec');
+          for (const sp of specs) {
+            const p = field(sp, 'path'),
+              nm = field(sp, 'name');
+            f.go.rawImports.push({ path: text(p).slice(1, -1), alias: nm ? text(nm) : null, node: p });
           }
-          addMember(pkg, text(id), m);
-        }
-      } else if (n.t === 'const_declaration' || n.t === 'var_declaration') {
-        const kind = n.t === 'const_declaration' ? 'const' : 'var';
-        const specs = n.k
-          .flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c]))
-          .filter((c) => c.t === 'const_spec' || c.t === 'var_spec');
-        let lastType = null;
-        for (const sp of specs) {
-          const ty = field(sp, 'type'),
-            val = field(sp, 'value');
-          const names = fields(sp, 'name').filter((c) => c.t === 'identifier');
-          if (ty) lastType = typeExpr(ty, f);
-          else if (val) lastType = null;
-          names.forEach((id, i) => {
-            const nm = text(id);
-            if (nm === '_') return;
-            const sym = table.def(f, nm, kind, specs.length === 1 ? n : sp, id);
-            addMember(pkg, nm, {
+        } else if (n.t === 'function_declaration') {
+          const id = field(n, 'name'),
+            nm = text(id);
+          const sym = this.table.def(f, nm, 'func', n, id);
+          n.sym = sym;
+          if (nm !== '_' && nm !== 'init') this.addMember(pkg, nm, { sym, kind: 'func', type: this.funcType(n, f), file: f });
+        } else if (n.t === 'method_declaration') {
+          const id = field(n, 'name');
+          const recv = this.receiverName(field(n, 'receiver'), text);
+          const sym = this.table.def(f, text(id), 'method', n, id);
+          this.table.syms[sym].recv = recv;
+          (pkg.methods ||= []).push({ recv, name: text(id), sym, type: this.funcType(n, f), file: f });
+        } else if (n.t === 'type_declaration') {
+          for (const sp of n.k) {
+            if (sp.t !== 'type_spec' && sp.t !== 'type_alias') continue;
+            const id = field(sp, 'name'),
+              ty = field(sp, 'type');
+            const isIface = ty?.t === 'interface_type';
+            const extent = n.k.length === 1 ? n : sp;
+            const sym = this.table.def(f, text(id), isIface ? 'interface' : 'type', extent, id);
+            const m = {
               sym,
-              kind,
-              type: ty ? typeExpr(ty, f) : lastType,
-              init: val,
-              initIndex: i,
-              initCount: names.length,
+              kind: 'type',
+              type: this.typeExpr(ty, f),
               file: f,
+              methods: new Map(),
+              alias: sp.t === 'type_alias',
+              generic: Boolean(field(sp, 'type_parameters')),
+            };
+            if (isIface) {
+              for (const me of ty.k) {
+                if (me.t !== 'method_elem' && me.t !== 'method_spec') continue;
+                const mid = field(me, 'name');
+                const msym = this.table.def(f, text(mid), 'method', me, mid, sym);
+                this.table.syms[msym].recv = text(id);
+                m.methods.set(text(mid), { sym: msym, type: this.funcType(me, f), file: f });
+              }
+            }
+            this.addMember(pkg, text(id), m);
+          }
+        } else if (n.t === 'const_declaration' || n.t === 'var_declaration') {
+          const kind = n.t === 'const_declaration' ? 'const' : 'var';
+          const specs = n.k
+            .flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c]))
+            .filter((c) => c.t === 'const_spec' || c.t === 'var_spec');
+          let lastType = null;
+          for (const sp of specs) {
+            const ty = field(sp, 'type'),
+              val = field(sp, 'value');
+            const names = fields(sp, 'name').filter((c) => c.t === 'identifier');
+            if (ty) lastType = this.typeExpr(ty, f);
+            else if (val) lastType = null;
+            names.forEach((id, i) => {
+              const nm = text(id);
+              if (nm === '_') return;
+              const sym = this.table.def(f, nm, kind, specs.length === 1 ? n : sp, id);
+              this.addMember(pkg, nm, {
+                sym,
+                kind,
+                type: ty ? this.typeExpr(ty, f) : lastType,
+                init: val,
+                initIndex: i,
+                initCount: names.length,
+                file: f,
+              });
             });
-          });
+          }
         }
       }
     }
+
+    // A type and its methods may come in several variants, one per platform or build tag. Each variant
+    // of the type takes the methods written beside it, then the ones that stand higher.
+    for (const pkg of this.pkgs.values()) {
+      if (!pkg.methods) continue;
+      const variants = new Map();
+      for (const [name, t] of [...pkg.members, ...(pkg.dups || [])]) {
+        if (t.kind !== 'type') continue;
+        const key = name.split('@')[0];
+        if (!variants.has(key)) variants.set(key, new Set());
+        variants.get(key).add(t);
+      }
+      for (const m of pkg.methods) {
+        for (const t of variants.get(m.recv) || []) {
+          const worth = (x) => standing(x.file) + (x.file === t.file ? 8 : 0);
+          const old = t.methods.get(m.name);
+          if (!old || worth(m) > worth(old)) t.methods.set(m.name, m);
+        }
+      }
+    }
+    for (const f of this.files) {
+      for (const im of f.go.rawImports) {
+        const dir = resolveImport(im.path, this.modules);
+        const target = dir === null ? null : this.dirPkg.get(dir);
+        const alias = im.alias || target?.name || guessName(im.path);
+        if (im.alias === '.') {
+          if (target) f.go.dot.push(target);
+          continue;
+        }
+        if (alias !== '_') f.go.imports.set(alias, target || { external: im.path });
+        if (!target) this.table.external(f, externalName(im.path));
+      }
+    }
+    this.EMPTY = { get: () => undefined };
+    this.concrete = [];
+    this.interfaces = [];
+    for (const pkg of this.pkgs.values()) {
+      for (const m of pkg.members.values()) {
+        if (m.kind !== 'type' || m.alias || m.generic) continue;
+        if (this.under(m.type)?.k !== IFACE) this.concrete.push({ m, pkg });
+        else {
+          const wants = this.demands(this.memberType(m));
+          if (wants?.size) this.interfaces.push({ m, pkg, wants });
+        }
+      }
+    }
+    for (const { m, pkg, wants } of this.interfaces) {
+      const names = [...wants.keys()];
+      for (const c of this.concrete) {
+        const pairs = [];
+        const fits = names.every((name) => {
+          const want = wants.get(name);
+          const have = this.select(this.memberType(c.m), name);
+          if (have?.sym === undefined) return !want?.sym && this.embedsKnown(c.m, name);
+          // A private method only counts when it is the very one of the interface's own package.
+          if (!/^\p{Lu}/u.test(name) && this.table.syms[have.sym].file.go.pkg !== pkg) return false;
+          if (want && this.spell(have.type) !== this.spell(want.type)) return false;
+          if (want?.sym !== undefined) pairs.push([have.sym, want.sym]);
+          return true;
+        });
+        if (fits) this.table.kin.push([c.m.sym, m.sym], ...pairs);
+      }
+    }
+
+    // ---- pass 2: references --------------------------------------------------------------------
+    for (const f of this.files) this.table.guard(f, () => this.references(f));
   }
-  function addMember(pkg, name, m) {
+
+  addMember(pkg, name, m) {
     const old = pkg.members.get(name);
     if (!old || standing(m.file) > standing(old.file)) pkg.members.set(name, m);
     if (old) (pkg.dups ||= new Map()).set(`${name}@${m.file.id}`, m).set(`${name}@${old.file.id}`, old);
   }
 
-  // A type and its methods may come in several variants, one per platform or build tag. Each variant
-  // of the type takes the methods written beside it, then the ones that stand higher.
-  for (const pkg of pkgs.values()) {
-    if (!pkg.methods) continue;
-    const variants = new Map();
-    for (const [name, t] of [...pkg.members, ...(pkg.dups || [])]) {
-      if (t.kind !== 'type') continue;
-      const key = name.split('@')[0];
-      if (!variants.has(key)) variants.set(key, new Set());
-      variants.get(key).add(t);
-    }
-    for (const m of pkg.methods) {
-      for (const t of variants.get(m.recv) || []) {
-        const worth = (x) => standing(x.file) + (x.file === t.file ? 8 : 0);
-        const old = t.methods.get(m.name);
-        if (!old || worth(m) > worth(old)) t.methods.set(m.name, m);
-      }
-    }
-  }
-  for (const f of files) {
-    for (const im of f.go.rawImports) {
-      const dir = resolveImport(im.path, modules);
-      const target = dir === null ? null : dirPkg.get(dir);
-      const alias = im.alias || target?.name || guessName(im.path);
-      if (im.alias === '.') {
-        if (target) f.go.dot.push(target);
-        continue;
-      }
-      if (alias !== '_') f.go.imports.set(alias, target || { external: im.path });
-      if (!target) table.external(f, externalName(im.path));
-    }
-  }
-
   // ---- types ------------------------------------------------------------------------------
   // A type expression is plain data plus the file it was written in; resolve() turns it into a value.
-  function typeExpr(n, f, env) {
+  typeExpr(n, f, env) {
     if (!n) return null;
     const text = (x) => f.src.slice(x.s, x.e);
-    const go = (x) => typeExpr(x, f, env);
+    const go = (x) => this.typeExpr(x, f, env);
     switch (n.t) {
       case 'type_identifier':
       case 'identifier': {
@@ -205,7 +245,7 @@ export function analyseGo(table) {
         return { k: 'id', name: text(n), f };
       }
       case 'qualified_type':
-        if (env && env.get(text(n.k[0])) !== undefined) return select(env.get(text(n.k[0])), text(n.k[1]))?.type || null;
+        if (env && env.get(text(n.k[0])) !== undefined) return this.select(env.get(text(n.k[0])), text(n.k[1]))?.type || null;
         return { k: 'q', pkg: text(n.k[0]), name: text(n.k[1]), f };
       case 'pointer_type':
       case 'parenthesized_type':
@@ -223,13 +263,13 @@ export function analyseGo(table) {
         // iter.Seq[V] and iter.Seq2[K, V] are what `for range` runs over.
         const base = field(n, 'type');
         if (base.t === 'qualified_type' && /^iter\.Seq2?$/.test(text(base)) && f.go.rawImports.some((im) => im.path === 'iter')) {
-          const args = (field(n, 'type_arguments')?.k || []).map((a) => typeExpr(a.t === 'type_elem' ? a.k[0] : a, f, env));
+          const args = (field(n, 'type_arguments')?.k || []).map((a) => this.typeExpr(a.t === 'type_elem' ? a.k[0] : a, f, env));
           return { k: SEQ, a: args };
         }
         return go(base);
       }
       case 'function_type':
-        return funcType(n, f);
+        return this.funcType(n, f);
       case 'struct_type': {
         const out = { k: STRUCT, fields: new Map(), embeds: [] };
         for (const d of child(n, 'field_declaration_list')?.k || []) {
@@ -248,7 +288,7 @@ export function analyseGo(table) {
         const out = { k: IFACE, methods: new Map(), embeds: [] };
         for (const m of n.k) {
           if (m.t === 'method_elem' || m.t === 'method_spec')
-            out.methods.set(text(field(m, 'name')), { type: funcType(m, f), file: f });
+            out.methods.set(text(field(m, 'name')), { type: this.funcType(m, f), file: f });
           else if (m.t === 'type_elem' || m.t === 'constraint_elem') {
             // `~int | string` limits type parameters. Nothing implements it.
             const only =
@@ -265,75 +305,81 @@ export function analyseGo(table) {
         return null;
     }
   }
+
   /** Parameter types `p` and result types `r`, one entry per value. */
-  function funcType(n, f) {
+  funcType(n, f) {
     const list = (l) => {
       const out = [];
       for (const p of l?.k || []) {
-        const one = typeExpr(field(p, 'type'), f);
+        const one = this.typeExpr(field(p, 'type'), f);
         const ty = p.t === 'variadic_parameter_declaration' ? { k: LIST, e: one, dots: true } : one;
         for (let i = 0; i < (fields(p, 'name').length || 1); i++) out.push(ty);
       }
       return out;
     };
     const r = field(n, 'result');
-    return { k: FUNC, p: list(field(n, 'parameters')), r: !r ? [] : r.t === 'parameter_list' ? list(r) : [typeExpr(r, f)] };
+    return { k: FUNC, p: list(field(n, 'parameters')), r: !r ? [] : r.t === 'parameter_list' ? list(r) : [this.typeExpr(r, f)] };
   }
-  function receiverName(list, text) {
+
+  receiverName(list, text) {
     let t = list && field(list.k[0], 'type');
     while (t && (t.t === 'pointer_type' || t.t === 'generic_type' || t.t === 'parenthesized_type')) t = t.k[0];
     return t ? text(t) : '';
   }
 
-  function lookupPkg(f, name) {
+  lookupPkg(f, name) {
     const p = f.go.pkg;
     let m = p.dups?.get(`${name}@${f.id}`) || p.members.get(name);
     if (!m) for (const d of f.go.dot) if ((m = d.members.get(name))) break;
     return m || null;
   }
-  function memberType(m) {
+
+  memberType(m) {
     return { k: NAMED, m };
   }
 
   /** Turn a type expression into a value type whose outermost layer is known. */
-  function resolve(t, depth = 0) {
+  resolve(t, depth = 0) {
     if (!t || depth > 20) return null;
     if (t.k === 'id') {
-      const m = lookupPkg(t.f, t.name);
+      const m = this.lookupPkg(t.f, t.name);
       if (!m || m.kind !== 'type') return null;
-      return m.alias ? resolve(m.type, depth + 1) || memberType(m) : memberType(m);
+      return m.alias ? this.resolve(m.type, depth + 1) || this.memberType(m) : this.memberType(m);
     }
     if (t.k === 'q') {
       const p = t.f.go.imports.get(t.pkg),
         m = p?.members?.get(t.name);
       if (!m || m.kind !== 'type') return null;
-      return m.alias ? resolve(m.type, depth + 1) || memberType(m) : memberType(m);
+      return m.alias ? this.resolve(m.type, depth + 1) || this.memberType(m) : this.memberType(m);
     }
     return t;
   }
+
   /** Look through named types to their structure: `type Queue []Event` ranges as a list. */
-  function under(t, depth = 0) {
-    t = resolve(t);
-    if (t?.k === NAMED && depth < 20) return under(t.m.type, depth + 1);
+  under(t, depth = 0) {
+    t = this.resolve(t);
+    if (t?.k === NAMED && depth < 20) return this.under(t.m.type, depth + 1);
     return t;
   }
+
   /** What a type itself has under a name. An interface answers for the interfaces it embeds. */
-  function ownMember(t, name, depth = 0) {
+  ownMember(t, name, depth = 0) {
     if (!t || depth > 8) return null;
     if (t.k === NAMED && t.m.methods.has(name)) return t.m.methods.get(name);
-    const u = t.k === NAMED ? under(t.m.type) : t;
+    const u = t.k === NAMED ? this.under(t.m.type) : t;
     if (u?.k === STRUCT && u.fields.has(name)) return { type: u.fields.get(name) };
     if (u?.k !== IFACE) return null;
     if (u.methods.has(name)) return u.methods.get(name);
     for (const e of u.embeds) {
-      const m = ownMember(resolve(e), name, depth + 1);
+      const m = this.ownMember(this.resolve(e), name, depth + 1);
       if (m) return m;
     }
     return null;
   }
+
   /** Find a field or method the way Go does: the shallowest wins, and two at one depth cancel out. */
-  function select(t, name) {
-    let level = [resolve(t)];
+  select(t, name) {
+    let level = [this.resolve(t)];
     const seen = new Set();
     for (let depth = 0; depth < 6 && level.length; depth++) {
       const hits = [];
@@ -341,29 +387,30 @@ export function analyseGo(table) {
       for (const cur of level) {
         if (!cur || (cur.k === NAMED && seen.has(cur.m))) continue;
         if (cur.k === NAMED) seen.add(cur.m);
-        const m = ownMember(cur, name);
+        const m = this.ownMember(cur, name);
         if (m) hits.push(m);
-        const u = cur.k === NAMED ? under(cur.m.type) : cur;
-        if (u?.k === STRUCT) for (const e of u.embeds) next.push(resolve(e));
+        const u = cur.k === NAMED ? this.under(cur.m.type) : cur;
+        if (u?.k === STRUCT) for (const e of u.embeds) next.push(this.resolve(e));
         // `type A B` with B an interface keeps B's methods.
         const base =
-          cur.k === NAMED && cur.m.type && (cur.m.type.k === 'id' || cur.m.type.k === 'q') ? resolve(cur.m.type) : null;
-        if (!m && base?.k === NAMED && table.syms[base.m.sym].kind === 'interface') next.push(base);
+          cur.k === NAMED && cur.m.type && (cur.m.type.k === 'id' || cur.m.type.k === 'q') ? this.resolve(cur.m.type) : null;
+        if (!m && base?.k === NAMED && this.table.syms[base.m.sym].kind === 'interface') next.push(base);
       }
       if (hits.length) return hits.length === 1 ? { sym: hits[0].sym, type: hits[0].type } : null;
       level = next;
     }
     return null;
   }
-  const elem = (t) => {
-    const u = under(t);
+
+  elem(t) {
+    const u = this.under(t);
     return u?.k === LIST || u?.k === MAP ? u.e : null;
-  };
+  }
 
   // ---- expression types ---------------------------------------------------------------------
-  function infer(n, env, f, depth = 0) {
+  infer(n, env, f, depth = 0) {
     if (!n || depth > 60) return null;
-    const go = (x) => infer(x, env, f, depth + 1);
+    const go = (x) => this.infer(x, env, f, depth + 1);
     const text = (x) => f.src.slice(x.s, x.e);
     switch (n.t) {
       case 'identifier':
@@ -373,8 +420,8 @@ export function analyseGo(table) {
         if (v !== undefined) return v;
         const p = f.go.imports.get(nm);
         if (p) return { k: PKG, p };
-        const m = lookupPkg(f, nm);
-        if (m) return memberValue(m);
+        const m = this.lookupPkg(f, nm);
+        if (m) return this.memberValue(m);
         return BUILTIN_TYPES.has(nm) ? { k: TYPE, t: null } : null;
       }
       case 'selector_expression':
@@ -382,10 +429,10 @@ export function analyseGo(table) {
         const o = go(n.k[0]);
         if (o?.k === PKG) {
           const m = o.p.members?.get(text(n.k[1]));
-          return m ? memberValue(m) : null;
+          return m ? this.memberValue(m) : null;
         }
-        if (o?.k === TYPE) return select(o.t, text(n.k[1]))?.type || null;
-        return select(o, text(n.k[1]))?.type || null;
+        if (o?.k === TYPE) return this.select(o.t, text(n.k[1]))?.type || null;
+        return this.select(o, text(n.k[1]))?.type || null;
       }
       case 'call_expression': {
         const fn = field(n, 'function'),
@@ -394,29 +441,29 @@ export function analyseGo(table) {
           const b = text(fn);
           if (b === 'new') {
             const t = go(args[0]); // new(T), or since Go 1.26 new(value)
-            return t?.k === TYPE ? t.t : t || typeExpr(args[0], f, env);
+            return t?.k === TYPE ? t.t : t || this.typeExpr(args[0], f, env);
           }
-          if (b === 'make') return typeExpr(args[0], f, env);
+          if (b === 'make') return this.typeExpr(args[0], f, env);
           if (b === 'append') return go(args[0]);
           if (b === 'min' || b === 'max') return go(args[0]);
         }
         const t = go(fn);
         if (t?.k === TYPE) return t.t;
-        const u = under(t);
+        const u = this.under(t);
         if (u?.k !== FUNC) return null;
         return u.r.length === 1 ? u.r[0] : { k: TUPLE, r: u.r };
       }
       case 'parenthesized_expression':
       case 'unary_expression': {
         const t = go(n.k[0]);
-        return f.src[n.s] === '<' ? elem(t) : t;
+        return f.src[n.s] === '<' ? this.elem(t) : t;
       }
       case 'binary_expression':
         return go(field(n, 'left'));
       case 'index_expression': {
         const o = go(field(n, 'operand'));
-        if (o?.k === TYPE || under(o)?.k === FUNC) return o;
-        return elem(o);
+        if (o?.k === TYPE || this.under(o)?.k === FUNC) return o;
+        return this.elem(o);
       }
       case 'type_instantiation_expression':
         return go(n.k[0]);
@@ -424,14 +471,14 @@ export function analyseGo(table) {
         return go(field(n, 'operand'));
       case 'composite_literal': {
         const t = field(n, 'type');
-        return typeExpr(t, f, env);
+        return this.typeExpr(t, f, env);
       }
       case 'type_assertion_expression':
-        return typeExpr(field(n, 'type'), f, env);
+        return this.typeExpr(field(n, 'type'), f, env);
       case 'type_conversion_expression':
-        return typeExpr(field(n, 'type'), f);
+        return this.typeExpr(field(n, 'type'), f);
       case 'func_literal':
-        return funcType(n, f);
+        return this.funcType(n, f);
       case 'slice_type':
       case 'map_type':
       case 'array_type':
@@ -440,32 +487,33 @@ export function analyseGo(table) {
       case 'channel_type':
       case 'interface_type':
       case 'struct_type':
-        return { k: TYPE, t: typeExpr(n, f) };
+        return { k: TYPE, t: this.typeExpr(n, f) };
       default:
         return null;
     }
   }
+
   /** Types of the variables in `for a, b := range x`. */
-  function rangeTypes(t) {
-    const u = under(t);
+  rangeTypes(t) {
+    const u = this.under(t);
     if (!u) return [];
     if (u.k === MAP) return [u.key, u.e];
     if (u.k === LIST) return u.chan ? [u.e] : [null, u.e];
     if (u.k === SEQ) return u.a;
-    if (u.k === FUNC && u.p.length === 1) return under(u.p[0])?.p || []; // func(yield func(K, V) bool)
+    if (u.k === FUNC && u.p.length === 1) return this.under(u.p[0])?.p || []; // func(yield func(K, V) bool)
     return [];
   }
-  const EMPTY = { get: () => undefined };
-  function memberValue(m) {
-    if (m.kind === 'type') return { k: TYPE, t: memberType(m) };
+
+  memberValue(m) {
+    if (m.kind === 'type') return { k: TYPE, t: this.memberType(m) };
     if (m.type) return m.type;
     if (m.init && !m.busy) {
       m.busy = true;
       const vals = m.init.k;
       const t =
         m.initCount > 1 && vals.length === 1
-          ? infer(vals[0], EMPTY, m.file)?.r?.[m.initIndex]
-          : infer(vals[m.initIndex], EMPTY, m.file);
+          ? this.infer(vals[0], this.EMPTY, m.file)?.r?.[m.initIndex]
+          : this.infer(vals[m.initIndex], this.EMPTY, m.file);
       m.type = t || null;
       m.busy = false;
       return m.type;
@@ -475,11 +523,11 @@ export function analyseGo(table) {
 
   // ---- who implements what ------------------------------------------------------------------
   /** A spelling of a type that is equal for equal types, whichever file they are written in. */
-  function spell(t, depth = 0) {
+  spell(t, depth = 0) {
     if (!t || depth > 8) return '?';
-    const go = (x) => spell(x, depth + 1);
+    const go = (x) => this.spell(x, depth + 1);
     if (t.k === 'id' || t.k === 'q') {
-      const m = t.k === 'id' ? lookupPkg(t.f, t.name) : t.f.go.imports.get(t.pkg)?.members?.get(t.name);
+      const m = t.k === 'id' ? this.lookupPkg(t.f, t.name) : t.f.go.imports.get(t.pkg)?.members?.get(t.name);
       if (m?.kind === 'type') return m.alias ? go(m.type) : `#${m.sym}`;
       if (t.k === 'id') return t.name === 'any' ? 'interface' : t.name;
       return `${t.f.go.imports.get(t.pkg)?.external ?? t.pkg}.${t.name}`;
@@ -492,70 +540,41 @@ export function analyseGo(table) {
     if (t.k === IFACE) return t.methods.size || t.embeds.length ? '?' : 'interface';
     return t.k;
   }
+
   /** All methods an interface asks for, or null when part of it comes from outside and is unknown. */
-  function demands(t, depth = 0) {
-    const u = under(t);
+  demands(t, depth = 0) {
+    const u = this.under(t);
     if (u?.k !== IFACE || u.constraint || depth > 8) return null;
-    const own = resolve(t)?.k === NAMED ? resolve(t).m.methods : u.methods;
+    const own = this.resolve(t)?.k === NAMED ? this.resolve(t).m.methods : u.methods;
     const out = new Map(own);
     for (const e of u.embeds) {
       const known =
-        e && (e.k === 'q' || e.k === 'id') && !under(e)?.methods && KNOWN[`${e.k === 'q' ? `${e.pkg}.` : ''}${e.name}`];
+        e && (e.k === 'q' || e.k === 'id') && !this.under(e)?.methods && KNOWN[`${e.k === 'q' ? `${e.pkg}.` : ''}${e.name}`];
       if (known) for (const name of known) out.set(name, null);
       else {
-        const more = demands(e, depth + 1);
+        const more = this.demands(e, depth + 1);
         if (!more) return null;
         for (const [name, m] of more) out.set(name, m);
       }
     }
     return out;
   }
+
   /** Does a struct get this method from a well-known type it embeds? */
-  function embedsKnown(m, name) {
-    const u = under(m.type);
+  embedsKnown(m, name) {
+    const u = this.under(m.type);
     return u?.k === STRUCT && u.embeds.some((e) => e.k === 'q' && KNOWN[`${e.pkg}.${e.name}`]?.includes(name));
   }
-  const concrete = [];
-  const interfaces = [];
-  for (const pkg of pkgs.values()) {
-    for (const m of pkg.members.values()) {
-      if (m.kind !== 'type' || m.alias || m.generic) continue;
-      if (under(m.type)?.k !== IFACE) concrete.push({ m, pkg });
-      else {
-        const wants = demands(memberType(m));
-        if (wants?.size) interfaces.push({ m, pkg, wants });
-      }
-    }
-  }
-  for (const { m, pkg, wants } of interfaces) {
-    const names = [...wants.keys()];
-    for (const c of concrete) {
-      const pairs = [];
-      const fits = names.every((name) => {
-        const want = wants.get(name);
-        const have = select(memberType(c.m), name);
-        if (have?.sym === undefined) return !want?.sym && embedsKnown(c.m, name);
-        // A private method only counts when it is the very one of the interface's own package.
-        if (!/^\p{Lu}/u.test(name) && table.syms[have.sym].file.go.pkg !== pkg) return false;
-        if (want && spell(have.type) !== spell(want.type)) return false;
-        if (want?.sym !== undefined) pairs.push([have.sym, want.sym]);
-        return true;
-      });
-      if (fits) table.kin.push([c.m.sym, m.sym], ...pairs);
-    }
-  }
 
-  // ---- pass 2: references --------------------------------------------------------------------
-  for (const f of files) table.guard(f, () => references(f));
-  function references(f) {
+  references(f) {
     const root = f.go.tree || parseGo(f.src);
     f.go.tree = null;
     const text = (n) => f.src.slice(n.s, n.e);
-    const ref = (n, target, from) => table.ref(f, n, target, from);
+    const ref = (n, target, from) => this.table.ref(f, n, target, from);
 
     for (const im of f.go.rawImports) {
-      const dir = resolveImport(im.path, modules),
-        t = dir === null ? null : dirPkg.get(dir);
+      const dir = resolveImport(im.path, this.modules),
+        t = dir === null ? null : this.dirPkg.get(dir);
       if (t) (f.pkgImports ||= []).push([im.node.s, im.node.e - im.node.s, dir]);
     }
 
@@ -578,13 +597,13 @@ export function analyseGo(table) {
       if (!n) return;
       if (n.t === 'type_identifier') {
         if (env.get(text(n)) !== undefined) return;
-        const m = lookupPkg(f, text(n));
+        const m = this.lookupPkg(f, text(n));
         if (m) ref(n, m.sym, from);
       } else if (n.t === 'qualified_type') {
         const [p, name] = n.k;
         // In counts[*alert.ID] the grammar sees a type, though alert may be a local variable.
         const local = env.get(text(p));
-        const hit = local === undefined ? f.go.imports.get(text(p))?.members?.get(text(name)) : select(local, text(name));
+        const hit = local === undefined ? f.go.imports.get(text(p))?.members?.get(text(name)) : this.select(local, text(name));
         if (hit?.sym !== undefined) ref(name, hit.sym, from);
       } else walk(n, env);
     };
@@ -592,7 +611,7 @@ export function analyseGo(table) {
       for (const p of list?.k || []) {
         const ty = field(p, 'type');
         typeRef(ty, env);
-        let t = typeExpr(ty, f, env);
+        let t = this.typeExpr(ty, f, env);
         if (p.t === 'variadic_parameter_declaration') t = { k: LIST, e: t };
         for (const nm of fields(p, 'name')) env.set(text(nm), t);
       }
@@ -630,12 +649,12 @@ export function analyseGo(table) {
         R = right?.k || [];
       if (R.length === 1 && L.length > 1) {
         const v = R[0],
-          t = infer(v, env, f);
+          t = this.infer(v, env, f);
         L.forEach((l, i) => {
           if (l.t === 'identifier') bind(env, text(l), t?.k === TUPLE ? t.r[i] : i === 0 ? t : null);
         });
       } else {
-        const ts = R.map((v) => infer(v, env, f));
+        const ts = R.map((v) => this.infer(v, env, f));
         L.forEach((l, i) => {
           if (l.t === 'identifier') bind(env, text(l), ts[i]);
         });
@@ -656,7 +675,7 @@ export function analyseGo(table) {
           const nm = text(n);
           if (nm === '_' || env.get(nm) !== undefined) return;
           if (f.go.imports.has(nm)) return;
-          const m = lookupPkg(f, nm);
+          const m = this.lookupPkg(f, nm);
           if (m) ref(n, m.sym, from);
           return;
         }
@@ -665,7 +684,7 @@ export function analyseGo(table) {
           return typeRef(n, env);
         case 'selector_expression': {
           const [o, fl] = n.k;
-          const t = infer(o, env, f);
+          const t = this.infer(o, env, f);
           walk(o, env);
           const name = text(fl);
           if (t?.k === PKG) {
@@ -673,7 +692,7 @@ export function analyseGo(table) {
             if (m) ref(fl, m.sym, from);
             return;
           }
-          const s = t && select(t.k === TYPE ? t.t : t, name);
+          const s = t && this.select(t.k === TYPE ? t.t : t, name);
           if (s?.sym !== undefined) ref(fl, s.sym, from);
           return;
         }
@@ -717,7 +736,7 @@ export function analyseGo(table) {
           walk(r, env);
           if (!l) return;
           if (!f.src.slice(l.e, r.s).includes(':=')) return walk(l, env);
-          const types = rangeTypes(infer(r, env, f));
+          const types = this.rangeTypes(this.infer(r, env, f));
           l.k.forEach((v, i) => v.t === 'identifier' && env.set(text(v), types[i]));
           return;
         }
@@ -728,14 +747,14 @@ export function analyseGo(table) {
             init = field(n, 'initializer');
           if (init) walk(init, e);
           if (val) walk(val, e);
-          const vt = val && infer(val, e, f),
+          const vt = val && this.infer(val, e, f),
             nm = alias && text(alias);
           for (const c of n.k) {
             if (c.t !== 'type_case' && c.t !== 'default_case') continue;
             const ce = new Env(e),
               tys = fields(c, 'type');
             for (const t of tys) typeRef(t, e);
-            if (nm) ce.set(nm, tys.length === 1 ? typeExpr(tys[0], f, e) : vt);
+            if (nm) ce.set(nm, tys.length === 1 ? this.typeExpr(tys[0], f, e) : vt);
             walkAll(
               c.k.filter((x) => x.f !== 'type'),
               ce,
@@ -753,7 +772,7 @@ export function analyseGo(table) {
             typeRef(ty, env);
             if (val) walk(val, env);
             if (ty) {
-              const t = typeExpr(ty, f, env);
+              const t = this.typeExpr(ty, f, env);
               for (const nm of names) env.set(text(nm), t);
             } else if (val) assign({ k: names }, val, env);
             else for (const nm of names) env.set(text(nm), null);
@@ -763,14 +782,14 @@ export function analyseGo(table) {
           for (const sp of n.k) {
             const id = field(sp, 'name');
             if (!id) continue;
-            env.set(text(id), { k: TYPE, t: typeExpr(field(sp, 'type'), f) });
+            env.set(text(id), { k: TYPE, t: this.typeExpr(field(sp, 'type'), f) });
             typeRef(field(sp, 'type'), env);
           }
           return;
         case 'composite_literal': {
           const ty = field(n, 'type');
           typeRef(ty, env);
-          return literal(field(n, 'body'), typeExpr(ty, f, env), env);
+          return literal(field(n, 'body'), this.typeExpr(ty, f, env), env);
         }
         case 'field_declaration': {
           typeRef(field(n, 'type'), env);
@@ -802,7 +821,7 @@ export function analyseGo(table) {
     // `T{key: value}`: a key is a field name for structs, an expression for maps and arrays.
     const literal = (body, t, env) => {
       if (!body) return;
-      const u = under(t),
+      const u = this.under(t),
         et = u?.k === LIST || u?.k === MAP ? u.e : null;
       const item = (el, type) => {
         const x = el.t === 'literal_element' ? el.k[0] : el;
@@ -829,13 +848,13 @@ export function analyseGo(table) {
     for (const n of root.k) {
       from = -1;
       if (n.t === 'function_declaration' || n.t === 'method_declaration') {
-        from = symAt(f, field(n, 'name').s);
+        from = this.symAt(f, field(n, 'name').s);
         func(n, null);
       } else if (n.t === 'type_declaration') {
         for (const sp of n.k) {
           const id = field(sp, 'name');
           if (!id) continue;
-          from = symAt(f, id.s);
+          from = this.symAt(f, id.s);
           const e = new Env(null);
           tparams(field(sp, 'type_parameters'), e);
           typeRef(field(sp, 'type'), e);
@@ -844,7 +863,7 @@ export function analyseGo(table) {
         for (const sp of n.k.flatMap((c) => (c.t === 'var_spec_list' ? c.k : [c]))) {
           const id = sp.k.find((c) => c.f === 'name' && c.t === 'identifier');
           if (!id) continue;
-          from = symAt(f, id.s);
+          from = this.symAt(f, id.s);
           const e = new Env(null);
           typeRef(field(sp, 'type'), e);
           const v = field(sp, 'value');
@@ -853,10 +872,15 @@ export function analyseGo(table) {
       }
     }
   }
-  function symAt(f, off) {
+
+  symAt(f, off) {
     f.symAt ||= new Map(f.syms.map((s) => [f.ix.at[s.line] + s.col, s.id]));
     return f.symAt.get(off) ?? -1;
   }
+}
+
+export function analyseGo(table) {
+  return new GoAnalysis(table).run();
 }
 
 /**

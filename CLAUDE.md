@@ -56,7 +56,7 @@ npm test              # languages, layout, colours, text, command line
 npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed, live map (needs Chromium)
 ```
 
-Functions have at most 300 lines and 60 ways through; what was larger before that rule is listed in `eslint.config.js`, and
+No function has more than 300 lines, and few more than 60 ways through: those are listed in `eslint.config.js`, and
 those numbers may only go down. Split without changing an arrow: compare the maps of real projects before and after.
 
 A wrong or missing arrow becomes a case in `test/resolution.test.js`; `check()` there also reads the files in reverse,

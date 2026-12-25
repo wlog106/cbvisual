@@ -9,35 +9,51 @@ const OTHER = { other: true };
 const FUNCTION =
   /^(arrow_function|function_expression|generator_function|method_definition|function_declaration|generator_function_declaration)$/;
 
-export function walkJavascript(root, x) {
+/** What the code of one file says, one kind of thing at a time. `x` keeps what it finds. */
+class JavascriptWalk {
+  constructor(x) {
+    this.x = x;
+
+    this.said = null; // parameter types that a JSDoc comment gives
+    this.returned = [];
+    this.isScript = this.x.f.lang === 'javascript';
+    this.cls = null;
+  }
+  run(root) {
+    if (this.isScript) this.commentImports();
+    each(root, (n) => this.top(n));
+    if (this.x.f.dflt && this.x.f.top.has(this.x.f.dflt)) this.x.f.top.set('default', this.x.f.top.get(this.x.f.dflt));
+    for (const [a, n] of this.x.f.alias || []) if (this.x.f.top.has(n)) this.x.f.top.set(a, this.x.f.top.get(n));
+  }
+
   /** A written type, in the form of World.typeOf. OTHER: something known not to be a class of ours. */
-  const typeOf = (n) => {
+  typeOf(n) {
     if (!n) return null;
     switch (n.t) {
       case 'type_annotation':
       case 'parenthesized_type':
       case 'readonly_type':
       case 'asserts_annotation':
-        return typeOf(n.k[0]);
+        return this.typeOf(n.k[0]);
       case 'type_identifier':
       case 'nested_type_identifier':
-        return x.scope.get(x.text(n)) === undefined ? x.text(n) : OTHER;
+        return this.x.scope.get(this.x.text(n)) === undefined ? this.x.text(n) : OTHER;
       case 'generic_type': {
-        const name = x.text(field(n, 'name'));
-        const inner = typeOf(field(n, 'type_arguments')?.k[0]);
+        const name = this.x.text(field(n, 'name'));
+        const inner = this.typeOf(field(n, 'type_arguments')?.k[0]);
         if (name === 'Promise' || name === 'PromiseLike') return { promise: inner };
-        return /^(Readonly|Partial|Required|NonNullable)$/.test(name) ? inner : typeOf(field(n, 'name'));
+        return /^(Readonly|Partial|Required|NonNullable)$/.test(name) ? inner : this.typeOf(field(n, 'name'));
       }
       case 'union_type': {
         const all = n.k
           .flatMap((c) => (c.t === 'union_type' ? c.k : [c]))
-          .filter((c) => !/^(null|undefined|void)$/.test(x.text(c)));
-        return all.length === 1 ? typeOf(all[0]) : null;
+          .filter((c) => !/^(null|undefined|void)$/.test(this.x.text(c)));
+        return all.length === 1 ? this.typeOf(all[0]) : null;
       }
       case 'this_type':
         return { self: true };
       case 'predefined_type':
-        return /any|unknown|object/.test(x.text(n)) ? null : OTHER;
+        return /any|unknown|object/.test(this.x.text(n)) ? null : OTHER;
       case 'intersection_type':
       case 'type_query':
       case 'lookup_type':
@@ -45,50 +61,53 @@ export function walkJavascript(root, x) {
       default:
         return OTHER;
     }
-  };
+  }
+
   /** The type of an expression, as far as its form tells. */
-  const valueType = (v) => {
+  valueType(v) {
     if (!v) return null;
     switch (v.t) {
       case 'this':
-        return cls;
+        return this.cls;
       case 'super':
-        return (x.f.bases.get(cls) || [])[0];
+        return (this.x.f.bases.get(this.cls) || [])[0];
       case 'identifier': {
-        const t = x.typeOf(x.text(v));
-        return t === undefined ? { var: x.text(v) } : t;
+        const t = this.x.typeOf(this.x.text(v));
+        return t === undefined ? { var: this.x.text(v) } : t;
       }
       case 'new_expression': {
         const c = field(v, 'constructor');
-        return /^(identifier|member_expression)$/.test(c?.t) ? x.text(c) : null;
+        return /^(identifier|member_expression)$/.test(c?.t) ? this.x.text(c) : null;
       }
       case 'await_expression': {
-        const t = valueType(v.k[0]);
+        const t = this.valueType(v.k[0]);
         return t && { await: t };
       }
       case 'parenthesized_expression':
       case 'non_null_expression':
-        return valueType(v.k[0]);
+        return this.valueType(v.k[0]);
       case 'ternary_expression':
-        return either(valueType(v.k[1]), valueType(v.k[2]));
+        return either(this.valueType(v.k[1]), this.valueType(v.k[2]));
       case 'binary_expression':
-        return /\|\||\?\?/.test(x.f.src.slice(v.k[0].e, v.k[1].s)) ? either(valueType(v.k[0]), valueType(v.k[1])) : null;
+        return /\|\||\?\?/.test(this.x.f.src.slice(v.k[0].e, v.k[1].s))
+          ? either(this.valueType(v.k[0]), this.valueType(v.k[1]))
+          : null;
       case 'as_expression':
       case 'satisfies_expression':
-        return typeOf(v.k[1]);
+        return this.typeOf(v.k[1]);
       case 'member_expression': {
-        const t = valueType(field(v, 'object'));
-        return t && { in: t, field: x.text(field(v, 'property')) };
+        const t = this.valueType(field(v, 'object'));
+        return t && { in: t, field: this.x.text(field(v, 'property')) };
       }
       case 'call_expression': {
         const fn = field(v, 'function');
-        if (fn.t === 'identifier') return x.typeOf(x.text(fn)) === undefined ? { call: x.text(fn) } : null;
+        if (fn.t === 'identifier') return this.x.typeOf(this.x.text(fn)) === undefined ? { call: this.x.text(fn) } : null;
         if (fn.t !== 'member_expression') return null;
         const o = field(fn, 'object');
-        const isModule = o.t === 'identifier' && x.typeOf(x.text(o)) === undefined && x.f.bind.has(x.text(o));
-        if (isModule) return { call: x.text(fn) };
-        const t = valueType(o);
-        return t && { call: { in: t, field: x.text(field(fn, 'property')) } };
+        const isModule = o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined && this.x.f.bind.has(this.x.text(o));
+        if (isModule) return { call: this.x.text(fn) };
+        const t = this.valueType(o);
+        return t && { call: { in: t, field: this.x.text(field(fn, 'property')) } };
       }
       case 'string':
       case 'template_string':
@@ -101,85 +120,91 @@ export function walkJavascript(root, x) {
       default:
         return null;
     }
-  };
+  }
+
   /** Names after `extends` and `implements`, without their type arguments. */
-  const baseNames = (n) =>
-    n.k.flatMap((c) => {
-      if (/^(extends_clause|implements_clause|extends_type_clause)$/.test(c.t)) return baseNames(c);
-      if (c.t === 'generic_type') return [x.text(field(c, 'name'))];
-      return /^(identifier|type_identifier|member_expression|nested_type_identifier)$/.test(c.t) ? [x.text(c)] : [];
+  baseNames(n) {
+    return n.k.flatMap((c) => {
+      if (/^(extends_clause|implements_clause|extends_type_clause)$/.test(c.t)) return this.baseNames(c);
+      if (c.t === 'generic_type') return [this.x.text(field(c, 'name'))];
+      return /^(identifier|type_identifier|member_expression|nested_type_identifier)$/.test(c.t) ? [this.x.text(c)] : [];
     });
-  const pattern = (p, type) => {
+  }
+
+  pattern(p, type) {
     if (!p) return;
     if (p.t === 'identifier' || p.t === 'shorthand_property_identifier_pattern')
-      return x.scope.set(x.text(p), type ?? said?.get(x.text(p)) ?? null);
+      return this.x.scope.set(this.x.text(p), type ?? this.said?.get(this.x.text(p)) ?? null);
     if (p.t === 'required_parameter' || p.t === 'optional_parameter') {
       const ty = field(p, 'type');
-      if (ty) body(ty);
+      if (ty) this.body(ty);
       const v = field(p, 'value');
-      if (v) body(v);
-      const t = typeOf(field(p, 'type')) || said?.get(x.text(field(p, 'pattern'))) || valueType(v);
-      if (cls && child(p, 'accessibility_modifier')) x.f.fieldTypes.set(`${cls}.${x.text(field(p, 'pattern'))}`, t);
-      return pattern(field(p, 'pattern'), t);
+      if (v) this.body(v);
+      const t = this.typeOf(field(p, 'type')) || this.said?.get(this.x.text(field(p, 'pattern'))) || this.valueType(v);
+      if (this.cls && child(p, 'accessibility_modifier'))
+        this.x.f.fieldTypes.set(`${this.cls}.${this.x.text(field(p, 'pattern'))}`, t);
+      return this.pattern(field(p, 'pattern'), t);
     }
     if (p.t === 'assignment_pattern' || p.t === 'object_assignment_pattern') {
-      body(field(p, 'right'));
-      return pattern(field(p, 'left'));
+      this.body(field(p, 'right'));
+      return this.pattern(field(p, 'left'));
     }
-    if (p.t === 'pair_pattern') return pattern(field(p, 'value'));
-    if (/pattern$/.test(p.t)) each(p, (c) => pattern(c));
-  };
+    if (p.t === 'pair_pattern') return this.pattern(field(p, 'value'));
+    if (/pattern$/.test(p.t)) each(p, (c) => this.pattern(c));
+  }
+
   /** Type parameters are names of what they belong to: <T extends Options = Defaults>. */
-  const typeParams = (n) => {
+  typeParams(n) {
     const list = field(n, 'type_parameters') || NOTHING;
-    for (const t of list.k) x.scope.set(x.text(field(t, 'name') || t.k[0]));
-    for (const t of list.k) each(t, (c) => c.f !== 'name' && body(c));
-  };
-  let said = null; // parameter types that a JSDoc comment gives
-  let returned = []; // the types of what the current function returns
+    for (const t of list.k) this.x.scope.set(this.x.text(field(t, 'name') || t.k[0]));
+    for (const t of list.k) each(t, (c) => c.f !== 'name' && this.body(c));
+  }
+  // the types of what the current function returns
   /** `key` is where to note the type of what it returns, when it does not say so itself. */
-  const fnInner = (n, key = null) =>
-    x.scoped(() => {
-      const outer = said;
-      said = jsdocOf(n);
-      if (n.t === 'function_expression' && field(n, 'name')) x.scope.set(x.text(field(n, 'name')));
-      typeParams(n);
+  fnInner(n, key = null) {
+    return this.x.scoped(() => {
+      const outer = this.said;
+      this.said = this.jsdocOf(n);
+      if (n.t === 'function_expression' && field(n, 'name')) this.x.scope.set(this.x.text(field(n, 'name')));
+      this.typeParams(n);
       const ps = field(n, 'parameters'),
         one = field(n, 'parameter');
-      if (one) pattern(one);
-      if (ps) each(ps, (p) => pattern(p));
-      said = outer;
+      if (one) this.pattern(one);
+      if (ps) each(ps, (p) => this.pattern(p));
+      this.said = outer;
       const r = field(n, 'return_type');
-      if (r) body(r);
+      if (r) this.body(r);
       const b = field(n, 'body');
       if (b) {
-        const around = returned;
-        returned = [];
-        hoistVars(b);
-        hoist(b);
-        body(b);
-        if (b.t !== 'statement_block') returned.push(valueType(b));
-        const [first] = returned;
-        if (key && first && !x.f.returns.has(key) && returned.every((t) => JSON.stringify(t) === JSON.stringify(first)))
-          x.f.returns.set(key, /^async\b/.test(x.text(n)) ? { promise: first } : first);
-        returned = around;
+        const around = this.returned;
+        this.returned = [];
+        this.hoistVars(b);
+        this.hoist(b);
+        this.body(b);
+        if (b.t !== 'statement_block') this.returned.push(this.valueType(b));
+        const [first] = this.returned;
+        if (key && first && !this.x.f.returns.has(key) && this.returned.every((t) => JSON.stringify(t) === JSON.stringify(first)))
+          this.x.f.returns.set(key, /^async\b/.test(this.x.text(n)) ? { promise: first } : first);
+        this.returned = around;
       }
     });
+  }
+
   /** Types in the comment above a function: @param {Parser} parser. */
-  const jsdocOf = (n) => {
-    if (!isScript) return null;
+  jsdocOf(n) {
+    if (!this.isScript) return null;
     let top = n;
     while (top.p && !/^(program|statement_block|class_body|object)$/.test(top.p.t)) top = top.p;
-    const comment = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*$/.exec(x.f.src.slice(Math.max(0, top.s - 3000), top.s))?.[1];
+    const comment = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*$/.exec(this.x.f.src.slice(Math.max(0, top.s - 3000), top.s))?.[1];
     if (!comment) return null;
     const out = new Map();
-    for (const [, type, name] of comment.matchAll(/@param\s*\{([^{}]+)\}\s*\[?(\w+)/g)) out.set(name, commentType(type));
+    for (const [, type, name] of comment.matchAll(/@param\s*\{([^{}]+)\}\s*\[?(\w+)/g)) out.set(name, this.commentType(type));
     const back = /@returns?\s*\{([^{}]+)\}/.exec(comment);
-    if (back) out.set('return', commentType(back[1]));
+    if (back) out.set('return', this.commentType(back[1]));
     return out;
-  };
-  const isScript = x.f.lang === 'javascript';
-  const commentType = (text) => {
+  }
+
+  commentType(text) {
     const all = text
       .replace(/^[!?]|[=!]$/g, '')
       .split('|')
@@ -190,269 +215,291 @@ export function walkJavascript(root, x) {
     const far = /^import\(\s*['"]([^'"]+)['"]\s*\)\.(\w+)$/.exec(t);
     if (far) {
       const key = `@${far[1]}:${far[2]}`;
-      x.f.bind.set(key, { spec: far[1], name: far[2], node: null });
+      this.x.f.bind.set(key, { spec: far[1], name: far[2], node: null });
       return key;
     }
     return /^[A-Z][\w.]*$/.test(t) ? t : /^(any|\*|object|Object|unknown)$/.test(t) ? null : OTHER;
-  };
+  }
+
   /** Types that comments bring in: @import { A, B } from './x' and @typedef {import('./x').A} A. */
-  const commentImports = () => {
-    for (const [, names, spec] of x.f.src.matchAll(/@import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]/g)) {
+  commentImports() {
+    for (const [, names, spec] of this.x.f.src.matchAll(/@import\s*\{([^}]+)\}\s*from\s*['"]([^'"]+)['"]/g)) {
       for (const part of names.split(',')) {
         const [name, alias = name] = part.trim().split(/\s+as\s+/);
-        if (/^\w+$/.test(alias) && !x.f.bind.has(alias)) x.f.bind.set(alias, { spec, name, node: null });
+        if (/^\w+$/.test(alias) && !this.x.f.bind.has(alias)) this.x.f.bind.set(alias, { spec, name, node: null });
       }
     }
-    for (const [, spec, name, alias] of x.f.src.matchAll(/@typedef\s*\{import\(\s*['"]([^'"]+)['"]\s*\)\.(\w+)[^}]*\}\s*(\w+)/g))
-      if (!x.f.bind.has(alias)) x.f.bind.set(alias, { spec, name, node: null });
-  };
+    for (const [, spec, name, alias] of this.x.f.src.matchAll(
+      /@typedef\s*\{import\(\s*['"]([^'"]+)['"]\s*\)\.(\w+)[^}]*\}\s*(\w+)/g,
+    ))
+      if (!this.x.f.bind.has(alias)) this.x.f.bind.set(alias, { spec, name, node: null });
+  }
+
   /** Note what a function returns, as far as it says so. */
-  const returns = (n, key) => {
-    const t = typeOf(field(n, 'return_type')) || jsdocOf(n)?.get('return');
-    if (t) x.f.returns.set(key, t);
-  };
+  returns(n, key) {
+    const t = this.typeOf(field(n, 'return_type')) || this.jsdocOf(n)?.get('return');
+    if (t) this.x.f.returns.set(key, t);
+  }
+
   /** A name declared anywhere in a block belongs to the whole block. */
-  const hoist = (b) => {
+  hoist(b) {
     for (const c of b.k) {
       if (/^(function|generator_function|class|abstract_class|type_alias|interface|enum)_declaration$/.test(c.t))
-        x.scope.set(x.text(field(c, 'name')));
+        this.x.scope.set(this.x.text(field(c, 'name')));
       else if (c.t === 'lexical_declaration')
-        each(c, (d) => field(d, 'name')?.t === 'identifier' && x.scope.set(x.text(field(d, 'name'))));
+        each(c, (d) => field(d, 'name')?.t === 'identifier' && this.x.scope.set(this.x.text(field(d, 'name'))));
     }
-  };
+  }
+
   /** And var, wherever it stands, to the whole function. */
-  const hoistVars = (n) => {
+  hoistVars(n) {
     for (const c of n.k) {
       if (FUNCTION.test(c.t) || /class/.test(c.t)) continue;
       if (c.t === 'variable_declaration')
-        each(c, (d) => field(d, 'name')?.t === 'identifier' && x.scope.set(x.text(field(d, 'name'))));
-      hoistVars(c);
+        each(c, (d) => field(d, 'name')?.t === 'identifier' && this.x.scope.set(this.x.text(field(d, 'name'))));
+      this.hoistVars(c);
     }
-  };
-  const isFn = (v) => v && /^(arrow_function|function_expression|generator_function)$/.test(v.t);
+  }
+
+  isFn(v) {
+    return v && /^(arrow_function|function_expression|generator_function)$/.test(v.t);
+  }
+
   /** Functions in an object literal that is a module's interface, or a value of its own. */
-  const objectMembers = (obj, owner) => {
+  objectMembers(obj, owner) {
     for (const p of obj.k) {
       const key = p.t === 'pair' ? field(p, 'key') : field(p, 'name');
       const v = p.t === 'pair' ? field(p, 'value') : null;
-      if (key && (p.t === 'method_definition' || isFn(v))) {
-        const s = x.def(plain(key), 'method', p, key, owner);
-        x.within(s, () => fnInner(v || p));
+      if (key && (p.t === 'method_definition' || this.isFn(v))) {
+        const s = this.x.def(this.plain(key), 'method', p, key, owner);
+        this.x.within(s, () => this.fnInner(v || p));
       } else {
-        if (p.t === 'shorthand_property_identifier') (x.f.parts ||= new Map()).set(x.text(p), x.text(p));
-        else if (v?.t === 'identifier') (x.f.parts ||= new Map()).set(plain(key), x.text(v));
-        body(p);
+        if (p.t === 'shorthand_property_identifier') (this.x.f.parts ||= new Map()).set(this.x.text(p), this.x.text(p));
+        else if (v?.t === 'identifier') (this.x.f.parts ||= new Map()).set(this.plain(key), this.x.text(v));
+        this.body(p);
       }
     }
-  };
+  }
+
   /** A property name without its quotes. */
-  const plain = (n) => (n.t === 'string' ? str(n) : x.text(n));
-  const req = (v) => {
-    if (v?.t !== 'call_expression' || x.text(field(v, 'function')) !== 'require') return null;
+  plain(n) {
+    return n.t === 'string' ? this.str(n) : this.x.text(n);
+  }
+
+  req(v) {
+    if (v?.t !== 'call_expression' || this.x.text(field(v, 'function')) !== 'require') return null;
     const a = field(v, 'arguments')?.k[0];
     return a?.t === 'string' ? a : null;
-  };
-  const str = (n) => x.text(n).slice(1, -1);
-  let cls = null;
-  const klass = (n, ext, nameNode) => {
+  }
+
+  str(n) {
+    return this.x.text(n).slice(1, -1);
+  }
+
+  klass(n, ext, nameNode) {
     const id = nameNode || field(n, 'name');
-    if (!id) return each(n, body);
-    const name = x.text(id),
-      s = x.def(name, 'class', ext, id);
-    x.within(s, () =>
-      x.scoped(() => {
-        typeParams(n);
+    if (!id) return each(n, (c) => this.body(c));
+    const name = this.x.text(id),
+      s = this.x.def(name, 'class', ext, id);
+    this.x.within(s, () =>
+      this.x.scoped(() => {
+        this.typeParams(n);
         const h = child(n, 'class_heritage');
         if (h) {
-          x.f.bases.set(name, baseNames(h));
-          body(h);
+          this.x.f.bases.set(name, this.baseNames(h));
+          this.body(h);
         }
-        const old = cls;
-        cls = name;
+        const old = this.cls;
+        this.cls = name;
         for (const m of field(n, 'body').k) {
           const mid = field(m, 'name') || field(m, 'property'),
             v = field(m, 'value'),
             ty = field(m, 'type');
           if (m.t === 'method_definition') {
-            const ms = x.def(x.text(mid), 'method', m, mid, name);
-            returns(m, `${name}.${x.text(mid)}`);
-            if (/^\s*(?:(?:static|public|protected|private|override)\s+)*get\s/.test(x.text(m)))
-              x.f.fieldTypes.set(`${name}.${x.text(mid)}`, x.f.returns.get(`${name}.${x.text(mid)}`));
-            x.within(ms, () => fnInner(m, `${name}.${x.text(mid)}`));
+            const ms = this.x.def(this.x.text(mid), 'method', m, mid, name);
+            this.returns(m, `${name}.${this.x.text(mid)}`);
+            if (/^\s*(?:(?:static|public|protected|private|override)\s+)*get\s/.test(this.x.text(m)))
+              this.x.f.fieldTypes.set(`${name}.${this.x.text(mid)}`, this.x.f.returns.get(`${name}.${this.x.text(mid)}`));
+            this.x.within(ms, () => this.fnInner(m, `${name}.${this.x.text(mid)}`));
           } else if (/field_definition$/.test(m.t) && mid) {
-            if (ty) body(ty);
-            const t = typeOf(ty) || valueType(v);
-            if (!isFn(v)) {
-              x.f.fields.add(x.text(mid));
-              x.f.ownFields.add(`${name}.${x.text(mid)}`);
+            if (ty) this.body(ty);
+            const t = this.typeOf(ty) || this.valueType(v);
+            if (!this.isFn(v)) {
+              this.x.f.fields.add(this.x.text(mid));
+              this.x.f.ownFields.add(`${name}.${this.x.text(mid)}`);
             }
-            if (t && !isFn(v)) x.f.fieldTypes.set(`${name}.${x.text(mid)}`, t);
-            if (isFn(v)) {
-              const ms = x.def(x.text(mid), 'method', m, mid, name);
-              returns(v, `${name}.${x.text(mid)}`);
-              x.within(ms, () => fnInner(v, `${name}.${x.text(mid)}`));
-            } else if (v) body(v);
-          } else body(m);
+            if (t && !this.isFn(v)) this.x.f.fieldTypes.set(`${name}.${this.x.text(mid)}`, t);
+            if (this.isFn(v)) {
+              const ms = this.x.def(this.x.text(mid), 'method', m, mid, name);
+              this.returns(v, `${name}.${this.x.text(mid)}`);
+              this.x.within(ms, () => this.fnInner(v, `${name}.${this.x.text(mid)}`));
+            } else if (v) this.body(v);
+          } else this.body(m);
         }
-        cls = old;
+        this.cls = old;
       }),
     );
-  };
+  }
+
   /** What an interface or an object type promises: methods are things to point at, fields have types. */
-  const shape = (list, owner) => {
+  shape(list, owner) {
     for (const m of list.k) {
       const id = field(m, 'name');
-      const key = id && `${owner}.${x.text(id)}`;
+      const key = id && `${owner}.${this.x.text(id)}`;
       if (m.t === 'method_signature' && id?.t === 'property_identifier') {
-        const known = x.f.members.get(owner)?.get(x.text(id)); // several signatures of one method
-        returns(m, key);
-        x.within(known ?? x.def(x.text(id), 'method', m, id, owner), () => body(m));
+        const known = this.x.f.members.get(owner)?.get(this.x.text(id)); // several signatures of one method
+        this.returns(m, key);
+        this.x.within(known ?? this.x.def(this.x.text(id), 'method', m, id, owner), () => this.body(m));
         continue;
       }
-      const t = m.t === 'property_signature' && id && typeOf(field(m, 'type'));
-      if (t) x.f.fieldTypes.set(key, t);
-      if (m.t === 'property_signature' && id) x.f.ownFields.add(key);
-      body(m);
+      const t = m.t === 'property_signature' && id && this.typeOf(field(m, 'type'));
+      if (t) this.x.f.fieldTypes.set(key, t);
+      if (m.t === 'property_signature' && id) this.x.f.ownFields.add(key);
+      this.body(m);
     }
-  };
-  const imp = (n) => {
+  }
+
+  imp(n) {
     const src = field(n, 'source');
     if (!src) return;
-    const spec = str(src),
+    const spec = this.str(src),
       c = child(n, 'import_clause');
-    if (!c) return void x.f.star.push({ spec, node: src, reexport: false });
+    if (!c) return void this.x.f.star.push({ spec, node: src, reexport: false });
     for (const p of c.k) {
       if (p.t === 'identifier') {
-        x.f.bind.set(x.text(p), { spec, name: 'default', node: src });
-        x.want(p);
-      } else if (p.t === 'namespace_import') x.f.bind.set(x.text(p.k[0]), { spec, name: null, node: src });
+        this.x.f.bind.set(this.x.text(p), { spec, name: 'default', node: src });
+        this.x.want(p);
+      } else if (p.t === 'namespace_import') this.x.f.bind.set(this.x.text(p.k[0]), { spec, name: null, node: src });
       else if (p.t === 'named_imports')
         for (const i of p.k) {
           const nm = field(i, 'name');
           if (!nm) continue;
           const a = field(i, 'alias') || nm;
-          x.f.bind.set(x.text(a), { spec, name: x.text(nm), node: src });
-          x.want(nm, undefined, x.text(a));
+          this.x.f.bind.set(this.x.text(a), { spec, name: this.x.text(nm), node: src });
+          this.x.want(nm, undefined, this.x.text(a));
         }
     }
-  };
+  }
+
   /** export default function () {}: it has no name, so it goes by `default`. */
-  const anonymous = (v, ext) => {
-    const word = { s: v.s, e: v.s + /^[a-z]*/.exec(x.text(v))[0].length };
+  anonymous(v, ext) {
+    const word = { s: v.s, e: v.s + /^[a-z]*/.exec(this.x.text(v))[0].length };
     const isClass = /class/.test(v.t);
-    const s = x.def(
-      isFn(v) && field(v, 'name') ? x.text(field(v, 'name')) : 'default',
+    const s = this.x.def(
+      this.isFn(v) && field(v, 'name') ? this.x.text(field(v, 'name')) : 'default',
       isClass ? 'class' : 'func',
       ext,
       field(v, 'name') || word,
     );
-    x.within(s, () => (isClass ? each(v, body) : fnInner(v)));
-  };
+    this.x.within(s, () => (isClass ? each(v, (c) => this.body(c)) : this.fnInner(v)));
+  }
+
   /** exports.go = function () {}, app.listen = function () {}, Queue.prototype.push = function () {}. */
-  const assigned = (n) => {
+  assigned(n) {
     const l = field(n, 'left');
     const v = field(n, 'right');
     if (l?.t !== 'member_expression') return false;
     const o = field(l, 'object');
     const p = field(l, 'property');
-    const on = x.text(o);
-    const wholeModule = x.text(l) === 'module.exports';
+    const on = this.x.text(o);
+    const wholeModule = this.x.text(l) === 'module.exports';
     if (wholeModule && v.t === 'object') {
-      objectMembers(v, 'default');
+      this.objectMembers(v, 'default');
       return true;
     }
-    if (wholeModule && v.t === 'identifier') x.f.dflt = x.text(v);
-    if (!isFn(v) || !/^[\w$.]+$/.test(on)) return false;
+    if (wholeModule && v.t === 'identifier') this.x.f.dflt = this.x.text(v);
+    if (!this.isFn(v) || !/^[\w$.]+$/.test(on)) return false;
     if (wholeModule) {
-      anonymous(v, n.p.t === 'expression_statement' ? n.p : n);
-      x.f.top.set('default', x.f.syms.at(-1).id);
+      this.anonymous(v, n.p.t === 'expression_statement' ? n.p : n);
+      this.x.f.top.set('default', this.x.f.syms.at(-1).id);
       return true;
     }
     const isExport = on === 'exports' || on === 'module.exports';
     const owner = isExport ? null : on.replace(/\.prototype$/, '');
-    if (owner && !x.f.top.has(owner) && !x.f.bind.has(owner)) return false;
-    const s = x.def(x.text(p), owner ? 'method' : 'func', n.p.t === 'expression_statement' ? n.p : n, p, owner);
-    if (owner) x.within(s, () => body(o));
-    const old = cls;
-    if (/\.prototype$/.test(on)) cls = owner;
-    x.within(s, () => fnInner(v));
-    cls = old;
+    if (owner && !this.x.f.top.has(owner) && !this.x.f.bind.has(owner)) return false;
+    const s = this.x.def(this.x.text(p), owner ? 'method' : 'func', n.p.t === 'expression_statement' ? n.p : n, p, owner);
+    if (owner) this.x.within(s, () => this.body(o));
+    const old = this.cls;
+    if (/\.prototype$/.test(on)) this.cls = owner;
+    this.x.within(s, () => this.fnInner(v));
+    this.cls = old;
     return true;
-  };
-  const top = (n, ext = n) => {
-    if (n.t === 'expression_statement' && n.k[0]?.t === 'assignment_expression' && assigned(n.k[0])) return undefined;
+  }
+
+  top(n, ext = n) {
+    if (n.t === 'expression_statement' && n.k[0]?.t === 'assignment_expression' && this.assigned(n.k[0])) return undefined;
     switch (n.t) {
       case 'import_statement':
-        return imp(n);
+        return this.imp(n);
       case 'export_statement': {
         const src = field(n, 'source'),
           d = field(n, 'declaration'),
           v = field(n, 'value');
         if (src) {
-          const spec = str(src),
+          const spec = this.str(src),
             c = child(n, 'export_clause'),
             whole = child(n, 'namespace_export');
-          if (whole) x.f.bind.set(x.text(whole.k[0]), { spec, name: null, node: src });
-          else if (!c) x.f.star.push({ spec, node: src });
+          if (whole) this.x.f.bind.set(this.x.text(whole.k[0]), { spec, name: null, node: src });
+          else if (!c) this.x.f.star.push({ spec, node: src });
           else
             for (const i of c.k) {
               const nm = field(i, 'name'),
                 a = field(i, 'alias') || nm;
               if (!nm) continue;
-              x.f.bind.set(x.text(a), { spec, name: x.text(nm), node: src });
-              x.want(nm, undefined, x.text(a));
+              this.x.f.bind.set(this.x.text(a), { spec, name: this.x.text(nm), node: src });
+              this.x.want(nm, undefined, this.x.text(a));
             }
           return;
         }
-        const before = x.f.syms.length;
-        if (d) top(d, n);
+        const before = this.x.f.syms.length;
+        if (d) this.top(d, n);
         else if (v) {
           if (v.t === 'identifier') {
-            x.use(v);
-            x.f.dflt = x.text(v);
-          } else if (/class/.test(v.t) && field(v, 'name')) klass(v, n, field(v, 'name'));
-          else if (/class/.test(v.t) || isFn(v)) anonymous(v, n);
-          else if (v.t === 'object') objectMembers(v, 'default');
-          else body(v);
+            this.x.use(v);
+            this.x.f.dflt = this.x.text(v);
+          } else if (/class/.test(v.t) && field(v, 'name')) this.klass(v, n, field(v, 'name'));
+          else if (/class/.test(v.t) || this.isFn(v)) this.anonymous(v, n);
+          else if (v.t === 'object') this.objectMembers(v, 'default');
+          else this.body(v);
         } else {
           const c = child(n, 'export_clause');
           if (c)
             for (const i of c.k) {
               const nm = field(i, 'name');
               if (!nm) continue;
-              x.use(nm);
+              this.x.use(nm);
             }
           // From the text: the grammar does not know that a word like `true` may be an alias.
-          for (const [, name, as] of x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) (x.f.alias ||= []).push([as, name]);
+          for (const [, name, as] of this.x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) (this.x.f.alias ||= []).push([as, name]);
         }
-        if (/^export\s+default\b/.test(x.f.src.slice(n.s, n.s + 30)) && x.f.syms[before])
-          x.f.top.set('default', x.f.syms[before].id);
+        if (/^export\s+default\b/.test(this.x.f.src.slice(n.s, n.s + 30)) && this.x.f.syms[before])
+          this.x.f.top.set('default', this.x.f.syms[before].id);
         return;
       }
       case 'function_declaration':
       case 'generator_function_declaration': {
         const id = field(n, 'name'),
-          s = x.def(x.text(id), 'func', ext, id);
-        returns(n, `.${x.text(id)}`);
-        return x.within(s, () => fnInner(n, `.${x.text(id)}`));
+          s = this.x.def(this.x.text(id), 'func', ext, id);
+        this.returns(n, `.${this.x.text(id)}`);
+        return this.x.within(s, () => this.fnInner(n, `.${this.x.text(id)}`));
       }
       case 'class_declaration':
       case 'abstract_class_declaration':
-        return klass(n, ext);
+        return this.klass(n, ext);
       case 'interface_declaration':
       case 'type_alias_declaration':
       case 'enum_declaration': {
         const id = field(n, 'name'),
-          s = x.def(x.text(id), n.t === 'interface_declaration' ? 'interface' : 'type', ext, id);
+          s = this.x.def(this.x.text(id), n.t === 'interface_declaration' ? 'interface' : 'type', ext, id);
         const bases = child(n, 'extends_type_clause');
-        if (bases) x.f.bases.set(x.text(id), baseNames(bases));
-        return x.within(s, () =>
-          x.scoped(() => {
-            typeParams(n);
+        if (bases) this.x.f.bases.set(this.x.text(id), this.baseNames(bases));
+        return this.x.within(s, () =>
+          this.x.scoped(() => {
+            this.typeParams(n);
             each(n, (c) => {
               if (c === id || c.f === 'type_parameters') return;
-              if (/^(interface_body|object_type)$/.test(c.t)) shape(c, x.text(id));
-              else body(c);
+              if (/^(interface_body|object_type)$/.test(c.t)) this.shape(c, this.x.text(id));
+              else this.body(c);
             });
           }),
         );
@@ -460,88 +507,99 @@ export function walkJavascript(root, x) {
       case 'module':
       case 'internal_module': {
         // namespace X { export type Y }: X.Y from outside, Y inside. It must not replace a Y of the file.
-        const name = plain(field(n, 'name'));
-        const outside = new Map(x.f.top);
-        const from = x.f.syms.length;
-        each(field(n, 'body') || NOTHING, (c) => top(c));
-        for (const s of x.f.syms.slice(from)) if (s.parent < 0) x.member(name, s.name, s.id);
-        for (const [k, id] of outside) x.f.top.set(k, id);
+        const name = this.plain(field(n, 'name'));
+        const outside = new Map(this.x.f.top);
+        const from = this.x.f.syms.length;
+        each(field(n, 'body') || NOTHING, (c) => this.top(c));
+        for (const s of this.x.f.syms.slice(from)) if (s.parent < 0) this.x.member(name, s.name, s.id);
+        for (const [k, id] of outside) this.x.f.top.set(k, id);
         return undefined;
       }
       case 'ambient_declaration':
       case 'statement_block':
       case 'ERROR':
-        return each(n, (c) => top(c));
+        return each(n, (c) => this.top(c));
       case 'lexical_declaration':
       case 'variable_declaration':
         for (const d of n.k) {
           if (d.t !== 'variable_declarator') continue;
           const id = field(d, 'name'),
             v = field(d, 'value'),
-            r = req(v),
+            r = this.req(v),
             ty = field(d, 'type');
           if (r) {
-            const spec = str(r);
-            if (id.t === 'identifier') x.f.bind.set(x.text(id), { spec, name: null, node: r });
+            const spec = this.str(r);
+            if (id.t === 'identifier') this.x.f.bind.set(this.x.text(id), { spec, name: null, node: r });
             else
               for (const p of id.k) {
                 const a = p.t === 'pair_pattern' ? field(p, 'value') : p,
                   k = p.t === 'pair_pattern' ? field(p, 'key') : p;
-                x.f.bind.set(x.text(a), { spec, name: x.text(k), node: r });
-                x.want(k, undefined, x.text(a));
+                this.x.f.bind.set(this.x.text(a), { spec, name: this.x.text(k), node: r });
+                this.x.want(k, undefined, this.x.text(a));
               }
             continue;
           }
-          if (ty) body(ty);
+          if (ty) this.body(ty);
           if (id.t !== 'identifier') {
-            if (v) body(v);
+            if (v) this.body(v);
             for (const p of id.k) {
               const q = p.t === 'pair_pattern' ? field(p, 'value') : p;
-              if (/identifier/.test(q.t)) x.def(x.text(q), 'var', d, q);
+              if (/identifier/.test(q.t)) this.x.def(this.x.text(q), 'var', d, q);
             }
             continue;
           }
           const one = n.k.filter((c) => c.t === 'variable_declarator').length === 1;
-          const s = x.def(x.text(id), isFn(v) ? 'func' : /^const/.test(x.text(n)) ? 'const' : 'var', one ? ext : d, id);
-          const t = typeOf(ty) || valueType(v);
-          if (t && t.var !== x.text(id)) x.f.fieldTypes.set(`.${x.text(id)}`, t);
-          if (isFn(v)) returns(v, `.${x.text(id)}`);
-          x.within(s, () =>
-            isFn(v) ? fnInner(v, `.${x.text(id)}`) : v?.t === 'object' ? objectMembers(v, x.text(id)) : v && body(v),
+          const s = this.x.def(
+            this.x.text(id),
+            this.isFn(v) ? 'func' : /^const/.test(this.x.text(n)) ? 'const' : 'var',
+            one ? ext : d,
+            id,
+          );
+          const t = this.typeOf(ty) || this.valueType(v);
+          if (t && t.var !== this.x.text(id)) this.x.f.fieldTypes.set(`.${this.x.text(id)}`, t);
+          if (this.isFn(v)) this.returns(v, `.${this.x.text(id)}`);
+          this.x.within(s, () =>
+            this.isFn(v)
+              ? this.fnInner(v, `.${this.x.text(id)}`)
+              : v?.t === 'object'
+                ? this.objectMembers(v, this.x.text(id))
+                : v && this.body(v),
           );
         }
         return;
       default:
-        body(n);
+        this.body(n);
     }
-  };
-  const inferred = (n, out = []) => {
+  }
+
+  inferred(n, out = []) {
     for (const c of n.k) {
-      if (c.t === 'infer_type') out.push(x.text(c.k[0]));
-      else inferred(c, out);
+      if (c.t === 'infer_type') out.push(this.x.text(c.k[0]));
+      else this.inferred(c, out);
     }
     return out;
-  };
-  const body = (n) => {
+  }
+
+  body(n) {
     if (!n || SKIP.has(n.t) || n.t === 'string') return;
     if (
       /^(function_type|constructor_type|method_signature|call_signature|construct_signature|function_signature|abstract_method_signature)$/.test(
         n.t,
       )
     ) {
-      if (field(n, 'name')) x.f.fields.add(x.text(field(n, 'name')));
-      return fnInner(n);
+      if (field(n, 'name')) this.x.f.fields.add(this.x.text(field(n, 'name')));
+      return this.fnInner(n);
     }
     switch (n.t) {
       case 'conditional_type': {
         // The names that `infer` introduces hold in the first branch only.
-        const names = inferred({ k: [field(n, 'right')].filter(Boolean) });
+        const names = this.inferred({ k: [field(n, 'right')].filter(Boolean) });
         for (const c of n.k) {
-          if (c.f !== 'consequence' && c.f !== 'right') body(c);
+          if (c.f !== 'consequence' && c.f !== 'right') this.body(c);
           else
-            x.scoped(() => {
-              for (const name of names) x.scope.set(name);
-              body(c);
+            this.x.scoped(() => {
+              for (const name of names) this.x.scope.set(name);
+              this.body(c);
             });
         }
         return undefined;
@@ -549,111 +607,112 @@ export function walkJavascript(root, x) {
       case 'infer_type':
         return undefined;
       case 'return_statement':
-        if (n.k.length) returned.push(valueType(n.k[0]));
-        return each(n, body);
+        if (n.k.length) this.returned.push(this.valueType(n.k[0]));
+        return each(n, (c) => this.body(c));
       case 'object_type':
       case 'mapped_type':
       case 'index_signature': {
         // { [key in Keys]: ... }: key is a name of its own
         const map = n.k.find((c) => c.t === 'mapped_type_clause');
-        return x.scoped(() => {
-          if (map) x.scope.set(x.text(field(map, 'name') || map.k[0]));
-          each(n, body);
+        return this.x.scoped(() => {
+          if (map) this.x.scope.set(this.x.text(field(map, 'name') || map.k[0]));
+          each(n, (c) => this.body(c));
         });
       }
       case 'property_signature':
-        x.f.fields.add(x.text(field(n, 'name')));
-        return each(n, body);
+        this.x.f.fields.add(this.x.text(field(n, 'name')));
+        return each(n, (c) => this.body(c));
       case 'assignment_expression': {
         const l = field(n, 'left');
         if (l.t === 'member_expression') {
-          const name = x.text(field(l, 'property'));
-          x.f.fields.add(name);
-          const t = cls && field(l, 'object').t === 'this' && valueType(field(n, 'right'));
-          if (t && !x.f.fieldTypes.has(`${cls}.${name}`)) x.f.fieldTypes.set(`${cls}.${name}`, t);
+          const name = this.x.text(field(l, 'property'));
+          this.x.f.fields.add(name);
+          const t = this.cls && field(l, 'object').t === 'this' && this.valueType(field(n, 'right'));
+          if (t && !this.x.f.fieldTypes.has(`${this.cls}.${name}`)) this.x.f.fieldTypes.set(`${this.cls}.${name}`, t);
         }
-        return each(n, body);
+        return each(n, (c) => this.body(c));
       }
       case 'identifier':
       case 'shorthand_property_identifier':
       case 'type_identifier':
-        return x.use(n);
+        return this.x.use(n);
       case 'member_expression': {
         const o = field(n, 'object'),
           p = field(n, 'property');
-        body(o);
+        this.body(o);
         const called = n.p.t === 'call_expression' && n.p.k[0] === n;
-        if (p.t === 'private_property_identifier') return x.want(p, { type: cls }); // #x is never anybody else's
-        if (o.t === 'identifier' && x.typeOf(x.text(o)) === undefined) {
+        if (p.t === 'private_property_identifier') return this.x.want(p, { type: this.cls }); // #x is never anybody else's
+        if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined) {
           // A module, a class, or a variable of the file: which one is known once all files are read.
-          return x.want(p, { ns: x.text(o), called });
+          return this.x.want(p, { ns: this.x.text(o), called });
         }
-        const t = valueType(o);
-        if (t) return x.want(p, { type: t, called });
-        return called ? x.want(p, { any: true }) : undefined;
+        const t = this.valueType(o);
+        if (t) return this.x.want(p, { type: t, called });
+        return called ? this.x.want(p, { any: true }) : undefined;
       }
       case 'nested_type_identifier':
-        if (field(n, 'module').t === 'identifier') x.use(field(n, 'module'));
-        else body(field(n, 'module'));
-        return x.want(field(n, 'name'), { ns: x.text(field(n, 'module')) });
+        if (field(n, 'module').t === 'identifier') this.x.use(field(n, 'module'));
+        else this.body(field(n, 'module'));
+        return this.x.want(field(n, 'name'), { ns: this.x.text(field(n, 'module')) });
       case 'function_declaration':
       case 'generator_function_declaration':
-        x.scope.set(x.text(field(n, 'name')));
-        return fnInner(n);
+        this.x.scope.set(this.x.text(field(n, 'name')));
+        return this.fnInner(n);
       case 'arrow_function':
       case 'function_expression':
       case 'generator_function':
       case 'method_definition':
-        return fnInner(n);
+        return this.fnInner(n);
       case 'statement_block':
       case 'for_statement':
       case 'for_in_statement':
       case 'switch_body':
-        return x.scoped(() => {
-          hoist(n);
+        return this.x.scoped(() => {
+          this.hoist(n);
           if (n.t === 'for_in_statement') {
-            body(field(n, 'right'));
-            pattern(field(n, 'left'));
-            return body(field(n, 'body'));
+            this.body(field(n, 'right'));
+            this.pattern(field(n, 'left'));
+            return this.body(field(n, 'body'));
           }
-          each(n, body);
+          each(n, (c) => this.body(c));
         });
       case 'catch_clause':
-        return x.scoped(() => {
-          pattern(field(n, 'parameter'));
-          body(field(n, 'body'));
+        return this.x.scoped(() => {
+          this.pattern(field(n, 'parameter'));
+          this.body(field(n, 'body'));
         });
       case 'variable_declarator': {
         const v = field(n, 'value'),
           ty = field(n, 'type');
-        if (ty) body(ty);
+        if (ty) this.body(ty);
         const id = field(n, 'name');
-        const r = req(v);
-        if (r && id.t === 'identifier') return void x.f.bind.set(x.text(id), { spec: str(r), name: null, node: r });
-        if (isFn(v) && id.t === 'identifier') x.scope.set(x.text(id));
-        if (v) body(v);
-        return pattern(id, typeOf(ty) || valueType(v));
+        const r = this.req(v);
+        if (r && id.t === 'identifier')
+          return void this.x.f.bind.set(this.x.text(id), { spec: this.str(r), name: null, node: r });
+        if (this.isFn(v) && id.t === 'identifier') this.x.scope.set(this.x.text(id));
+        if (v) this.body(v);
+        return this.pattern(id, this.typeOf(ty) || this.valueType(v));
       }
       case 'class_declaration':
       case 'class':
-        if (field(n, 'name')) x.scope.set(x.text(field(n, 'name')));
-        return x.scoped(() => {
-          typeParams(n);
+        if (field(n, 'name')) this.x.scope.set(this.x.text(field(n, 'name')));
+        return this.x.scoped(() => {
+          this.typeParams(n);
           each(n, (c) => {
-            if (c.f !== 'name' && c.f !== 'type_parameters') body(c);
+            if (c.f !== 'name' && c.f !== 'type_parameters') this.body(c);
           });
         });
       case 'type_alias_declaration':
       case 'interface_declaration':
       case 'enum_declaration':
-        return x.scoped(() => {
-          typeParams(n);
+        return this.x.scoped(() => {
+          this.typeParams(n);
           each(n, (c) => {
-            if (c.f !== 'name' && c.f !== 'type_parameters') body(c);
+            if (c.f !== 'name' && c.f !== 'type_parameters') this.body(c);
           });
         });
       case 'import_statement':
-        return imp(n);
+        return this.imp(n);
       case 'property_identifier':
       case 'private_property_identifier':
       case 'statement_identifier':
@@ -662,19 +721,19 @@ export function walkJavascript(root, x) {
       case 'jsx_self_closing_element':
       case 'jsx_closing_element':
         return each(n, (c) => {
-          if (c.f === 'name' && !/^[A-Z]/.test(x.text(c))) return;
-          body(c);
+          if (c.f === 'name' && !/^[A-Z]/.test(this.x.text(c))) return;
+          this.body(c);
         });
       case 'jsx_attribute':
-        return n.k.slice(1).forEach(body);
+        return n.k.slice(1).forEach((c) => this.body(c));
       case 'jsx_text':
         return;
       default:
-        each(n, body);
+        each(n, (c) => this.body(c));
     }
-  };
-  if (isScript) commentImports();
-  each(root, (n) => top(n));
-  if (x.f.dflt && x.f.top.has(x.f.dflt)) x.f.top.set('default', x.f.top.get(x.f.dflt));
-  for (const [a, n] of x.f.alias || []) if (x.f.top.has(n)) x.f.top.set(a, x.f.top.get(n));
+  }
+}
+
+export function walkJavascript(root, x) {
+  return new JavascriptWalk(x).run(root);
 }

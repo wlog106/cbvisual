@@ -6,34 +6,53 @@ import { SKIP, each, found } from './walk.js';
 const NOTHING = { k: [] };
 const OTHER = { other: true }; // a type known not to be a class of the repository
 const INNER = /^(detail|internal|impl)$/; // namespaces, though a class may be called that
-const SMART = /^(unique_ptr|shared_ptr|weak_ptr|optional|reference_wrapper|atomic)$/; // reached through with -> or *
+const SMART =
+  /^(unique_ptr|shared_ptr|weak_ptr|optional|reference_wrapper|atomic)$/; /** What the code of one file says, one kind of thing at a time. `x` keeps what it finds. */
+class CWalk {
+  constructor(x) {
+    this.x = x;
 
-export function walkC(root, x) {
-  const cpp = x.f.lang === 'cpp';
-  const levelOf = (n) => x.world.branches.level(x.f, x.f.ix.pos(n.s)[0]);
-  const nameType = (name, id) => {
-    const { syms } = x.table;
-    if (!(syms[x.f.types.get(name)]?.live > syms[id].live)) x.f.types.set(name, id);
-  };
+    this.cpp = this.x.f.lang === 'cpp';
+    this.NAMES = /^(identifier|field_identifier|type_identifier|qualified_identifier|destructor_name|operator_name)$/;
+    this.wrappers = new Set();
+
+    this.naming = null;
+    this.oldStyle = false;
+    this.path = ''; // of a::b::c, what was read already
+    this.isRooted = false;
+  }
+  run(root) {
+    this.top(root);
+  }
+
+  levelOf(n) {
+    return this.x.world.branches.level(this.x.f, this.x.f.ix.pos(n.s)[0]);
+  }
+
+  nameType(name, id) {
+    const { syms } = this.x.table;
+    if (!(syms[this.x.f.types.get(name)]?.live > syms[id].live)) this.x.f.types.set(name, id);
+  }
+
   /** Define a name. Of several definitions, the one in the #if branch that is compiled counts. */
-  const define = (name, kind, node, nameNode, owner = null, { special = false, ahead = false } = {}) => {
-    const { syms } = x.table;
-    const tops = owner ? [] : [x.f.top, x.space?.top].filter(Boolean);
+  define(name, kind, node, nameNode, owner = null, { special = false, ahead = false } = {}) {
+    const { syms } = this.x.table;
+    const tops = owner ? [] : [this.x.f.top, this.x.space?.top].filter(Boolean);
     const before = tops.map((top) => syms[top.get(name)]);
-    const id = x.def(name, kind, node, nameNode, owner);
+    const id = this.x.def(name, kind, node, nameNode, owner);
     const sym = syms[id];
     sym.special = special;
     sym.ahead = ahead;
-    sym.live = levelOf(node);
-    sym.lost = isLost(node);
-    sym.nested = Boolean(clsOf(x.scope));
+    sym.live = this.levelOf(node);
+    sym.lost = this.isLost(node);
+    sym.nested = Boolean(this.clsOf(this.x.scope));
     if (owner) return id;
     if (kind !== 'proto') {
-      if (!x.f.defs.has(name)) x.f.defs.set(name, []);
-      x.f.defs.get(name).push(id);
+      if (!this.x.f.defs.has(name)) this.x.f.defs.set(name, []);
+      this.x.f.defs.get(name).push(id);
     }
     const isType = kind === 'type' || kind === 'class';
-    if (isType) nameType(name, id);
+    if (isType) this.nameType(name, id);
     // A function and a struct of the same name are two things; the bare name means the function.
     // Nor does `template <> struct hash<Foo>` stand for hash.
     const stays = (old) =>
@@ -42,100 +61,110 @@ export function walkC(root, x) {
       (old.live > sym.live || (isType && old.kind === 'func') || (special && !old.special) || (ahead && !old.ahead));
     tops.forEach((top, i) => stays(before[i]) && top.set(name, before[i].id));
     // Namespaces mean nothing to macros. Other names stay with the file, unless that one is not compiled.
-    const first = syms[x.f.top.get(name)];
+    const first = syms[this.x.f.top.get(name)];
     if (
-      x.space &&
+      this.x.space &&
       first !== sym &&
       !stays(first) &&
       (kind === 'macro' ? first.kind === 'macro' : first.live === 0 && sym.live > 0)
     )
-      x.f.top.set(name, id);
+      this.x.f.top.set(name, id);
     return id;
-  };
+  }
 
-  const constants = (list, owner, scoped = false) => {
-    const outer = clsOf(x.scope.up);
-    const type = found(owner) ? x.table.syms[owner] : null;
+  constants(list, owner, scoped = false) {
+    const outer = this.clsOf(this.x.scope.up);
+    const type = found(owner) ? this.x.table.syms[owner] : null;
     // Reader::Status and Writer::Status are two
     if (type && outer && list.k.some((m) => m.t === 'enumerator')) type.key = `${outer}::${type.name}`;
     const name = type && (type.key || type.name);
     for (const m of list.k) {
       if (m.t !== 'enumerator') continue;
       const id = field(m, 'name');
-      const c = x.table.def(x.f, x.text(id), 'const', m, id, owner);
-      if (!scoped) x.f.top.set(x.text(id), c);
-      if (!scoped && !outer) x.space?.top.set(x.text(id), c);
-      if (name) x.member(name, x.text(id), c);
-      if (!scoped && outer) x.member(outer, x.text(id), c);
-      if (field(m, 'value')) body(field(m, 'value'));
+      const c = this.x.table.def(this.x.f, this.x.text(id), 'const', m, id, owner);
+      if (!scoped) this.x.f.top.set(this.x.text(id), c);
+      if (!scoped && !outer) this.x.space?.top.set(this.x.text(id), c);
+      if (name) this.x.member(name, this.x.text(id), c);
+      if (!scoped && outer) this.x.member(outer, this.x.text(id), c);
+      if (field(m, 'value')) this.body(field(m, 'value'));
     }
-  };
+  }
+
   /** The body of a function that did not parse: what looks like a global there is a local. */
-  const isLost = (n) => {
+  isLost(n) {
     for (let q = n.p; q; q = q.p) if (q.t === 'ERROR') return true;
     return false;
-  };
-  const isNamedByMacro = (name) => /^[A-Z_\d]+$/.test(name) && x.world.defined.names.has(name);
-  const NAMES = /^(identifier|field_identifier|type_identifier|qualified_identifier|destructor_name|operator_name)$/;
-  const declName = (n) => {
-    while (n && !NAMES.test(n.t)) n = field(n, 'declarator') || n.k.find((c) => /declarator$|identifier$/.test(c.t)) || null;
-    return (n && wrapped(n)) || n;
-  };
+  }
+
+  isNamedByMacro(name) {
+    return /^[A-Z_\d]+$/.test(name) && this.x.world.defined.names.has(name);
+  }
+
+  declName(n) {
+    while (n && !this.NAMES.test(n.t)) n = field(n, 'declarator') || n.k.find((c) => /declarator$|identifier$/.test(c.t)) || null;
+    return (n && this.wrapped(n)) || n;
+  }
+
   /**
    * The name inside `int PRIV(name)(int a)`, `typedef int GIT_CALLBACK(name)(void)` or
    * `extern int (name)(void)`, which the grammar takes for a function that returns a function.
    */
-  const wrapped = (n) => {
+  wrapped(n) {
     const p = n.p;
-    if (p?.t !== 'function_declarator' || (p.p.t !== 'function_declarator' && !isNamedByMacro(x.text(n)))) return null;
+    if (p?.t !== 'function_declarator' || (p.p.t !== 'function_declarator' && !this.isNamedByMacro(this.x.text(n)))) return null;
     const list = field(p, 'parameters')?.k || [];
     if (list.length !== 1 || list[0].k.length !== 1 || list[0].k[0].t !== 'type_identifier') return null;
-    if (isNamedByMacro(x.text(n)) && !wrappers.has(n.s)) {
-      wrappers.add(n.s);
-      x.want(n);
+    if (this.isNamedByMacro(this.x.text(n)) && !this.wrappers.has(n.s)) {
+      this.wrappers.add(n.s);
+      this.x.want(n);
     }
     return list[0].k[0];
-  };
-  const wrappers = new Set(); // where macros such as PRIV were noted already
-  const isFunc = (n) => {
+  }
+  // where macros such as PRIV were noted already
+  isFunc(n) {
     while (n) {
       if (n.t === 'function_declarator') {
         const inner = field(n, 'declarator');
-        return n.p.t !== 'function_declarator' && inner && NAMES.test(inner.t) && wrapped(inner) ? null : n;
+        return n.p.t !== 'function_declarator' && inner && this.NAMES.test(inner.t) && this.wrapped(inner) ? null : n;
       }
       n = field(n, 'declarator') || (/declarator$/.test(n.t) ? n.k.find((c) => /declarator$/.test(c.t)) : null);
     }
     return null;
-  };
+  }
+
   /** `int (*f)(void)` is a variable, `int (f)(void)` a function that no macro may replace. */
-  const isPointer = (fd) => {
+  isPointer(fd) {
     const d = field(fd, 'declarator');
     return d?.t === 'parenthesized_declarator' && d.k[0]?.t !== 'identifier';
-  };
-  const isStatic = (n) => n.k.some((c) => c.t === 'storage_class_specifier' && x.text(c) === 'static');
+  }
+
+  isStatic(n) {
+    return n.k.some((c) => c.t === 'storage_class_specifier' && this.x.text(c) === 'static');
+  }
+
   // ---- types, in the form of World.typeOf (C++ only: C has no methods to find) ----
-  const typeOf = (t) => {
+  typeOf(t) {
     if (!t) return null;
     switch (t.t) {
       case 'type_identifier': {
-        const own = x.scope.get(`<${x.text(t)}>`); // a type parameter, or a type of this function
-        return own === undefined ? x.text(t) : own;
+        const own = this.x.scope.get(`<${this.x.text(t)}>`); // a type parameter, or a type of this function
+        return own === undefined ? this.x.text(t) : own;
       }
       case 'struct_specifier':
       case 'union_specifier':
       case 'class_specifier':
-        return x.text(field(t, 'name')) || null;
+        return this.x.text(field(t, 'name')) || null;
       case 'type_descriptor':
-        return typeOf(field(t, 'type'));
+        return this.typeOf(field(t, 'type'));
       case 'template_type': {
         const first = field(t, 'arguments')?.k[0];
-        return SMART.test(x.text(field(t, 'name'))) ? typeOf(first) : x.text(field(t, 'name'));
+        return SMART.test(this.x.text(field(t, 'name'))) ? this.typeOf(first) : this.x.text(field(t, 'name'));
       }
       case 'qualified_identifier': {
         const inner = field(t, 'name');
-        const scope = x.text(field(t, 'scope'));
-        if (inner?.t === 'template_type' && SMART.test(x.text(field(inner, 'name')))) return typeOf(inner);
-        return scope === 'std' ? OTHER : `${scope}::${x.text(inner).replace(/<[\s\S]*$/, '')}`;
+        const scope = this.x.text(field(t, 'scope'));
+        if (inner?.t === 'template_type' && SMART.test(this.x.text(field(inner, 'name')))) return this.typeOf(inner);
+        return scope === 'std' ? OTHER : `${scope}::${this.x.text(inner).replace(/<[\s\S]*$/, '')}`;
       }
       case 'primitive_type':
       case 'sized_type_specifier':
@@ -143,46 +172,52 @@ export function walkC(root, x) {
       default:
         return null; // auto
     }
-  };
-  const typeName = (n) => typeOf(field(n, 'type'));
-  const valueType = (v) => {
-    if (!v || !cpp) return null;
+  }
+
+  typeName(n) {
+    return this.typeOf(field(n, 'type'));
+  }
+
+  valueType(v) {
+    if (!v || !this.cpp) return null;
     switch (v.t) {
       case 'this':
-        return clsOf(x.scope);
+        return this.clsOf(this.x.scope);
       case 'identifier': {
-        const t = x.typeOf(x.text(v));
+        const t = this.x.typeOf(this.x.text(v));
         if (t !== undefined) return t;
-        const cls = clsOf(x.scope);
-        return cls ? { in: cls, field: x.text(v) } : { var: x.text(v) };
+        const cls = this.clsOf(this.x.scope);
+        return cls ? { in: cls, field: this.x.text(v) } : { var: this.x.text(v) };
       }
       case 'field_expression': {
-        const t = valueType(field(v, 'argument'));
-        return t && { in: t, field: x.text(field(v, 'field')) };
+        const t = this.valueType(field(v, 'argument'));
+        return t && { in: t, field: this.x.text(field(v, 'field')) };
       }
       case 'pointer_expression':
       case 'parenthesized_expression':
-        return valueType(v.k.at(-1));
+        return this.valueType(v.k.at(-1));
       case 'new_expression':
       case 'cast_expression':
       case 'compound_literal_expression':
-        return typeOf(field(v, 'type'));
+        return this.typeOf(field(v, 'type'));
       case 'call_expression': {
         const fn = field(v, 'function');
-        const cls = clsOf(x.scope);
-        const name = x.text(fn);
+        const cls = this.clsOf(this.x.scope);
+        const name = this.x.text(fn);
         if (fn.t === 'identifier') return cls ? { call: { in: cls, field: name }, or: { call: name } } : { call: name };
         if (fn.t === 'template_function')
-          return /_cast$|^make_(unique|shared)$/.test(x.text(field(fn, 'name'))) ? typeOf(field(fn, 'arguments')?.k[0]) : null;
+          return /_cast$|^make_(unique|shared)$/.test(this.x.text(field(fn, 'name')))
+            ? this.typeOf(field(fn, 'arguments')?.k[0])
+            : null;
         if (fn.t === 'qualified_identifier') {
           const f = field(fn, 'name');
-          if (f?.t === 'template_function' && /^make_(unique|shared)$/.test(x.text(field(f, 'name'))))
-            return typeOf(field(f, 'arguments')?.k[0]);
-          return { call: { in: x.text(field(fn, 'scope')), field: x.text(f) }, or: { call: name } };
+          if (f?.t === 'template_function' && /^make_(unique|shared)$/.test(this.x.text(field(f, 'name'))))
+            return this.typeOf(field(f, 'arguments')?.k[0]);
+          return { call: { in: this.x.text(field(fn, 'scope')), field: this.x.text(f) }, or: { call: name } };
         }
         if (fn.t !== 'field_expression') return null;
-        const t = valueType(field(fn, 'argument'));
-        return t && { call: { in: t, field: x.text(field(fn, 'field')) } };
+        const t = this.valueType(field(fn, 'argument'));
+        return t && { call: { in: t, field: this.x.text(field(fn, 'field')) } };
       }
       case 'string_literal':
       case 'number_literal':
@@ -191,73 +226,78 @@ export function walkC(root, x) {
       default:
         return null;
     }
-  };
+  }
+
   /** How many arguments a call gives, when this node is what is called. */
-  const argsOf = (n) => {
+  argsOf(n) {
     let top = n;
     while (/^(qualified_identifier|template_function|field_expression)$/.test(top.p?.t) && top.p.k.at(-1) === top) top = top.p;
-    return cpp && top.p?.t === 'call_expression' && top.p.k[0] === top ? field(top.p, 'arguments')?.k.length : undefined;
-  };
-  const noteArity = (id, owner, name, fd) => {
-    const list = (field(fd, 'parameters')?.k || []).filter((p) => /parameter/.test(p.t) && x.text(p) !== 'void');
-    const open = /\.\.\./.test(x.text(field(fd, 'parameters')));
-    x.overload(owner, name, id, list.filter((p) => p.t === 'parameter_declaration').length, open ? Infinity : list.length);
-  };
+    return this.cpp && top.p?.t === 'call_expression' && top.p.k[0] === top ? field(top.p, 'arguments')?.k.length : undefined;
+  }
+
+  noteArity(id, owner, name, fd) {
+    const list = (field(fd, 'parameters')?.k || []).filter((p) => /parameter/.test(p.t) && this.x.text(p) !== 'void');
+    const open = /\.\.\./.test(this.x.text(field(fd, 'parameters')));
+    this.x.overload(owner, name, id, list.filter((p) => p.t === 'parameter_declaration').length, open ? Infinity : list.length);
+  }
+
   /** The names in auto& [key, value] */
-  const bound = (d) => {
+  bound(d) {
     while (d && d.t !== 'structured_binding_declarator') d = d.k.find((c) => /declarator$/.test(c.t));
     return (d || NOTHING).k.filter((c) => c.t === 'identifier');
-  };
-  const parameters = (list) => {
+  }
+
+  parameters(list) {
     for (const p of (list || NOTHING).k) {
-      const d = declName(field(p, 'declarator'));
-      if (d) x.scope.set(x.text(d), typeName(p) || OTHER);
+      const d = this.declName(field(p, 'declarator'));
+      if (d) this.x.scope.set(this.x.text(d), this.typeName(p) || OTHER);
     }
-  };
-  const locals = (n) => {
+  }
+
+  locals(n) {
     for (const d of fields(n, 'declarator')) {
-      const several = bound(d);
-      for (const id of several) x.scope.set(x.text(id), null);
+      const several = this.bound(d);
+      for (const id of several) this.x.scope.set(this.x.text(id), null);
       if (several.length) continue;
-      const id = declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
+      const id = this.declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
       const v = d.t === 'init_declarator' ? field(d, 'value') : null;
-      if (id) x.scope.set(x.text(id), typeName(n) || valueType(v));
+      if (id) this.x.scope.set(this.x.text(id), this.typeName(n) || this.valueType(v));
     }
-  };
+  }
 
   /** TEST_F(Fixture, Name) { }: the two names, unless a file really has a function called that. */
-  const gtest = (fd, id) => {
+  gtest(fd, id) {
     const list = field(fd, 'parameters')?.k || [];
-    return cpp && /^(TYPED_)?TEST(_F|_P)?$/.test(x.text(id)) && list.length === 2 && list.every((p) => p.k.length === 1)
+    return this.cpp && /^(TYPED_)?TEST(_F|_P)?$/.test(this.x.text(id)) && list.length === 2 && list.every((p) => p.k.length === 1)
       ? [id, ...list]
       : null;
-  };
-  const testBody = (n, word, fixture, test) => {
-    const macro = x.text(word);
-    if (x.world.defined.names.has(macro)) x.want(word);
-    const sym = define(`${x.text(fixture)}.${x.text(test)}`, 'func', n, fixture);
+  }
+
+  testBody(n, word, fixture, test) {
+    const macro = this.x.text(word);
+    if (this.x.world.defined.names.has(macro)) this.x.want(word);
+    const sym = this.define(`${this.x.text(fixture)}.${this.x.text(test)}`, 'func', n, fixture);
     // Some repositories have a TEST of their own, whose first name is the class.
-    const own = x.f.top.get(x.text(fixture));
-    const isClass = macro !== 'TEST' || (own !== undefined && /^(class|type)$/.test(x.table.syms[own].kind)); // the body is a method of a class made from the fixture
-    x.within(sym, () =>
-      x.scoped(() => {
+    const own = this.x.f.top.get(this.x.text(fixture));
+    const isClass = macro !== 'TEST' || (own !== undefined && /^(class|type)$/.test(this.x.table.syms[own].kind)); // the body is a method of a class made from the fixture
+    this.x.within(sym, () =>
+      this.x.scoped(() => {
         if (isClass) {
-          x.want(fixture, { tag: true });
-          x.scope.cls = x.text(fixture);
+          this.x.want(fixture, { tag: true });
+          this.x.scope.cls = this.x.text(fixture);
         }
-        body(field(n, 'body'));
+        this.body(field(n, 'body'));
       }),
     );
-  };
-
-  let naming = null; // the name being defined is not a use of it
-  const func = (n, owner) => {
-    const fd = isFunc(field(n, 'declarator')),
-      id = fd && declName(fd);
-    if (!id) return each(n, body);
-    const test = gtest(fd, id);
-    if (test) return testBody(n, ...test);
-    let name = x.text(id),
+  }
+  // the name being defined is not a use of it
+  func(n, owner) {
+    const fd = this.isFunc(field(n, 'declarator')),
+      id = fd && this.declName(fd);
+    if (!id) return each(n, (c) => this.body(c));
+    const test = this.gtest(fd, id);
+    if (test) return this.testBody(n, ...test);
+    let name = this.x.text(id),
       own = owner,
       at = id;
     if (id.t === 'qualified_identifier') {
@@ -265,226 +305,237 @@ export function walkC(root, x) {
       const scope = [];
       while (q.t === 'qualified_identifier') {
         const s = field(q, 'scope');
-        if (s) scope.push(x.text(s).replace(/<[\s\S]*$/, '')); // void List<T>::push(T t)
+        if (s) scope.push(this.x.text(s).replace(/<[\s\S]*$/, '')); // void List<T>::push(T t)
         q = field(q, 'name');
       }
-      own = (cpp && scope.pop()) || owner; // C has no A::b; an unknown word before the type looks like one
-      name = x.text(q);
+      own = (this.cpp && scope.pop()) || owner; // C has no A::b; an unknown word before the type looks like one
+      name = this.x.text(q);
       at = q;
     }
 
     const ext = n.p.t === 'template_declaration' ? n.p : n;
-    const sym = define(name, own ? 'method' : 'func', ext, at, own, { special: at.p?.t === 'template_function' });
+    const sym = this.define(name, own ? 'method' : 'func', ext, at, own, { special: at.p?.t === 'template_function' });
 
-    if (cpp) {
-      noteArity(sym, own, name, fd);
-      x.f.returns.set(`${own || ''}.${name}`, typeName(n));
+    if (this.cpp) {
+      this.noteArity(sym, own, name, fd);
+      this.x.f.returns.set(`${own || ''}.${name}`, this.typeName(n));
     }
-    naming = id;
-    if (isStatic(n) && !own) x.f.priv.add(name);
-    x.within(sym, () =>
-      x.scoped(() => {
-        x.scope.cls = own;
+    this.naming = id;
+    if (this.isStatic(n) && !own) this.x.f.priv.add(name);
+    this.x.within(sym, () =>
+      this.x.scoped(() => {
+        this.x.scope.cls = own;
         for (const c of n.k)
           if (c.f !== 'body' && c.t !== 'field_initializer_list') {
-            if (c.t !== 'storage_class_specifier') body(c);
+            if (c.t !== 'storage_class_specifier') this.body(c);
           }
-        parameters(field(fd, 'parameters'));
+        this.parameters(field(fd, 'parameters'));
         const b = field(n, 'body');
-        if (b) body(b);
-        for (const c of n.k) if (c.t === 'field_initializer_list') body(c);
+        if (b) this.body(b);
+        for (const c of n.k) if (c.t === 'field_initializer_list') this.body(c);
       }),
     );
-  };
+  }
+
   /** friend void swap(Buffer& a, Buffer& b) { }: found by what it is given, not by its name alone. */
-  const befriend = (n, id) => {
-    const at = declName(isFunc(field(n, 'declarator')));
-    if (at?.t !== 'identifier') return each(n, body);
-    const sym = x.table.def(x.f, x.text(at), 'func', n, at, id);
-    x.table.syms[sym].space = x.space?.path || '';
-    x.f.friends.push({ id: sym, name: x.text(at), cls: id, s: n.p.p.s, e: n.p.p.e });
-    naming = at;
-    return x.within(sym, () =>
-      x.scoped(() => {
-        for (const c of n.k) if (c.f !== 'body' && c.t !== 'storage_class_specifier') body(c);
-        parameters(field(isFunc(field(n, 'declarator')), 'parameters'));
-        body(field(n, 'body'));
+  befriend(n, id) {
+    const at = this.declName(this.isFunc(field(n, 'declarator')));
+    if (at?.t !== 'identifier') return each(n, (c) => this.body(c));
+    const sym = this.x.table.def(this.x.f, this.x.text(at), 'func', n, at, id);
+    this.x.table.syms[sym].space = this.x.space?.path || '';
+    this.x.f.friends.push({ id: sym, name: this.x.text(at), cls: id, s: n.p.p.s, e: n.p.p.e });
+    this.naming = at;
+    return this.x.within(sym, () =>
+      this.x.scoped(() => {
+        for (const c of n.k) if (c.f !== 'body' && c.t !== 'storage_class_specifier') this.body(c);
+        this.parameters(field(this.isFunc(field(n, 'declarator')), 'parameters'));
+        this.body(field(n, 'body'));
       }),
     );
-  };
+  }
+
   /** A method that a class declares. Its body, if it has one, is somewhere else. */
-  const announce = (m, d, id, owner) => {
-    const s = x.def(x.text(id), /=\s*0\s*;?\s*$/.test(x.text(m)) ? 'method' : 'proto', m, id, owner);
-    noteArity(s, owner, x.text(id), isFunc(d));
-    x.f.returns.set(`${owner}.${x.text(id)}`, typeName(m));
-  };
-  const nestedType = (t, extent, owner) => {
-    const inner = typeBody(t, extent);
-    if (found(inner)) x.member(owner, x.table.syms[inner].name, inner);
-  };
-  const typeBody = (n, extent, alias) => {
+  announce(m, d, id, owner) {
+    const s = this.x.def(this.x.text(id), /=\s*0\s*;?\s*$/.test(this.x.text(m)) ? 'method' : 'proto', m, id, owner);
+    this.noteArity(s, owner, this.x.text(id), this.isFunc(d));
+    this.x.f.returns.set(`${owner}.${this.x.text(id)}`, this.typeName(m));
+  }
+
+  nestedType(t, extent, owner) {
+    const inner = this.typeBody(t, extent);
+    if (found(inner)) this.x.member(owner, this.x.table.syms[inner].name, inner);
+  }
+
+  typeBody(n, extent, alias) {
     let nm = field(n, 'name') || alias;
     const b = field(n, 'body');
     let outer = null; // struct Store::Writer { }, which the class Store only announced
     while (nm?.t === 'qualified_identifier' && field(nm, 'name')) {
       const s = field(nm, 'scope');
-      if (s) outer = x.text(s);
+      if (s) outer = this.x.text(s);
       nm = field(nm, 'name');
     }
-    if (!b && nm && extent.t === 'template_declaration' && !x.scope.cls) {
+    if (!b && nm && extent.t === 'template_declaration' && !this.x.scope.cls) {
       // Its only body may be that of special cases: template <class T> struct hash;
-      define(x.text(nm), n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { ahead: true });
+      this.define(this.x.text(nm), n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { ahead: true });
       return -1;
     }
-    if (b && !nm && n.t === 'enum_specifier') constants(b, -1);
+    if (b && !nm && n.t === 'enum_specifier') this.constants(b, -1);
     if (!b || !nm) return -1;
-    const name = x.text(nm.t === 'template_type' ? nm.k[0] : nm);
+    const name = this.x.text(nm.t === 'template_type' ? nm.k[0] : nm);
     const isSpecial = nm.t === 'template_type'; // template <> struct hash<Foo>
-    const id = define(name, n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { special: isSpecial });
-    if (isSpecial) x.within(id, () => typeArguments(nm));
+    const id = this.define(name, n.t === 'class_specifier' ? 'class' : 'type', extent, nm, null, { special: isSpecial });
+    if (isSpecial) this.x.within(id, () => this.typeArguments(nm));
     if (outer) {
-      x.member(outer, name, id);
-      x.table.syms[id].recv = outer;
+      this.x.member(outer, name, id);
+      this.x.table.syms[id].recv = outer;
     }
     if (alias) {
-      x.f.top.set(x.text(alias), id);
-      nameType(x.text(alias), id);
+      this.x.f.top.set(this.x.text(alias), id);
+      this.nameType(this.x.text(alias), id);
     }
     const base = child(n, 'base_class_clause');
-    if (base && !(isSpecial && x.f.bases.has(name)))
-      x.f.bases.set(
+    if (base && !(isSpecial && this.x.f.bases.has(name)))
+      this.x.f.bases.set(
         name,
-        base.k.filter((c) => /identifier|template_type/.test(c.t)).map((c) => x.text(c).replace(/<[\s\S]*$/, '')),
+        base.k.filter((c) => /identifier|template_type/.test(c.t)).map((c) => this.x.text(c).replace(/<[\s\S]*$/, '')),
       );
-    x.within(id, () =>
-      x.scoped(() => {
-        x.scope.cls = name;
-        if (base) each(base, body);
-        constants(b, id, /^enum\s+(class|struct)\b/.test(x.text(n)));
+    this.x.within(id, () =>
+      this.x.scoped(() => {
+        this.x.scope.cls = name;
+        if (base) each(base, (c) => this.body(c));
+        this.constants(b, id, /^enum\s+(class|struct)\b/.test(this.x.text(n)));
         for (const m of b.k) {
           if (m.t === 'enumerator') continue;
           const friend = m.t === 'friend_declaration' && child(m, 'function_definition');
-          if (friend) befriend(friend, id);
-          else if (m.t === 'function_definition') func(m, name);
-          else if (/^(alias_declaration|type_definition)$/.test(m.t)) top(m, name);
+          if (friend) this.befriend(friend, id);
+          else if (m.t === 'function_definition') this.func(m, name);
+          else if (/^(alias_declaration|type_definition)$/.test(m.t)) this.top(m, name);
           else if (m.t === 'template_declaration') {
             const inner = m.k.find((c) =>
               /^(function_definition|alias_declaration|(field_)?declaration|(class|struct|union)_specifier)$/.test(c.t),
             );
-            x.scoped(() => {
-              typeParams(m);
-              each(field(m, 'parameters') || NOTHING, body);
-              if (inner?.t === 'function_definition') func(inner, name);
-              else if (inner?.t === 'alias_declaration') top(inner, name);
+            this.x.scoped(() => {
+              this.typeParams(m);
+              each(field(m, 'parameters') || NOTHING, (c) => this.body(c));
+              if (inner?.t === 'function_definition') this.func(inner, name);
+              else if (inner?.t === 'alias_declaration') this.top(inner, name);
               else if (/declaration$/.test(inner?.t)) {
-                for (const d of fields(inner, 'declarator')) if (isFunc(d) && declName(d)) announce(inner, d, declName(d), name);
-              } else if (inner) nestedType(inner, m, name);
+                for (const d of fields(inner, 'declarator'))
+                  if (this.isFunc(d) && this.declName(d)) this.announce(inner, d, this.declName(d), name);
+              } else if (inner) this.nestedType(inner, m, name);
             });
           } else if (m.t === 'field_declaration') {
-            const ty = typeName(m);
+            const ty = this.typeName(m);
             // static const int kMax = 3; is a constant that every object shares, not a field of each.
-            const isShared = cpp && /^(?=[^=;({]*\bstatic\b)[^=;({]*\bconst(expr)?\b/.test(x.text(m));
+            const isShared = this.cpp && /^(?=[^=;({]*\bstatic\b)[^=;({]*\bconst(expr)?\b/.test(this.x.text(m));
             for (const d of fields(m, 'declarator')) {
-              const i = declName(d);
+              const i = this.declName(d);
               if (!i) continue;
               // In C these are fields that point to functions.
-              const fd = isFunc(d);
-              if (cpp && fd && !isPointer(fd)) announce(m, d, i, name);
+              const fd = this.isFunc(d);
+              if (this.cpp && fd && !this.isPointer(fd)) this.announce(m, d, i, name);
               else {
-                x.f.fieldTypes.set(`${name}.${x.text(i)}`, ty || OTHER);
+                this.x.f.fieldTypes.set(`${name}.${this.x.text(i)}`, ty || OTHER);
                 if (isShared && !fd && i.t === 'field_identifier')
-                  x.member(name, x.text(i), x.table.def(x.f, x.text(i), 'const', m, i, id));
+                  this.x.member(name, this.x.text(i), this.x.table.def(this.x.f, this.x.text(i), 'const', m, i, id));
               }
             }
             const t = field(m, 'type');
             if (t) {
-              if (/_specifier$/.test(t.t) && field(t, 'body')) nestedType(t, t, name);
-              else body(t);
+              if (/_specifier$/.test(t.t) && field(t, 'body')) this.nestedType(t, t, name);
+              else this.body(t);
             }
-            for (const d of fields(m, 'declarator')) body(d);
-            for (const v of fields(m, 'default_value')) body(v);
-          } else body(m);
+            for (const d of fields(m, 'declarator')) this.body(d);
+            for (const v of fields(m, 'default_value')) this.body(v);
+          } else this.body(m);
         }
       }),
     );
     return id;
-  };
-  const macro = (n) => {
+  }
+
+  macro(n) {
     // Read from the text: in a macro of many lines the parser may take another word for the name.
-    const [head, word] = /^\s*#\s*define\s+(\w+)/.exec(x.f.src.slice(n.s, n.s + 300)) || [];
+    const [head, word] = /^\s*#\s*define\s+(\w+)/.exec(this.x.f.src.slice(n.s, n.s + 300)) || [];
     if (!word) return;
     const id = { s: n.s + head.length - word.length, e: n.s + head.length };
-    if (/^(const|inline|static|extern|volatile|register|restrict|signed|void|int|bool|true|false)$/.test(x.text(id))) return; // for old compilers
+    if (/^(const|inline|static|extern|volatile|register|restrict|signed|void|int|bool|true|false)$/.test(this.x.text(id))) return; // for old compilers
     const v = field(n, 'value');
-    const first = x.f.src.slice(n.p.s, n.p.s + 200);
+    const first = this.x.f.src.slice(n.p.s, n.p.s + 200);
     const guard =
-      !v && n.p.e - n.p.s > x.f.src.length / 2 && /^\s*#\s*(?:ifndef\s+|if\s+!\s*defined\s*\(?\s*)(\w+)/.exec(first)?.[1];
-    if (v || n.t === 'preproc_function_def' || guard !== x.text(id)) define(x.text(id), 'macro', n, id);
-  };
-  const typeParams = (n) => {
+      !v && n.p.e - n.p.s > this.x.f.src.length / 2 && /^\s*#\s*(?:ifndef\s+|if\s+!\s*defined\s*\(?\s*)(\w+)/.exec(first)?.[1];
+    if (v || n.t === 'preproc_function_def' || guard !== this.x.text(id)) this.define(this.x.text(id), 'macro', n, id);
+  }
+
+  typeParams(n) {
     for (const list of (field(n, 'parameters') || NOTHING).k)
       if (list.t === 'template_template_parameter_declaration')
-        for (const p of list.k) if (p.t.includes('type_parameter')) x.scope.set(`<${x.text(p.k.at(-1))}>`, OTHER);
+        for (const p of list.k) if (p.t.includes('type_parameter')) this.x.scope.set(`<${this.x.text(p.k.at(-1))}>`, OTHER);
     for (const p of (field(n, 'parameters') || NOTHING).k) {
       const isType = p.t.includes('type_parameter');
-      const id = isType ? p.k.find((c) => c.t === 'type_identifier' && c.f !== 'default_type') : declName(field(p, 'declarator'));
-      if (id) x.scope.set(isType ? `<${x.text(id)}>` : x.text(id), OTHER);
+      const id = isType
+        ? p.k.find((c) => c.t === 'type_identifier' && c.f !== 'default_type')
+        : this.declName(field(p, 'declarator'));
+      if (id) this.x.scope.set(isType ? `<${this.x.text(id)}>` : this.x.text(id), OTHER);
     }
     // Conditions were hidden from the parser. Here it is known what their names mean.
     const { s, e } = field(n, 'parameters') || n;
-    for (const h of x.f.hidden || []) {
-      if (h.s < s || h.s >= e || x.scope.get(`<${h.name}>`) !== undefined || x.scope.get(h.name) !== undefined) continue;
-      x.want({ s: h.s, e: h.s + h.name.length }, h.ns ? { ns: h.ns } : { tag: true, within: classes() }, h.name);
+    for (const h of this.x.f.hidden || []) {
+      if (h.s < s || h.s >= e || this.x.scope.get(`<${h.name}>`) !== undefined || this.x.scope.get(h.name) !== undefined)
+        continue;
+      this.x.want({ s: h.s, e: h.s + h.name.length }, h.ns ? { ns: h.ns } : { tag: true, within: this.classes() }, h.name);
     }
-  };
+  }
+
   /** Another name for a type. In a class it is a member: several may have an `iterator`. */
-  const alias = (name, kind, n, id, owner, type) => {
-    const s = define(name, kind, n, id, owner);
-    if (owner) x.table.syms[s].key = `${owner}::${name}`;
-    if (cpp && type) x.f.sameAs.set(owner ? `${owner}::${name}` : name, type);
+  alias(name, kind, n, id, owner, type) {
+    const s = this.define(name, kind, n, id, owner);
+    if (owner) this.x.table.syms[s].key = `${owner}::${name}`;
+    if (this.cpp && type) this.x.f.sameAs.set(owner ? `${owner}::${name}` : name, type);
     return s;
-  };
-  let oldStyle = false; // reading the parameters of int f(a, b) int a; char *b; { }
-  const top = (n, owner = null) => {
-    if (oldStyle && n.t === 'declaration') return each(n, (c) => c.f === 'type' && body(c));
-    oldStyle = false;
+  }
+  // reading the parameters of int f(a, b) int a; char *b; { }
+  top(n, owner = null) {
+    if (this.oldStyle && n.t === 'declaration') return each(n, (c) => c.f === 'type' && this.body(c));
+    this.oldStyle = false;
     switch (n.t) {
       case 'preproc_include': {
         const p = field(n, 'path');
         if (!p) return;
-        const spec = x.text(p).replace(/^["<]|[">]$/g, '');
-        return void x.f.star.push({ spec, node: p, live: levelOf(n) });
+        const spec = this.x.text(p).replace(/^["<]|[">]$/g, '');
+        return void this.x.f.star.push({ spec, node: p, live: this.levelOf(n) });
       }
       case 'preproc_def':
       case 'preproc_function_def':
-        return macro(n);
+        return this.macro(n);
       case 'function_definition':
-        return func(n, null);
+        return this.func(n, null);
       case 'using_declaration': {
         const q = n.k.find((c) => c.t === 'qualified_identifier');
-        if (q && x.text(field(q, 'scope')) === 'std')
-          x.f.library.add(x.text(field(q, 'name'))); // using std::swap
+        if (q && this.x.text(field(q, 'scope')) === 'std')
+          this.x.f.library.add(this.x.text(field(q, 'name'))); // using std::swap
         else if (q) {
-          x.f.used.set(x.text(field(q, 'name')), x.text(field(q, 'scope')));
-          body(q);
+          this.x.f.used.set(this.x.text(field(q, 'name')), this.x.text(field(q, 'scope')));
+          this.body(q);
         }
         return;
       }
       case 'namespace_alias_definition': {
         const [i, to] = n.k; // namespace fs = std::filesystem;
-        if (i && to) x.f.spaceAlias.set(x.text(i), x.text(to));
+        if (i && to) this.x.f.spaceAlias.set(this.x.text(i), this.x.text(to));
         return;
       }
       case 'namespace_definition': {
         const i = field(n, 'name');
-        const names = i ? x.text(i).split('::') : [];
-        for (const s of names) x.world.namespaces.add(s);
-        return x.inSpace(names.at(-1) || '', () => each(n, (c) => top(c)));
+        const names = i ? this.x.text(i).split('::') : [];
+        for (const s of names) this.x.world.namespaces.add(s);
+        return this.x.inSpace(names.at(-1) || '', () => each(n, (c) => this.top(c)));
       }
       case 'template_declaration':
-        return x.scoped(() => {
-          typeParams(n);
-          each(n, (c) => top(c));
+        return this.x.scoped(() => {
+          this.typeParams(n);
+          each(n, (c) => this.top(c));
         });
       case 'linkage_specification':
       case 'declaration_list':
@@ -494,28 +545,29 @@ export function walkC(root, x) {
       case 'preproc_elif':
       case 'translation_unit':
       case 'ERROR':
-        return each(n, (c) => top(c));
+        return each(n, (c) => this.top(c));
       case 'type_definition': {
         const t = field(n, 'type'),
           names = fields(n, 'declarator');
         if (t && /_specifier$/.test(t.t) && field(t, 'body')) {
           const a = names.find((d) => d.t === 'type_identifier');
-          const s = typeBody(t, n, a);
-          if (owner && found(s) && a) x.member(owner, x.text(a), s);
+          const s = this.typeBody(t, n, a);
+          if (owner && found(s) && a) this.x.member(owner, this.x.text(a), s);
           return;
         }
         // `typedef struct x x;` only announces a type whose body is elsewhere.
-        const ahead = t && /_specifier$/.test(t.t) && names.length === 1 && x.text(field(t, 'name')) === x.text(names[0]);
+        const ahead =
+          t && /_specifier$/.test(t.t) && names.length === 1 && this.x.text(field(t, 'name')) === this.x.text(names[0]);
         for (const d of names) {
-          const i = declName(d);
+          const i = this.declName(d);
           if (i) {
             const s = ahead
-              ? define(x.text(i), 'proto', n, i)
-              : alias(x.text(i), 'type', n, i, owner, isFunc(d) ? null : typeOf(t));
-            naming = i;
-            x.within(s, () => {
-              if (t) body(t);
-              body(d);
+              ? this.define(this.x.text(i), 'proto', n, i)
+              : this.alias(this.x.text(i), 'type', n, i, owner, this.isFunc(d) ? null : this.typeOf(t));
+            this.naming = i;
+            this.x.within(s, () => {
+              if (t) this.body(t);
+              this.body(d);
             });
           }
         }
@@ -525,47 +577,47 @@ export function walkC(root, x) {
       case 'union_specifier':
       case 'enum_specifier':
       case 'class_specifier':
-        return void typeBody(n, n.p.t === 'declaration' || n.p.t === 'template_declaration' ? n.p : n);
+        return void this.typeBody(n, n.p.t === 'declaration' || n.p.t === 'template_declaration' ? n.p : n);
       case 'alias_declaration': {
         const i = field(n, 'name');
-        const s = alias(x.text(i), 'type', n, i, owner, typeOf(field(n, 'type')));
-        x.within(s, () => body(field(n, 'type')));
+        const s = this.alias(this.x.text(i), 'type', n, i, owner, this.typeOf(field(n, 'type')));
+        this.x.within(s, () => this.body(field(n, 'type')));
         return;
       }
       case 'declaration': {
         const t = field(n, 'type');
-        if (t && /_specifier$/.test(t.t) && field(t, 'body')) typeBody(t, t);
-        else if (t) body(t);
-        const ext = n.k.some((c) => c.t === 'storage_class_specifier' && x.text(c) === 'extern');
+        if (t && /_specifier$/.test(t.t) && field(t, 'body')) this.typeBody(t, t);
+        else if (t) this.body(t);
+        const ext = n.k.some((c) => c.t === 'storage_class_specifier' && this.x.text(c) === 'extern');
         for (const d of fields(n, 'declarator')) {
-          const i = declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
+          const i = this.declName(d.t === 'init_declarator' ? field(d, 'declarator') : d);
           if (!i) continue;
-          const fd = d.t !== 'init_declarator' && isFunc(d);
-          if (fd && !isPointer(fd)) {
-            const name = x.text(i.t === 'qualified_identifier' ? i.k[i.k.length - 1] : i);
-            const s = x.def(name, 'proto', n, i);
-            const { syms } = x.table;
-            syms[s].live = levelOf(n);
-            for (const all of [x.f.top, x.space?.top]) {
+          const fd = d.t !== 'init_declarator' && this.isFunc(d);
+          if (fd && !this.isPointer(fd)) {
+            const name = this.x.text(i.t === 'qualified_identifier' ? i.k[i.k.length - 1] : i);
+            const s = this.x.def(name, 'proto', n, i);
+            const { syms } = this.x.table;
+            syms[s].live = this.levelOf(n);
+            for (const all of [this.x.f.top, this.x.space?.top]) {
               const first = syms[all?.get(name)];
               if (first?.kind === 'proto' && first.live < syms[s].live) all.set(name, s);
             }
-            if (cpp && i.t === 'identifier') noteArity(s, null, name, fd);
-            x.within(s, () => body(field(fd, 'parameters')));
+            if (this.cpp && i.t === 'identifier') this.noteArity(s, null, name, fd);
+            this.x.within(s, () => this.body(field(fd, 'parameters')));
             continue;
           }
-          if (ext || isNamedByMacro(x.text(i))) continue;
-          if (isLost(n) && !isStatic(n)) {
-            if (d.t === 'init_declarator') body(field(d, 'value'));
+          if (ext || this.isNamedByMacro(this.x.text(i))) continue;
+          if (this.isLost(n) && !this.isStatic(n)) {
+            if (d.t === 'init_declarator') this.body(field(d, 'value'));
             continue;
           }
 
           const v = d.t === 'init_declarator' && field(d, 'value');
-          oldStyle = !cpp && v?.t === 'argument_list' && !x.text(n).endsWith(';');
-          const s = define(x.text(i), oldStyle ? 'func' : 'var', n, i);
-          if (isStatic(n)) x.f.priv.add(x.text(i));
-          if (oldStyle) continue;
-          if (v) x.within(s, () => body(v));
+          this.oldStyle = !this.cpp && v?.t === 'argument_list' && !this.x.text(n).endsWith(';');
+          const s = this.define(this.x.text(i), this.oldStyle ? 'func' : 'var', n, i);
+          if (this.isStatic(n)) this.x.f.priv.add(this.x.text(i));
+          if (this.oldStyle) continue;
+          if (v) this.x.within(s, () => this.body(v));
         }
         return;
       }
@@ -574,138 +626,140 @@ export function walkC(root, x) {
         const outer = n.k[0]?.t === 'call_expression' ? field(n.k[0], 'function') : null;
         const id = outer?.t === 'call_expression' ? field(outer, 'arguments').k : [];
         if (id.length === 1 && id[0].t === 'identifier' && field(outer, 'function').t === 'primitive_type') {
-          const s = x.def(x.text(id[0]), 'proto', n, id[0]);
-          return x.within(s, () => body(field(n.k[0], 'arguments')));
+          const s = this.x.def(this.x.text(id[0]), 'proto', n, id[0]);
+          return this.x.within(s, () => this.body(field(n.k[0], 'arguments')));
         }
-        return body(n);
+        return this.body(n);
       }
       default:
-        if (!SKIP.has(n.t)) body(n);
+        if (!SKIP.has(n.t)) this.body(n);
     }
-  };
-  let path = ''; // of a::b::c, what was read already
-  let isRooted = false; // the next name counts from the top
-  const body = (n) => {
+  }
+  // the next name counts from the top
+  body(n) {
     if (!n || SKIP.has(n.t)) return;
     switch (n.t) {
       case 'identifier': {
-        if (n === naming) return undefined;
-        if (x.scope.get(x.text(n)) !== undefined) return undefined;
-        const cls = cpp && clsOf(x.scope);
-        const args = argsOf(n);
-        x.want(n, cls ? { types: [cls] } : undefined, undefined, args); // in a method first of all a member of the class
-        if (args) x.f.wants.at(-1).given = field(n.p, 'arguments').k.map(valueType);
+        if (n === this.naming) return undefined;
+        if (this.x.scope.get(this.x.text(n)) !== undefined) return undefined;
+        const cls = this.cpp && this.clsOf(this.x.scope);
+        const args = this.argsOf(n);
+        this.x.want(n, cls ? { types: [cls] } : undefined, undefined, args); // in a method first of all a member of the class
+        if (args) this.x.f.wants.at(-1).given = field(n.p, 'arguments').k.map((c) => this.valueType(c));
         return undefined;
       }
       case 'type_identifier':
-        return n === naming || x.scope.get(`<${x.text(n)}>`) !== undefined
+        return n === this.naming || this.x.scope.get(`<${this.x.text(n)}>`) !== undefined
           ? undefined
-          : x.want(n, { tag: true, within: classes() });
+          : this.x.want(n, { tag: true, within: this.classes() });
       case 'namespace_identifier':
         return;
       case 'type_definition': // of a function
-        body(field(n, 'type'));
+        this.body(field(n, 'type'));
         for (const d of fields(n, 'declarator'))
-          if (declName(d)) x.scope.set(`<${x.text(declName(d))}>`, (!isFunc(d) && typeOf(field(n, 'type'))) || OTHER);
+          if (this.declName(d))
+            this.x.scope.set(`<${this.x.text(this.declName(d))}>`, (!this.isFunc(d) && this.typeOf(field(n, 'type'))) || OTHER);
         return undefined;
       case 'alias_declaration':
-        body(field(n, 'type'));
-        return x.scope.set(`<${x.text(field(n, 'name'))}>`, typeOf(field(n, 'type')) || OTHER);
+        this.body(field(n, 'type'));
+        return this.x.scope.set(`<${this.x.text(field(n, 'name'))}>`, this.typeOf(field(n, 'type')) || OTHER);
       case 'preproc_def':
       case 'preproc_function_def':
-        return macro(n);
+        return this.macro(n);
       case 'true':
       case 'false':
       case 'null': // TRUE and NULL are macros, which the grammar takes for words of the language
-        return /^[A-Z]/.test(x.text(n)) ? x.want(n) : undefined;
+        return /^[A-Z]/.test(this.x.text(n)) ? this.x.want(n) : undefined;
       case 'compound_statement':
       case 'for_statement':
       case 'for_range_loop':
       case 'lambda_expression':
       case 'catch_clause':
-        return x.scoped(() => {
-          if (n.t === 'for_range_loop') locals(n);
-          if (n.t === 'catch_clause') parameters(field(n, 'parameters'));
+        return this.x.scoped(() => {
+          if (n.t === 'for_range_loop') this.locals(n);
+          if (n.t === 'catch_clause') this.parameters(field(n, 'parameters'));
           if (n.t === 'lambda_expression') {
             for (const c of (field(n, 'captures') || NOTHING).k)
               // [count = 0]
-              if (c.t === 'lambda_capture_initializer') x.scope.set(x.text(field(c, 'left')), valueType(field(c, 'right')));
-            parameters(field(field(n, 'declarator') || NOTHING, 'parameters'));
+              if (c.t === 'lambda_capture_initializer')
+                this.x.scope.set(this.x.text(field(c, 'left')), this.valueType(field(c, 'right')));
+            this.parameters(field(field(n, 'declarator') || NOTHING, 'parameters'));
           }
-          each(n, body);
+          each(n, (c) => this.body(c));
         });
       case 'declaration': {
         const t = field(n, 'type');
-        if (t) body(t);
+        if (t) this.body(t);
         for (const d of fields(n, 'declarator')) {
           if (d.t === 'init_declarator') {
             const v = field(d, 'value');
-            if (v) body(v);
-          } else declSizes(d);
+            if (v) this.body(v);
+          } else this.declSizes(d);
         }
-        return locals(n);
+        return this.locals(n);
       }
       case 'parameter_declaration':
       case 'optional_parameter_declaration': {
         const t = field(n, 'type');
-        if (t) body(t);
+        if (t) this.body(t);
         const d = field(n, 'declarator');
-        if (d) declSizes(d);
-        return body(field(n, 'default_value'));
+        if (d) this.declSizes(d);
+        return this.body(field(n, 'default_value'));
       }
       case 'qualified_identifier': {
         const s = field(n, 'scope'),
           m = field(n, 'name');
         if (m.t === 'qualified_identifier') {
-          if (x.text(s) === 'std') return typeArguments(m); // std::char_traits<Foo>::int_type
-          if (!s && n !== naming) {
-            isRooted = true; // ::a::b
-            return body(m);
+          if (this.x.text(s) === 'std') return this.typeArguments(m); // std::char_traits<Foo>::int_type
+          if (!s && n !== this.naming) {
+            this.isRooted = true; // ::a::b
+            return this.body(m);
           }
-          if (n === naming) {
-            if (s?.t === 'template_type') body(s);
-            naming = m; // void a::B::c() { }
-            return body(m);
+          if (n === this.naming) {
+            if (s?.t === 'template_type') this.body(s);
+            this.naming = m; // void a::B::c() { }
+            return this.body(m);
           }
-          const before = path;
-          if (s?.t === 'template_type' || (s && x.scope.get(`<${x.text(s)}>`) !== undefined)) body(s);
+          const before = this.path;
+          if (s?.t === 'template_type' || (s && this.x.scope.get(`<${this.x.text(s)}>`) !== undefined)) this.body(s);
           else if (s) {
-            if (!INNER.test(x.text(s))) x.want(s, before ? { ns: before, isScope: true } : tagOf());
-            path = `${before && `${before}::`}${x.text(s)}`;
+            if (!INNER.test(this.x.text(s))) this.x.want(s, before ? { ns: before, isScope: true } : this.tagOf());
+            this.path = `${before && `${before}::`}${this.x.text(s)}`;
           }
-          body(m);
-          path = before;
+          this.body(m);
+          this.path = before;
           return undefined;
         }
-        const around = path && `${path}::`;
-        path = '';
-        if (n === naming) return s?.t === 'namespace_identifier' ? x.want(s, { tag: true }) : body(s);
-        const local = s && x.scope.get(`<${x.text(s)}>`); // a type parameter, or a type of this function
-        typeArguments(m);
-        if (local !== undefined && s) return x.want(plain(m), { type: local }, undefined, argsOf(m));
+        const around = this.path && `${this.path}::`;
+        this.path = '';
+        if (n === this.naming) return s?.t === 'namespace_identifier' ? this.x.want(s, { tag: true }) : this.body(s);
+        const local = s && this.x.scope.get(`<${this.x.text(s)}>`); // a type parameter, or a type of this function
+        this.typeArguments(m);
+        if (local !== undefined && s) return this.x.want(this.plain(m), { type: local }, undefined, this.argsOf(m));
         if (s) {
-          x.want(plain(m), { ns: around + x.text(s).replace(/<[\s\S]*$/, '') }, undefined, argsOf(m));
-          if (x.text(s) === 'std') return undefined;
-          if (s.t === 'template_type') body(s);
-          else if (!INNER.test(x.text(s))) x.want(s, around ? { ns: around.slice(0, -2), isScope: true } : tagOf());
+          this.x.want(this.plain(m), { ns: around + this.x.text(s).replace(/<[\s\S]*$/, '') }, undefined, this.argsOf(m));
+          if (this.x.text(s) === 'std') return undefined;
+          if (s.t === 'template_type') this.body(s);
+          else if (!INNER.test(this.x.text(s)))
+            this.x.want(s, around ? { ns: around.slice(0, -2), isScope: true } : this.tagOf());
         }
         return;
       }
       case 'field_expression': {
         const o = field(n, 'argument'),
           m = field(n, 'field');
-        body(o);
+        this.body(o);
         if (n.p.t !== 'call_expression' || n.p.k[0] !== n || !m) return;
-        const t = valueType(o);
-        typeArguments(m);
-        if (t) x.want(plain(m), { type: t }, undefined, argsOf(m));
+        const t = this.valueType(o);
+        this.typeArguments(m);
+        if (t) this.x.want(this.plain(m), { type: t }, undefined, this.argsOf(m));
         return;
       }
       case 'field_initializer': {
         // : Base(1), field(2)
-        const cls = clsOf(x.scope);
-        if (cls && n.k[0]) x.want(plain(n.k[0]), { baseOf: cls });
-        return each(n, body);
+        const cls = this.clsOf(this.x.scope);
+        if (cls && n.k[0]) this.x.want(this.plain(n.k[0]), { baseOf: cls });
+        return each(n, (c) => this.body(c));
       }
       case 'field_identifier':
       case 'field_designator':
@@ -716,36 +770,51 @@ export function walkC(root, x) {
       case 'enum_specifier':
       case 'class_specifier': {
         const i = field(n, 'name');
-        if (i && field(n, 'body')) return x.scope.set(`<${x.text(i)}>`, OTHER); // known in this function only
-        if (i) x.want(i.t === 'template_type' ? i.k[0] : i, { tag: true });
+        if (i && field(n, 'body')) return this.x.scope.set(`<${this.x.text(i)}>`, OTHER); // known in this function only
+        if (i) this.x.want(i.t === 'template_type' ? i.k[0] : i, { tag: true });
         return;
       }
       default:
-        each(n, body);
+        each(n, (c) => this.body(c));
     }
-  };
-  const tagOf = () => {
-    const wasRooted = isRooted;
-    isRooted = false;
-    return wasRooted ? { tag: true, top: true } : { tag: true, within: classes() };
-  };
+  }
+
+  tagOf() {
+    const wasRooted = this.isRooted;
+    this.isRooted = false;
+    return wasRooted ? { tag: true, top: true } : { tag: true, within: this.classes() };
+  }
+
   /** make<Foo> without what is in the angle brackets. */
-  const plain = (n) => (/^template_/.test(n.t) ? n.k[0] : n);
-  const typeArguments = (n) => each(n, (c) => (c.t === 'template_argument_list' ? body(c) : typeArguments(c)));
-  const declSizes = (d) => {
+  plain(n) {
+    return /^template_/.test(n.t) ? n.k[0] : n;
+  }
+
+  typeArguments(n) {
+    return each(n, (c) => (c.t === 'template_argument_list' ? this.body(c) : this.typeArguments(c)));
+  }
+
+  declSizes(d) {
     for (const c of d.k)
-      if (c.f === 'size' || c.t === 'parameter_list') body(c);
-      else if (/declarator$/.test(c.t)) declSizes(c);
-  };
+      if (c.f === 'size' || c.t === 'parameter_list') this.body(c);
+      else if (/declarator$/.test(c.t)) this.declSizes(c);
+  }
+
   /** The classes around, from the inside out. */
-  const classes = () => {
+  classes() {
     const list = [];
-    for (let s = cpp ? x.scope : null; s; s = s.up) if (s.cls) list.push(s.cls);
+    for (let s = this.cpp ? this.x.scope : null; s; s = s.up) if (s.cls) list.push(s.cls);
     return list;
-  };
-  const clsOf = (s) => {
+  }
+
+  clsOf(s) {
     for (; s; s = s.up) if (s.cls) return s.cls;
     return null;
-  };
-  top(root);
+  }
+}
+
+// reached through with -> or *
+
+export function walkC(root, x) {
+  return new CWalk(x).run(root);
 }
