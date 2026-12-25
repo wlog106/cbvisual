@@ -2,10 +2,11 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { parseArgs } from 'node:util';
-import { baseOf } from '../src/git.js';
+import { baseOf, isInTheWay } from '../src/git.js';
 import { build, serve } from '../src/serve.js';
 import { sizeWarning, writeSingle, writeSite } from '../src/emit.js';
 import { UNTRACKED } from '../src/scan.js';
+import { linesWithKeys } from '../src/secrets.js';
 
 const HELP = `cbvisual <folder> [options]
 
@@ -19,7 +20,7 @@ const HELP = `cbvisual <folder> [options]
       --exclude <p>  not these files; a file .cbvisualignore can list them too
       --untracked    also files that git does not track yet (--serve always shows them)
       --force        replace files that are not maps
-  -v, --verbose      list the files that were left out
+  -v, --verbose      list the files that were left out, and lines that seem to hold a key
       --version      show the version
   -h, --help         show this text
 `;
@@ -102,17 +103,28 @@ if (o.serve) {
   if (hint) console.log(hint.trim());
   if (skipped.length) console.log(`${skipped.length} files left out${o.verbose ? ':' : ' (-v lists them)'}`);
   if (o.verbose) for (const [file, why] of skipped) console.log(`  ${file}: ${why}`);
+  const keys = result.table.files.map((f) => [f.path, linesWithKeys(f.src || '')]).filter(([, lines]) => lines.length);
+  if (keys.length) {
+    const some = keys.length === 1 ? '1 file seems' : `${keys.length} files seem`;
+    console.log(`${some} to hold a key, and with it the map${o.verbose ? ':' : ' (-v says where)'}`);
+  }
+  if (o.verbose) for (const [file, lines] of keys) for (const line of lines) console.log(`  ${file}:${line}`);
   try {
     let size;
+    let written;
     if (o.site) {
+      written = path.join(o.site, 'data.json');
       size = writeSite(model, o.site, o);
       console.log(`Wrote ${path.join(o.site, 'index.html')}`);
     } else {
       const out = o.out || `${model.name.replace(/[\\/:*?"<>|]/g, '-')}.map.html`;
+      written = out;
       size = writeSingle(model, out, o);
       console.log(`Wrote ${out} (${(size / 1e6).toFixed(1)} MB)`);
     }
     if (sizeWarning(size)) console.log(sizeWarning(size));
+    if (isInTheWay(written))
+      console.log('It holds all of the source, and git would take it in here: add it to .gitignore, or write it elsewhere.');
   } catch (e) {
     fail(e.message, 1);
   }

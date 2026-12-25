@@ -55,3 +55,27 @@ export function isSecretText(file, src, isProgram) {
   if (isProgram || PROGRAM.test(file)) return SKETCH.test(file) && SET.test(src);
   return KEY.test(src) || OTHER_KEYS.test(src) || isWrapped(src);
 }
+
+// Keys that one can tell by their looks, whatever stands around them.
+const TOKENS = [
+  /\bA[KS]IA[0-9A-Z]{16}\b/g, // Amazon
+  /\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_\w{60,}\b/g,
+  /\bglpat-[\w-]{20,}\b/g,
+  /\bxox[abeoprs]-[\w-]{20,}\b/g, // Slack
+  /\bAIza[\w-]{35}(?![\w-])/g, // Google
+  /\b[sr]k_live_[A-Za-z0-9]{20,}\b/g, // Stripe
+  /\bnpm_[A-Za-z0-9]{36}\b/g,
+];
+/** XXXXXXXX and AKIAIOSFODNN7EXAMPLE stand for a key in a manual. */
+const isMadeUp = (token) => /example|x{6}|0{6}|1234567/i.test(token) || new Set(token.slice(4)).size < 8;
+
+/**
+ * Lines, from 1, that seem to hold a key. Of files that are on the map: a program with a key in it is still a program,
+ * so it is not left out, but whoever sends the map around should know.
+ */
+export function linesWithKeys(src) {
+  const at = TOKENS.flatMap((shape) => [...src.matchAll(shape)].filter(([token]) => !isMadeUp(token)).map((m) => m.index));
+  const block = KEY.exec(src);
+  if (block) at.push(block.index);
+  return [...new Set(at.map((i) => src.slice(0, i).split('\n').length))].sort((a, b) => a - b);
+}

@@ -62,6 +62,12 @@ export function listNew(root) {
 /** Whether root lies in a checkout that ignores all of it. */
 export const isIgnored = (root) => git(root, ['check-ignore', '-q', '.']) !== null;
 
+/** Whether a file that was just written would go into a checkout with the next `git add`. */
+export function isInTheWay(file) {
+  const dir = path.dirname(path.resolve(file));
+  return topOf(dir) !== null && git(dir, ['check-ignore', '-q', '--', `./${path.basename(file)}`]) === null;
+}
+
 /** Whether root or a folder above it looks like a checkout, whatever git says. */
 export function isCheckout(root) {
   for (let at = fs.realpathSync(root); ; at = path.dirname(at)) {

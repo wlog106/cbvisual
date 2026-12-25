@@ -239,7 +239,8 @@ test('a map holds what git tracks, and nothing that looks like a password', () =
       'conf/prod.env': 'TOKEN=SECRET-2\n',
       'conf/secrets.yaml': 'token: SECRET-3\n',
       'conf/tls.yaml':
-        'key: |\n  -----BEGIN RSA PRIVATE KEY-----\n  SECRET-4\n  MIIEpAIBAAKCAQEA04up8hoqzS1abcdefgh0123456789xyzABCDEFGHIJKLMNOP\n',
+        'key: |\n  -----BEGIN ' +
+        'RSA PRIVATE KEY-----\n  SECRET-4\n  MIIEpAIBAAKCAQEA04up8hoqzS1abcdefgh0123456789xyzABCDEFGHIJKLMNOP\n',
       '.ssh/notes.txt': 'SECRET-5\n',
       'esp/secrets.h': '#define WIFI "SECRET-6"\n',
       'infra/main.tfvars.json': '{"a": "SECRET-7"}\n',

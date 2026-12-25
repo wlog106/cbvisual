@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { sizeWarning } from '../src/emit.js';
 import { withProject } from './helpers.js';
@@ -72,6 +73,36 @@ test('says what is wrong with the arguments', () =>
     for (const name of ['--out', '--site', '--name']) assert.match(run(dir, 'code', name, '').out, /needs a value/);
     assert.ok(!fs.existsSync(path.join(dir, 'code.map.html')));
   }));
+
+test('says when a map holds a key, and when git would take the map in', () => {
+  // In two pieces, or this file itself would seem to hold keys.
+  const real = [['AKIA', 'Q3EGRTZK7WLB2MNA'], ['ghp', '_a8Kd02mVx7QpLr5TzYb31NcWe9UfHs64JgRt'], ['xoxb', '-83920174652-Kq2vNz8RtLp4']].map((x) => x.join('')); // prettier-ignore
+  const fake = ['AKIAIOSFODNN7EXAMPLE', 'AKIAXXXXXXXXXXXXXXXX', `ghp_${'a'.repeat(36)}`];
+  const files = {
+    'code/a.js': `const a = 1;\nconst b = '${real[0]}';\n// ${real[1]}\n`,
+    'code/b.py': `TOKEN = "${real[2]}"\n`,
+    'code/c.js': fake.map((t) => `use('${t}');\n`).join(''),
+  };
+  return withProject(files, (dir) => {
+    const { out } = run(dir, 'code');
+    assert.match(out, /2 files seem to hold a key, and with it the map \(-v says where\)/);
+    const told = run(dir, 'code', '-v').out;
+    for (const at of ['a.js:2', 'a.js:3', 'b.py:1']) assert.ok(told.includes(`  ${at}\n`), at);
+    assert.ok(!told.includes('c.js:'), told);
+    for (const key of real) assert.ok(!told.includes(key), 'it is not said aloud');
+
+    assert.doesNotMatch(out, /git would take/, 'this is no checkout');
+    spawnSync('git', ['init', '-q', dir]);
+    spawnSync('git', ['-C', dir, 'add', 'code']);
+    assert.match(run(dir, 'code').out, /git would take it in here/);
+    assert.match(run(dir, 'code', '--site', 'site').out, /git would take it in here/);
+    fs.writeFileSync(path.join(dir, '.gitignore'), '*.map.html\nsite/\n');
+    assert.doesNotMatch(run(dir, 'code').out, /git would take/);
+    assert.doesNotMatch(run(dir, 'code', '--site', 'site').out, /git would take/);
+    assert.doesNotMatch(run(dir, 'code', '-o', path.join(os.tmpdir(), `cbvisual-${process.pid}.map.html`)).out, /git would take/);
+    fs.rmSync(path.join(os.tmpdir(), `cbvisual-${process.pid}.map.html`));
+  });
+});
 
 test('files are chosen by patterns, and the README lists every option', () =>
   withProject(

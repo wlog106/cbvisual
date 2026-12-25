@@ -110,7 +110,7 @@ cbvisual <folder>
       --exclude <p>  not these files; a file .cbvisualignore can list them too
       --untracked    also files that git does not track yet (--serve always shows them)
       --force        replace files that are not maps
-  -v, --verbose      list the files that were left out
+  -v, --verbose      list the files that were left out, and lines that seem to hold a key
       --version      show the version
   -h, --help         show this text
 ```
@@ -125,7 +125,8 @@ A map carries the text of the files on it, so think of it as a copy of the code 
   Commits listed in `.git-blame-ignore-revs` do not count, nor do files that were only moved. A merge counts for
   what it changes itself.
 - Files that look like passwords or keys (`.env`, `*.pem`, `secrets.yaml`, …) are always left out, and so is any text
-  file with a private key in it, also in base64. A password or a key written into a program is not noticed.
+  file with a private key in it, also in base64. A program with a key in it stays on the map; where
+  the key looks like one of Amazon, GitHub, GitLab, Google, Slack, Stripe or npm, the command says so, and `-v` says where.
 - `--include`, `--exclude` and a file called `.cbvisualignore` take patterns as in `.gitignore`. `-v` lists what was left
   out, and why.
 

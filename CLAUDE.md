@@ -17,6 +17,8 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
 5. **This repository is public.** Never commit a generated map or anything read from a private repository. Test on
    public code (`tools/check-tracked.js` guards this).
 
+6. **Work on a branch; every stage goes to `main` by a pull request, and merging is up to the owner.**
+
 ## Layout of the code
 
 - `src/scan.js` finds files and sorts them into code, tests, generated, docs. `src/secrets.js` says what may never be on a
