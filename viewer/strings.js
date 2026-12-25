@@ -209,7 +209,7 @@ export const ZH = {
   comma: '，',
   space: '',
   commit: (id) => `commit ${id}`,
-  search: '找檔案或符號',
+  search: '找名稱或文字',
   noHits: '找不到符合的項目',
   inText: (n, files, isAll) => `內文：${num(files)} 個檔案中有${isAll ? '' : '超過'} ${num(n)} 行`,
   similar: (name) => `沒有名稱包含「${name}」。相近的：`,

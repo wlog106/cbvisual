@@ -54,6 +54,7 @@ The viewer has no build step and no dependencies. Its modules may only use `impo
 npm run lint          # ESLint with the project's own rules, Prettier, no maps in git
 npm test              # languages, layout, colours, text, command line
 npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed, live map (needs Chromium)
+npm run test:engines  # once through everything in CBV_ENGINES=firefox,webkit; CI does it
 ```
 
 No function has more than 300 lines, and few more than 60 ways through: those are listed in `eslint.config.js`, and
@@ -67,6 +68,9 @@ top of each. CI fails below their limits; raise the limits when the numbers go u
 
 To see the interface, `tools/pictures.js` photographs a map in light and dark, on a desk and on a phone. CI keeps the same
 pictures of every run, and for browser tests that fail a Playwright trace.
+
+`test/browser/look.test.js` compares a small project with pictures of it: after a change that is meant to be seen, write them
+anew with `CBV_LOOK=write` and look at them.
 
 In browser tests, wait for a frame (`page.settle()`) before asking what is under the pointer, and take numbers from the
 map itself rather than writing them down: these tests run on this repository, so its layout changes with every commit.

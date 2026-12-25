@@ -21,6 +21,7 @@
     "format": "prettier --write . && eslint --fix .",
     "test": "node --test --test-timeout=60000 test/*.test.js",
     "test:browser": "node --test --test-timeout=60000 test/browser/*.test.js",
+    "test:engines": "node --test --test-timeout=90000 test/engines/*.test.js",
     "coverage": "node tools/coverage.js"
   },
   "dependencies": {
