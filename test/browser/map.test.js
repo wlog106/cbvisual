@@ -200,3 +200,27 @@ test('while zooming in, no name shrinks much, and none is cut at both ends', () 
     assert.ok(seen > 1000, `${seen} names`);
     assert.deepEqual(bad, []);
   }));
+
+test('choosing what most of a large project uses, and asking what nothing names, does not take long', () =>
+  open({ repo: 'big' }, async (page) => {
+    const times = await page.evaluate(() => {
+      const time = (name, fn) => {
+        const t = performance.now();
+        fn();
+        return [name, Math.round(performance.now() - t)];
+      };
+      const top = cbv.graph.syms.reduce((a, b) => (b.weight > a.weight ? b : a));
+      return [
+        time('most used symbol', () => (cbv.select(top), cbv.view.draw())),
+        time('its file', () => (cbv.select(top.file), cbv.view.draw())),
+        time('a folder', () => (cbv.select(cbv.root.kids[0]), cbv.view.draw())),
+        time('nothing', () => (cbv.select(null), cbv.view.draw())),
+        time('nameless', () => cbv.panel.nameless()),
+        time('search', () => {
+          cbv.finder.input.value = 'return';
+          cbv.finder.update();
+        }),
+      ];
+    });
+    for (const [name, ms] of times) assert.ok(ms < 1500, `${name}: ${ms} ms`);
+  }));
