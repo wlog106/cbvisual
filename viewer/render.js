@@ -571,7 +571,8 @@ export class View extends Marks {
   }
   /** Two names in a folder that were cut to the same rest say nothing: rather none, a tip shows them whole. */
   tellApart(labels) {
-    const key = (l) => l.kind === 'centre' && l.fit.lines.at(-1).endsWith('…') && l.node.parent && l.fit.lines.join('');
+    const textOf = (l) => (l.kind === 'centre' ? l.fit.lines.join('') : l.kind === 'head' ? l.text : '');
+    const key = (l) => (l.node.parent && textOf(l).endsWith('…') ? textOf(l) : null);
     const seen = new Map(); // folder -> cut name -> how many have it
     const count = (l) => seen.get(l.node.parent).get(key(l));
     for (const l of labels) {

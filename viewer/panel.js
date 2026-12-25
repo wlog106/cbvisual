@@ -89,7 +89,10 @@ export class Panel {
     const round = isFunction(n) || n.kind === 'macro';
     const level = heat && region ? heat.hottest(box) : null;
     const colour = heat ? theme.heat[level] : region && !box.cls && theme.edge(region.hue);
-    return h('i', { class: round ? 'chip round' : 'chip', style: colour ? `background:${colour}` : null });
+    return h('i', {
+      class: round ? 'chip round' : 'chip',
+      style: colour ? `background:${colour}${heat ? ';--rim:var(--edge)' : ''}` : null,
+    });
   }
   name(n) {
     if (n.type === 'dir') return n.path || n.name;
@@ -440,6 +443,7 @@ export class Panel {
     slider.addEventListener('input', () => {
       view.arrowCount = Number(slider.value);
       count.textContent = words.arrowCount(view.arrowCount, all.length);
+      app.showMeaning();
       view.redraw();
     });
     const make = ([a, b, n]) => {

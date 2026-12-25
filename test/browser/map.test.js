@@ -30,6 +30,52 @@ const faults = (page) =>
     return { labels: placed.length, faults: [...new Set(out)] };
   });
 
+test('no two names in a folder are cut to the same rest, and none to nothing', () =>
+  open({ repo: 'own' }, async (page) => {
+    // Many files with long names that begin and end alike, in a small folder.
+    const cut = () =>
+      page.evaluate(() => {
+        const textOf = (l) => (l.kind === 'centre' ? l.fit.lines.join('') : l.text);
+        const seen = new Map();
+        const bad = [];
+        for (const l of cbv.view.labels) {
+          const text = textOf(l);
+          if (l.kind === 'name' || !text.includes('…')) continue;
+          if (text.replaceAll('…', '').length < 2) bad.push(`${l.node.name}: ${text}`);
+          const key = `${l.node.parent?.path} ${text}`;
+          if (seen.has(key)) bad.push(`${l.node.name} and ${seen.get(key)}: ${text}`);
+          seen.set(key, l.node.name);
+        }
+        return { bad, count: seen.size };
+      });
+    await page.evaluate(() => {
+      const words = ['Before', 'After', 'Around', 'Within'];
+      cbv.graph.files.forEach((f, i) => {
+        if (f.path.startsWith('src/lang/')) f.names = [`${words[i % 4]}TheVeryLongNameThatAllOfThemShare${i}.js`];
+        if (f.path.startsWith('src/lang/')) [f.name] = f.names;
+      });
+    });
+    let count = 0;
+    for (const width of [1440, 1100, 900])
+      for (const k of [1, 0.6, 1.5]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((by) => {
+          cbv.select(null);
+          cbv.view.cam.set(cbv.view.cam.fit(cbv.root));
+          cbv.zoom(by);
+        }, k);
+        await page.settle();
+        for (const name of [null, 'src/lang/walk.js', 'viewer/dom.js']) {
+          await page.evaluate((n) => cbv.select(n && cbv.graph.files.find((f) => f.path === n)), name);
+          await page.settle();
+          const seen = await cut();
+          assert.deepEqual(seen.bad, [], `${width}, ${k}, ${name}`);
+          count += seen.count;
+        }
+      }
+    assert.ok(count > 10, `only ${count} names were cut`);
+  }));
+
 for (const repo of ['own', 'big']) {
   test(`${repo}: labels never collide, from the whole map down to one function`, () =>
     open({ repo }, async (page) => {

@@ -66,6 +66,16 @@ test('light and dark define the same colours', () => {
   assert.deepEqual(shape(THEMES.dark), shape(THEMES.light));
 });
 
+const lightness = (css) => Number(/oklch\(([\d.]+)/.exec(css)[1]);
+test('the steps of the history are apart from one another, and the oldest from what has no colour at all', () => {
+  for (const [name, { heat, faded, ground }] of Object.entries(THEMES)) {
+    const apart = (a, b) => Math.abs(lightness(a) - lightness(b)) + 1e-9;
+    heat.forEach((c, i) => i && assert.ok(apart(c, heat[i - 1]) >= 0.06, `${name}: ${heat[i - 1]} and ${c}`));
+    assert.ok(apart(heat[0], faded) >= 0.05, `${name}: ${heat[0]} on ${faded}`);
+    for (const g of ground) assert.ok(apart(heat[0], g) >= 0.02, `${name}: ${heat[0]} on ${g}`);
+  }
+});
+
 for (const [name, t] of Object.entries(THEMES)) {
   test(`${name}: names and code can be read on every colour they are drawn on`, () => {
     const bad = [];

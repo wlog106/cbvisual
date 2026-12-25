@@ -15,10 +15,10 @@ export const THEMES = {
     bar: (h) => `oklch(0.6 0.055 ${h})`,
     name: (h) => `oklch(0.29 0.06 ${h})`,
     note: (h) => `oklch(0.42 0.04 ${h})`,
-    faded: 'oklch(0.93 0.006 100)',
+    faded: 'oklch(0.924 0.006 100)',
     fadedLand: 'oklch(0.88 0.008 100)',
     heat: [
-      'oklch(0.96 0.008 300)',
+      'oklch(0.975 0.012 300)',
       'oklch(0.89 0.045 300)',
       'oklch(0.81 0.085 300)',
       'oklch(0.73 0.12 300)',
@@ -59,11 +59,11 @@ export const THEMES = {
     faded: 'oklch(0.24 0.006 265)',
     fadedLand: 'oklch(0.29 0.008 265)',
     heat: [
-      'oklch(0.255 0.012 300)',
-      'oklch(0.32 0.055 300)',
-      'oklch(0.39 0.095 300)',
-      'oklch(0.46 0.13 300)',
-      'oklch(0.53 0.16 300)',
+      'oklch(0.295 0.022 300)', // lighter than the ground, or what is old looks like nothing at all
+      'oklch(0.355 0.06 300)',
+      'oklch(0.415 0.095 300)',
+      'oklch(0.475 0.13 300)',
+      'oklch(0.535 0.16 300)',
     ],
     block: 'oklch(0.95 0.03 300 / 0.05)', // lies on any of these
     ink: 'oklch(0.95 0.005 265)',

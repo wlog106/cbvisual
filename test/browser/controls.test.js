@@ -64,7 +64,7 @@ const boxes = (page) =>
     };
     const seen = (e) => e.getClientRects().length > 0;
     return {
-      controls: ['bar', 'find', 'info', 'layers', 'legend', 'zoom', 'mini']
+      controls: ['bar', 'find', 'info', 'layers', 'legend', 'meaning', 'zoom', 'mini']
         .map((id) => document.getElementById(id))
         .filter(seen)
         .map(rect),
@@ -155,3 +155,44 @@ for (const colorScheme of ['light', 'dark']) {
       assert.deepEqual(await audit(), [], 'list of keys');
     }));
 }
+
+test('a small key says what the arrows and frames on the map stand for', () =>
+  open({}, async (page) => {
+    const says = () =>
+      page.evaluate(() => {
+        const box = document.getElementById('meaning');
+        return box.checkVisibility() ? [...box.children].map((e) => e.innerText.trim()) : null;
+      });
+    const all = await says();
+    assert.equal(all[0], 'uses');
+    const { used, alone } = await page.evaluate(() => {
+      const ties = (f) => f.parent && cbv.relations(f);
+      const has = (f, out, into) => ties(f) && ties(f).out.length > 0 === out && ties(f).in.length > 0 === into;
+      return {
+        used: cbv.graph.files.find((f) => has(f, true, true))?.path,
+        alone: cbv.graph.files.find((f) => has(f, false, false))?.path,
+      };
+    });
+    const pick = (path) => page.evaluate((p) => cbv.select(cbv.graph.files.find((f) => f.path === p)), path);
+    await pick(used);
+    assert.deepEqual((await says()).slice(0, 2), ['what it uses', 'what uses it']);
+    // The colours are those on the map, in both themes.
+    for (const mode of ['light', 'dark']) {
+      await page.evaluate((m) => cbv.setMode(m), mode);
+      const [shown, drawn] = await page.evaluate(() => {
+        const colour = (c) => Object.assign(document.createElement('i'), { style: `color:${c}` }).style.color;
+        const { out, in: into } = cbv.view.theme;
+        return [[...document.querySelectorAll('#meaning i')].slice(0, 2).map((e) => e.style.color), [out, into].map(colour)];
+      });
+      assert.deepEqual(shown, drawn);
+    }
+    if (alone) {
+      await pick(alone);
+      assert.equal(await says(), null);
+    }
+    await page.evaluate(() => cbv.setLanguage('zh'));
+    await pick(used);
+    assert.deepEqual((await says()).slice(0, 2), ['它用到的', '用到它的']);
+    await page.setViewportSize({ width: 700, height: 800 });
+    assert.equal(await says(), null, 'no room');
+  }));

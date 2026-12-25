@@ -242,6 +242,7 @@ class App {
   showCard() {
     clearTimeout(this.cardTimer);
     this.panel.show(this.view.selected || this.place);
+    this.showMeaning();
     this.keys.say();
   }
   /** Select a node and fly to it, or to a line of it. */
@@ -486,6 +487,7 @@ class App {
     document.body.classList.toggle('folded', on);
     this.setInset();
     this.showOverflow();
+    this.placeMeaning();
     // A sheet that opens over the selection would hide what it describes.
     const isMoved = innerWidth <= NARROW && this.clearOfSheet(on);
     if (whole && !isMoved) this.view.fly(this.view.cam.fit(this.root)); // use the room there is now
@@ -539,6 +541,7 @@ class App {
     const { selected } = this.view;
     cam.set(unseen && selected ? cam.viewOf(selected) : whole ? cam.fit(this.root) : this.viewFrom(stop));
     this.showOverflow();
+    this.placeMeaning();
   }
 
   // ---- controls around the map ----------------------------------------------------------------------
@@ -594,6 +597,7 @@ class App {
     $('legend').hidden = !heat;
     if (heat) this.writeLegend(heat);
     this.setInset();
+    this.showMeaning();
   }
   writeLegend(heat) {
     const { words, graph } = this;
@@ -615,6 +619,45 @@ class App {
       h('b', { id: 'legend-title' }, heat.by === 'age' ? words.ageLegend(asOf) : words.countLegend(asOf, days)),
       h('ul', {}, steps),
     );
+  }
+  /** What the arrows and frames stand for that are on the map now. */
+  showMeaning() {
+    const { view, root, pair } = this;
+    const { theme } = view;
+    if (!theme) return; // not on the screen yet
+    const words = this.words.meaning;
+    const frame = (colour) => h('span', { class: 'frame', style: `color:${colour}` });
+    const row = (text, colour, { framed = null, isDashed = false } = {}) =>
+      h(
+        'li',
+        {},
+        framed === 'start' && frame(colour),
+        h('i', { class: isDashed && 'dashed', style: `color:${colour}` }),
+        framed === 'end' && frame(colour),
+        h('span', {}, text),
+      );
+    const rel = view.selected && this.relations(view.selected);
+    const drawn = root.areaLinks.slice(0, view.arrowCount);
+    const isKin = rel && rel.subs.length + rel.bases.length > 0;
+    const isAlone = !view.selected && !pair && drawn.length > 0;
+    const rows = [
+      isAlone && row(words.use, theme.link),
+      isAlone && drawn.some((l) => l[3]) && row(words.lesser, theme.link, { isDashed: true }),
+      rel && rel.out.length + rel.bases.length > 0 && row(words.out, theme.out, { framed: 'end' }),
+      rel && rel.in.length + rel.subs.length > 0 && row(words.in, theme.in, { framed: 'start' }),
+      isKin && row(words.kin, theme.link, { isDashed: true }),
+    ].filter(Boolean);
+    $('meaning').replaceChildren(...rows);
+    this.placeMeaning();
+  }
+  /** Beside the switches, if it fits there. */
+  placeMeaning() {
+    const box = $('meaning');
+    box.hidden = !box.children.length;
+    if (box.hidden) return;
+    const left = $('layers').getBoundingClientRect().right + 12;
+    box.style.left = `${left}px`;
+    box.hidden = left + box.offsetWidth > innerWidth - this.covered - 64;
   }
   /** Where there is little room the switches scroll sideways, and fade out where there are more. */
   showOverflow() {
