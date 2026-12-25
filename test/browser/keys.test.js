@@ -258,7 +258,7 @@ test('what is spoken is news, in the right language, also for paths and arrows',
     });
     assert.match(await said(), /^How cbvisual\.js reaches parse\.js, \d+ steps$/);
     await page.evaluate(() => cbv.trace(cbv.pair.to, cbv.pair.from));
-    assert.match(await said(), /^Nothing in parse\.js leads to cbvisual\.js/);
+    assert.match(await said(), /^No chain of calls or types leads from parse\.js to cbvisual\.js/);
     await page.evaluate(() => cbv.showArrow(...cbv.root.areaLinks[0]));
     assert.match(await said(), /references? from/);
   }));

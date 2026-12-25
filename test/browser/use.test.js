@@ -242,7 +242,7 @@ test('a path from one thing to another: asked in the panel, answered by search o
     assert.equal(await page.getAttribute('#q', 'placeholder'), 'Find a name or text');
     // The other way round there is none, and it says so.
     await page.click('.actions button');
-    assert.match(await page.innerText('#card'), /Nothing in isWide leads to View\.drawText/);
+    assert.match(await page.innerText('#card'), /No chain of calls or types leads from isWide to View\.drawText/);
     await page.click('#back');
     assert.equal(await page.locator('.steps .row').count(), 4);
     // Escape leaves the question; a click on the map answers it.

@@ -12,8 +12,8 @@ import { clip, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { callsIn } from '../viewer/calls.js';
 import { score, search, searchText } from '../viewer/search.js';
-import { mostLeanedOn, relationsOf } from '../viewer/relations.js';
-import { findPath, mentionOf } from '../viewer/trace.js';
+import { mostLeanedOn, purposeOf, relationsOf } from '../viewer/relations.js';
+import { findPath, mentionOf, meetingPoint } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
 import { ROOT, SHOP, mapOf, modelOf, random, rounds, withProject } from './helpers.js';
@@ -416,6 +416,27 @@ test('search in the text: lines and not hits, code first, whatever stands in the
       assert.deepEqual([before.length, hit, after.length], [41, 'Needle', 160]);
       assert.equal(searchText(graph, 'same').isAll, false);
       assert.equal(search(graph, root, 'readme')[0].node.path, 'README.md');
+    },
+  ));
+
+test('two things that do not lead to each other: who sets both going', () =>
+  withProject(
+    {
+      'go.mod': 'module m\n',
+      'a/a.go': '// Package a sends what it reads. And more.\npackage a\n\nfunc Send() { put() }\nfunc put() {}\n',
+      'b/b.go': 'package b\n\nfunc Take() { get() }\nfunc get() {}\nfunc Alone() {}\n',
+      'main.go':
+        'package main\n\nimport (\n\t"m/a"\n\t"m/b"\n)\n\nfunc main() { run() }\nfunc run() {\n\ta.Send()\n\tb.Take()\n}\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir));
+      const get = (name) => graph.syms.find((s) => s.name === name);
+      assert.equal(findPath(graph, root, get('put'), get('get')), null);
+      assert.equal(meetingPoint(graph, root, get('put'), get('get')).name, 'run');
+      assert.equal(meetingPoint(graph, root, get('put'), get('Alone')), null);
+      const folder = (name) => root.kids.find((k) => k.name === name);
+      assert.deepEqual(purposeOf(folder('a')), { doc: 'Package a sends what it reads.' });
+      assert.deepEqual(purposeOf(folder('b')), { names: ['Take'] });
     },
   ));
 

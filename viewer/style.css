@@ -505,6 +505,10 @@ body.folded :is(#card, #prefs) {
   direction: rtl;
   text-align: left;
 }
+/* Words, and they lose their end. */
+.row .about {
+  direction: ltr;
+}
 .row bdi {
   direction: ltr;
   unicode-bidi: isolate;

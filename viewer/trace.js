@@ -59,6 +59,29 @@ function walk(root, starts, goals, allowed) {
   return null;
 }
 
+/**
+ * Where no way leads from one to the other: the nearest function that reaches both, or null. Data that goes through a
+ * channel or over the network leaves no trace in the code, but somebody has set both ends going.
+ */
+export function meetingPoint(graph, root, a, b) {
+  const [near, far] = [a, b].map((n) => distances(root, membersOf(graph, n)));
+  let best = null;
+  for (const [n, way] of near) {
+    const sum = way + (far.get(n) ?? Infinity);
+    if (sum < Infinity && isFunction(n) && (!best || sum < best.sum || (sum === best.sum && n.id < best.n.id))) best = { n, sum };
+  }
+  return best && best.n;
+}
+/** How many steps lead from each function to one of the goals. */
+function distances(root, goals) {
+  const found = new Map([...goals].map((n) => [n, 0]));
+  for (const [n, way] of found) {
+    const before = [...n.in.map(([user]) => user), ...(n.bases || [])];
+    for (const x of before) if (isFunction(x) && !found.has(x) && isShown(x, root)) found.set(x, way + 1);
+  }
+  return found;
+}
+
 function unwind(came, end) {
   const steps = [];
   for (let n = end; n;) {

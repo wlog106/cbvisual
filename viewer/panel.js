@@ -3,10 +3,10 @@ import { $, h, num } from './dom.js';
 import { callsIn } from './calls.js';
 import { docOf, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
-import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
+import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, purposeOf, relationsOf } from './relations.js';
 import { LANG_NAMES } from './strings.js';
 import { isFunction, isTypeSymbol, signOf, titleOf } from './symbols.js';
-import { mentionOf } from './trace.js';
+import { findPath, meetingPoint, mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
 const LONG = 200; // and how many more each time after that
@@ -103,7 +103,7 @@ export class Panel {
     const owner = n.recv?.length > 24 ? `…${n.recv.slice(-20)}` : n.recv;
     return [owner && h('em', {}, `${owner}.`), n.name, h('em', {}, signOf(n))];
   }
-  row(n, { count = '', note = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
+  row(n, { count = '', note = '', about = '', name = this.name(n), go = () => this.app.go(n) } = {}) {
     const { app } = this;
     const hint = (node) => () => {
       const hinted = node && !this.still && isShown(node, app.root) ? node : null;
@@ -124,6 +124,7 @@ export class Panel {
       h('b', {}, name),
       h('span', {}, count),
       note && h('small', {}, h('bdi', {}, note)),
+      about && h('small', { class: 'about', title: about }, about),
     );
   }
   /** `unit` says what the numbers in the rows count. */
@@ -312,6 +313,16 @@ export class Panel {
       { unit: words.countedCommits(history.days), total: false, max: app.view.heat ? SHORT : 5 },
     );
   }
+  /** The parts of a folder, the largest first, each with what it is for. */
+  parts(list) {
+    const { words } = this.app;
+    const make = (n) => {
+      const why = purposeOf(n);
+      return this.row(n, { count: num(n.lines), about: why && (why.doc || words.offers(why.names.join(words.comma))) });
+    };
+    const all = list.toSorted((a, b) => b.lines - a.lines || (a.path < b.path ? -1 : 1));
+    return this.section(words.inside, all, make, { max: 5, unit: words.countedLines });
+  }
   /** Things to do with the selected node. */
   actions(n) {
     const { app } = this;
@@ -346,6 +357,7 @@ export class Panel {
       this.actions(n),
       this.changes(n),
       app.view.heat && this.restless(n),
+      this.parts(n.kids),
       this.relations(n),
       this.section(words.api, publicFace(n), ([s, count]) => this.row(s, { count: num(count), note: s.file.path }), {
         unit: words.counted,
@@ -402,8 +414,29 @@ export class Panel {
       h('button', { onclick: () => app.trace(to, from) }, words.reverse),
       h('button', { id: 'done', onclick: () => app.select(null) }, words.done),
     );
-    if (!steps) return [this.heading(words.path), h('p', {}, words.noPath(titleOf(from), titleOf(to))), again];
-    const rows = steps.map(({ node, how }, i) => {
+    if (!steps) {
+      const start = meetingPoint(app.graph, app.root, from, to);
+      const ways = start ? [from, to].map((n) => findPath(app.graph, app.root, start, n)) : [];
+      return [
+        this.heading(words.path),
+        h('p', {}, words.noPath(titleOf(from), titleOf(to))),
+        ways.length > 0 && h('p', {}, words.meeting(titleOf(start))),
+        ways.map((way) => way && h('div', { class: 'steps' }, this.steps(way))),
+        again,
+      ];
+    }
+    return [
+      this.heading(words.path),
+      h('div', { class: 'sub' }, words.pathNote(titleOf(from), titleOf(to))),
+      h('div', { class: 'steps' }, this.steps(steps)),
+      again,
+    ];
+  }
+  /** The rows of a path, each with the line that leads on. */
+  steps(steps) {
+    const { app } = this;
+    const { words } = app;
+    return steps.map(({ node, how }, i) => {
       const next = steps[i + 1];
       const line = next && next.how === 'uses' ? mentionOf(node, next.node) : null;
       const f = node.type === 'sym' ? node.file : node;
@@ -413,12 +446,6 @@ export class Panel {
       row.firstChild.replaceWith(h('i', { class: 'step' }, String(i + 1)));
       return row;
     });
-    return [
-      this.heading(words.path),
-      h('div', { class: 'sub' }, words.pathNote(titleOf(from), titleOf(to))),
-      h('div', { class: 'steps' }, rows),
-      again,
-    ];
   }
   overview() {
     const { app } = this;
@@ -465,6 +492,7 @@ export class Panel {
       ),
       this.changes(root),
       app.view.heat && this.restless(root),
+      this.parts(root.regions),
       this.arrows(),
       this.section(words.entry, entries, (n) => this.row(n, { name: fileOf(n).path }), { max: 6 }),
       this.section(leaned.byFile ? words.leanedFiles : words.leaned, leaned.areas, ([r, n]) =>

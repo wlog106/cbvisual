@@ -97,6 +97,15 @@ export function publicFace(folder) {
   return face.sort((a, b) => b[1] - a[1]);
 }
 
+/** What a folder or file is for, in a few words: { doc } as it says itself, or { names } that others use, or null. */
+export function purposeOf(n) {
+  const said = n.doc && (/^.{12,}?[.!?。](?=\s|$)/s.exec(n.doc)?.[0] || n.doc).replace(/\s+/g, ' ');
+  if (said) return { doc: said };
+  const own = n.type === 'file' ? n.syms.filter((s) => s.up < 0).sort((a, b) => b.weight - a.weight) : [];
+  const names = (n.type === 'dir' ? publicFace(n).map(([s]) => s) : own).filter((s) => s.up < 0 && s.kind !== 'proto');
+  return names.length ? { names: [...new Set(names.map((s) => s.name))].slice(0, 3) } : null;
+}
+
 /**
  * Areas ranked by how many folders of code use them, whatever is switched on. Where the code lies in
  * a handful of folders that says nothing, and files are counted instead.
