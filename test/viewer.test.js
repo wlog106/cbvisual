@@ -10,7 +10,8 @@ import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { namesOf, tailsOf } from '../viewer/graph.js';
 import { clip, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
-import { score, search } from '../viewer/search.js';
+import { callsIn } from '../viewer/calls.js';
+import { score, search, searchText } from '../viewer/search.js';
 import { mostLeanedOn, relationsOf } from '../viewer/relations.js';
 import { findPath, mentionOf } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
@@ -388,6 +389,57 @@ test('search: better matches come first', () => {
   assert.deepEqual(search(graph, root, '   '), []);
   assert.deepEqual(search(graph, root, 'zzzzqqqq'), []);
 });
+
+test('search in the text: lines and not hits, code first, whatever stands in the query', () =>
+  withProject(
+    {
+      'src/a.py': 'x = 1\nallOut = allOut + 1  # AllOut\n\n\ny = "a.*b"\r\nz = allout',
+      'tests/test_a.py': 'allOut = 3\n',
+      'src/long.py': `a = "${'x'.repeat(500)}Needle${'y'.repeat(500)}"\n`,
+      'src/many.py': 'same = 1\n'.repeat(6000),
+      'README.md': '# One\n',
+      'src/README.md': '# Two\n\nmore\n\nand more\n',
+      'src/read.py': 'def readmessage():\n    pass\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir));
+      const find = (q, n) => {
+        const r = searchText(graph, q, n);
+        return [r.lines, r.files, ...r.hits.map((x) => `${x.node.path}:${x.line + 1}`)];
+      };
+      assert.deepEqual(find('allout'), [3, 2, 'src/a.py:2', 'src/a.py:6', 'tests/test_a.py:1']);
+      assert.deepEqual(find('ALLOUT', 1), [3, 2, 'src/a.py:2']);
+      assert.deepEqual(find('"a.*b"'), [1, 1, 'src/a.py:5']);
+      assert.deepEqual(find('al'), [0, 0], 'two letters are everywhere');
+      assert.deepEqual(find('(['), [0, 0]);
+      const [{ before, hit, after }] = searchText(graph, 'needle').hits;
+      assert.deepEqual([before.length, hit, after.length], [41, 'Needle', 160]);
+      assert.equal(searchText(graph, 'same').isAll, false);
+      assert.equal(search(graph, root, 'readme')[0].node.path, 'README.md');
+    },
+  ));
+
+test('what a function calls is told in the order of its text, each once', () =>
+  withProject(
+    {
+      'a.py':
+        'LIMIT = 3\n\n\ndef main():\n    two()\n    one(LIMIT)\n\n    two()\n    main()\n\n\ndef one(n):\n    two()\n\n\ndef two():\n    pass\n',
+    },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const calls = (name) =>
+        callsIn(
+          graph,
+          graph.syms.find((s) => s.name === name),
+        ).map((c) => [c.node.name, c.line + 1, c.count]);
+      assert.deepEqual(calls('main'), [
+        ['two', 5, 2],
+        ['one', 6, 1],
+      ]);
+      assert.deepEqual(calls('one'), [['two', 13, 1]]);
+      assert.deepEqual(calls('two'), []);
+    },
+  ));
 
 test('a path runs through functions, across interfaces, and is the shortest there is', () =>
   withProject(

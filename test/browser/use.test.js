@@ -111,10 +111,74 @@ test('search by keyboard', () =>
     assert.equal((await state(page)).title, 'Camera.zoomAt');
     assert.equal(await page.isVisible('#hits'), false);
     await page.keyboard.press('/');
-    await page.keyboard.type('zzqqzz');
+    await page.keyboard.type('zq'.repeat(5)); // written out, this very file would hold it
     assert.match(await page.innerText('#hits'), /Nothing matches/);
     await page.keyboard.press('Escape');
     assert.equal(await page.inputValue('#q'), '');
+  }));
+
+test('search finds text as well, and leads to the line', () =>
+  open({}, async (page) => {
+    await page.keyboard.press('/');
+    await page.keyboard.type('"what passes under the pointer on the way');
+    await page.waitForSelector('#hits .row');
+    assert.match(await page.innerText('#hits .title'), /^In the text: 2 lines in 2 files$/i);
+    assert.match(await page.innerText('#hits .row[aria-selected=true] mark'), /what passes under/i);
+    await page.keyboard.press('Enter');
+    await page.settle();
+    const at = await page.evaluate(() => [cbv.view.mark?.file.path, cbv.view.mark?.line, cbv.view.reading > 0.5]);
+    const line = await page.evaluate(() => {
+      const { file, line: l } = cbv.view.mark;
+      return file.src.split('\n')[l];
+    });
+    assert.deepEqual([at[0], at[2]], ['viewer/input.js', true]);
+    assert.match(line, /What passes under the pointer/);
+    // Letters that are only scattered over names come after lines that have them together.
+    await page.keyboard.press('/');
+    await page.keyboard.type('the free space behind');
+    assert.ok(await page.locator('#hits mark').count());
+  }));
+
+test('what a function calls can be read in order, and unfolded', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'draw' && s.file.path === 'viewer/render.js')));
+    await page.settle();
+    await page.click('.order button:has-text("In order")');
+    const lines = () =>
+      page.evaluate(() => [...document.querySelectorAll('.at')].map((e) => Number(e.innerText.replace(',', ''))));
+    const first = await lines();
+    assert.ok(first.length > 5);
+    assert.deepEqual(
+      first,
+      first.toSorted((a, b) => a - b),
+    );
+    const { selected } = await state(page);
+    await page.locator('.unfold').first().click();
+    assert.ok((await lines()).length > first.length);
+    assert.equal((await state(page)).selected, selected, 'one is still where one was');
+    await page.locator('.unfold').first().click();
+    assert.deepEqual(await lines(), first);
+    // The number leads to the line, and the choice is kept.
+    await page.locator('.at').nth(2).click();
+    await page.settle();
+    assert.equal(await page.evaluate(() => cbv.view.mark.line + 1), first[2]);
+  }));
+
+test('a click on the way somewhere arrives there, and keys read on after a link in the panel', () =>
+  open({ reducedMotion: 'no-preference' }, async (page) => {
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'drawText')));
+    await page.waitForTimeout(120);
+    assert.ok(await page.evaluate(() => Boolean(cbv.view.cam.trip)));
+    const goal = await page.evaluate(() => cbv.view.cam.goal());
+    await page.mouse.click(500, 450);
+    assert.deepEqual(await page.evaluate(() => [cbv.view.cam.trip, cbv.view.cam.goal()]), [null, goal]);
+    assert.equal((await state(page)).selected, 'drawText');
+    await page.locator('#card .row').first().click();
+    await page.evaluate(() => cbv.view.cam.land());
+    await page.locator('#card h1').focus();
+    const y = await page.evaluate(() => cbv.view.cam.goal()[1]);
+    await page.keyboard.press('PageDown');
+    assert.ok((await page.evaluate(() => cbv.view.cam.goal()[1])) > y);
   }));
 
 test('kinds of files can be switched on and off, but never all off', () =>
@@ -175,7 +239,7 @@ test('a path from one thing to another: asked in the panel, answered by search o
       'the steps are listed',
     );
     assert.equal(await page.evaluate(() => cbv.view.trail.length), 4);
-    assert.equal(await page.getAttribute('#q', 'placeholder'), 'Find a file or symbol');
+    assert.equal(await page.getAttribute('#q', 'placeholder'), 'Find a name or text');
     // The other way round there is none, and it says so.
     await page.click('.actions button');
     assert.match(await page.innerText('#card'), /Nothing in isWide leads to View\.drawText/);

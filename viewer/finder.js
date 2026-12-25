@@ -1,7 +1,10 @@
 // The search box and its list.
 import { $, h } from './dom.js';
 import { isShown } from './relations.js';
-import { search } from './search.js';
+import { search, searchText } from './search.js';
+
+const FEW_LINES = 6; // where names were found too
+const MANY_LINES = 30;
 
 export class Finder {
   constructor(app) {
@@ -9,6 +12,7 @@ export class Finder {
     this.input = $('q');
     this.list = $('hits');
     this.hits = []; // { node, line }
+    this.rows = []; // one for each of them
     this.current = 0;
     this.from = null; // set while choosing where a path should lead
     this.input.addEventListener('input', () => this.update());
@@ -71,39 +75,71 @@ export class Finder {
       this.close();
       return;
     }
-    this.hits = search(app.graph, app.root, this.input.value);
-    const rows = this.hits.map(({ node: n, line }, i) => {
-      const at = line ?? n.line;
-      const where = (n.file || n).path + (at === undefined ? '' : `:${at + 1}`);
-      const row = h(
-        'div',
-        {
-          class: 'row',
-          role: 'option',
-          id: `hit-${i}`,
-          onmousedown: (e) => e.preventDefault(), // keep the focus, or the list closes before the click
-          onclick: () => this.choose(i),
-        },
-        app.panel.chip(n),
-        h('b', {}, app.panel.name(n)),
-        h('span', {}, app.words.kinds[n.kind || n.type]),
-        where !== n.name && n.type !== 'dir' && h('small', {}, h('bdi', {}, where)),
-      );
-      return row;
-    });
-    const none = h('div', { class: 'none', role: 'option', 'aria-disabled': 'true' }, app.words.noHits);
-    this.list.replaceChildren(...(rows.length ? rows : [none]));
+    const { words } = app;
+    const query = this.input.value;
+    const names = query.trim().startsWith('"') ? [] : search(app.graph, app.root, query);
+    const isLoose = names[0]?.isLoose;
+    // A path leads to a thing and not to a line.
+    const text = this.from ? { hits: [] } : searchText(app.graph, query, names.length && !isLoose ? FEW_LINES : MANY_LINES);
+    if (isLoose && text.hits.length) names.length = Math.min(names.length, FEW_LINES);
+    const title = text.hits.length > 0 && this.title(words.inText(text.lines, text.files, text.isAll));
+    const similar = isLoose && this.title(words.similar(query.trim()));
+    // Names that only have the same letters in them come last.
+    this.hits = isLoose ? [...text.hits, ...names] : [...names, ...text.hits];
+    this.rows = this.hits.map((hit, i) => (hit.hit ? this.lineRow(hit, i) : this.nameRow(hit, i)));
+    const [ofNames, ofText] = [names, text.hits].map((list) => list.map((hit) => this.rows[this.hits.indexOf(hit)]));
+    const none = h('div', { class: 'none', role: 'option', 'aria-disabled': 'true' }, words.noHits);
+    const all = isLoose ? [title, ...ofText, similar, ...ofNames] : [...ofNames, title, ...ofText];
+    this.list.replaceChildren(...(this.rows.length ? all.filter(Boolean) : [none]));
     this.list.hidden = false;
     this.list.scrollTop = 0;
     this.input.setAttribute('aria-expanded', 'true');
     this.move(first);
+  }
+  title(text) {
+    return h('div', { class: 'title', role: 'presentation' }, text);
+  }
+  asRow(i, ...parts) {
+    return h(
+      'div',
+      {
+        class: 'row',
+        role: 'option',
+        id: `hit-${i}`,
+        onmousedown: (e) => e.preventDefault(), // keep the focus, or the list closes before the click
+        onclick: () => this.choose(i),
+      },
+      ...parts,
+    );
+  }
+  lineRow({ node, line, before, hit, after }, i) {
+    const code = h('code', {}, before, h('mark', {}, hit), after);
+    return this.asRow(
+      i,
+      this.app.panel.chip(node),
+      code,
+      h('span', {}),
+      h('small', {}, h('bdi', {}, `${node.path}:${line + 1}`)),
+    );
+  }
+  nameRow({ node: n, line }, i) {
+    const { app } = this;
+    const at = line ?? n.line;
+    const where = (n.file || n).path + (at === undefined ? '' : `:${at + 1}`);
+    return this.asRow(
+      i,
+      app.panel.chip(n),
+      h('b', {}, app.panel.name(n)),
+      h('span', {}, app.words.kinds[n.kind || n.type]),
+      where !== n.name && n.type !== 'dir' && h('small', {}, h('bdi', {}, where)),
+    );
   }
   move(to) {
     if (!this.hits.length) {
       this.input.removeAttribute('aria-activedescendant');
       return;
     }
-    const rows = this.list.children;
+    const { rows } = this;
     rows[this.current]?.removeAttribute('aria-selected');
     this.current = (to + rows.length) % rows.length;
     rows[this.current].setAttribute('aria-selected', 'true');

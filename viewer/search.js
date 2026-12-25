@@ -1,4 +1,4 @@
-// Ranking for the search box: exact beats prefix beats word start beats anywhere beats scattered.
+// Ranking for the search box: exact beats prefix beats word start beats anywhere beats scattered. And search in the text.
 import { dirsIn } from './graph.js';
 import { fullName } from './symbols.js';
 
@@ -47,7 +47,13 @@ export function search(graph, root, query, limit = 40) {
   const pathed = words[0].includes('/');
   const dotted = words[0].includes('.');
   if (!line) for (const d of dirsIn(root)) add(d, pathed ? d.path : d.name, d.path, 14);
-  for (const f of graph.files) add(f, pathed ? f.path : f.name, f.path, f.cls ? -17 : 8);
+  for (const f of graph.files) {
+    // README is what people type for README.md; of several with one name the largest is meant.
+    const isNamed = words.length === 1 && f.name.replace(/\.[^.]+$/, '').toLowerCase() === words[0];
+    const size = Math.min(6, Math.log2(1 + f.lines) / 2);
+    const depth = Math.min(4, f.path.split('/').length - 1); // the README of the whole before that of a part
+    add(f, pathed ? f.path : f.name, f.path, (f.cls ? -17 : 8) + (isNamed ? 50 - depth * 2 : 0) + size);
+  }
   if (!pathed && !line) {
     for (const s of graph.syms) {
       if (s.parts?.indexOf(s) > 0) continue; // the first part stands for the class
@@ -56,10 +62,55 @@ export function search(graph, root, query, limit = 40) {
       add(s, name, s.file.path, known - (s.file.cls ? 25 : 0) - (s.kind === 'proto' ? 30 : 0));
     }
   }
-  const found = (solid.length ? solid : scattered).sort((a, b) => b[1] - a[1]).map(([node]) => node);
-  if (!line) return found.slice(0, limit).map((node) => ({ node, line: null }));
+  const isLoose = !solid.length;
+  const found = (isLoose ? scattered : solid).sort((a, b) => b[1] - a[1]).map(([node]) => node);
+  if (!line) return found.slice(0, limit).map((node) => ({ node, line: null, isLoose }));
   return found
     .filter((f) => line >= 1 && line <= f.lines)
     .slice(0, limit)
-    .map((node) => ({ node, line: line - 1 }));
+    .map((node) => ({ node, line: line - 1, isLoose }));
+}
+
+const LEAST_TEXT = 3; // letters: less than that is everywhere
+const MOST = 5000; // lines, after which nobody counts
+const AROUND = 40; // letters shown before a hit
+
+/**
+ * Lines that hold the query, whatever its capitals: code first, then the order of the files. "In quotes" means only this.
+ * @returns {{ hits: { node, line, before, hit, after }[], lines: number, files: number, isAll: boolean }}
+ */
+export function searchText(graph, query, limit = 8) {
+  const text = query.trim().replace(/^"(.*?)"?$/s, '$1');
+  const out = { hits: [], lines: 0, files: 0, isAll: true };
+  if (text.length < LEAST_TEXT) return out;
+  const shape = new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&'), 'gi');
+  for (const f of graph.files.toSorted((a, b) => a.cls - b.cls || a.id - b.id)) {
+    const { src } = f;
+    let line = 0;
+    let from = 0; // where that line begins
+    let last = -1;
+    shape.lastIndex = 0;
+    for (let m = shape.exec(src); m; m = shape.exec(src)) {
+      for (let end = src.indexOf('\n', from); end !== -1 && end < m.index; end = src.indexOf('\n', from)) {
+        line++;
+        from = end + 1;
+      }
+      if (line === last) continue;
+      if (last < 0) out.files++;
+      last = line;
+      out.lines++;
+      if (out.hits.length < limit) out.hits.push({ node: f, line, ...cutAround(src, from, m.index, m[0]) });
+      if (out.lines >= MOST) return { ...out, isAll: false };
+    }
+  }
+  return out;
+}
+function cutAround(src, from, at, hit) {
+  const end = src.indexOf('\n', at + hit.length);
+  const before = src.slice(from, at).trimStart();
+  return {
+    before: before.length > AROUND ? `…${before.slice(-AROUND)}` : before,
+    hit,
+    after: src.slice(at + hit.length, Math.min(end < 0 ? src.length : end, at + hit.length + 160)),
+  };
 }

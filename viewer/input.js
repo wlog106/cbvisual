@@ -56,7 +56,7 @@ export class Input {
     const f = n && (n.type === 'sym' ? n.file : n);
     if (!f || f.type !== 'file' || !view.readable(f)) return null;
     const at = view.lineAt(f, ...view.cam.at(x, y));
-    if (!at || at.column < f.text.room * 0.6 || at.column > f.text.room + 1) return null;
+    if (!at || at.column < f.text.room * 0.6) return null; // also in the free space behind the cut
     const text = lineText(f, at.line);
     return widthOf(text) > f.text.room ? text.trimStart().slice(0, 2000) : null;
   }
@@ -230,6 +230,13 @@ export class Input {
     const twice = this.last && time - this.last.time < DOUBLE_MS && Math.hypot(p[0] - this.last.p[0], p[1] - this.last.p[1]) < 22;
     const { was } = this.last || {};
     this.last = twice ? null : { p, time, was: view.selected };
+    if (view.cam.trip && !twice) {
+      // What passes under the pointer on the way somewhere is not what was meant: be there at once instead.
+      this.last = null;
+      view.cam.land();
+      view.redraw();
+      return;
+    }
     if (performance.now() - app.jumped < DOUBLE_MS) return; // the second half of a double-click on a link
     const link = this.linkAt(p);
     if (link) {
@@ -341,7 +348,8 @@ export class Input {
       PageUp: [0, page],
       PageDown: [0, -page],
     }[e.key];
-    const free = !e.target.closest?.('input, #card, #hits'); // else the keys belong to a control
+    // On the heading of the panel there is nothing to do with them: the map is what one reads on.
+    const free = e.target.tagName === 'H1' || !e.target.closest?.('input, #card, #hits'); // else the keys belong to a control
     if ((pan && free) || '+=-0'.includes(e.key)) this.leave(); // what was under the pointer moves away
     if (pan && free) {
       e.preventDefault();

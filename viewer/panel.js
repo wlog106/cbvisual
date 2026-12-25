@@ -1,5 +1,6 @@
 // The panel on the right: what the selected thing is, what it uses and what uses it.
 import { $, h, num } from './dom.js';
+import { callsIn } from './calls.js';
 import { docOf, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
 import { between, entryPoints, isShown, librariesOf, mostLeanedOn, publicFace, relationsOf } from './relations.js';
@@ -28,6 +29,7 @@ export class Panel {
       },
       true,
     );
+    this.inOrder = false; // what a function uses: as it is written, or most used first
     this.opened = new Map(); // title of a section -> rows shown, while it is about that
   }
 
@@ -164,9 +166,64 @@ export class Panel {
     return [
       this.section(words.usedBy, rel.in, make, { tone: 'in', unit: words.counted }),
       rel.hidden.map((k, c) => k > 0 && this.absent(k, c)),
-      !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && h('p', { class: 'sub' }, words.unused),
-      this.section(words.uses, rel.out, make, { tone: 'out', unit: words.counted }),
+      !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && this.withoutUsers(n),
+      this.usesOf(n, rel, make),
     ];
+  }
+  /** Nobody names it. It may be used all the same: by whoever makes one, or whoever knows what it implements. */
+  withoutUsers(n) {
+    const { words, graph, root } = this.app;
+    const bases = n.bases.filter((b) => isShown(b, root) && isFunction(b));
+    if (bases.length) return this.section(words.calledThrough, bases, (b) => this.row(b, { note: b.file.path, count: num(b.weight) }), { tone: 'in', total: false }); // prettier-ignore
+    const owner = n.up >= 0 ? graph.syms[n.up] : null;
+    const isMaker = n.kind === 'constructor' || /^(constructor|__init__|__construct)$/.test(n.name);
+    if (isMaker && owner?.weight) return [h('p', { class: 'sub' }, words.runsFor(owner.name)), this.row(owner, { count: num(owner.weight) })]; // prettier-ignore
+    return h('p', { class: 'sub' }, words.unused);
+  }
+  usesOf(n, rel, make) {
+    const { app } = this;
+    const { words } = app;
+    const calls = isFunction(n) ? callsIn(app.graph, n) : [];
+    const list = this.section(words.uses, rel.out, make, { tone: 'out', unit: calls.length > 1 ? null : words.counted });
+    if (calls.length < 2 || !list.length) return list;
+    const show = (inOrder) => () => {
+      this.inOrder = inOrder;
+      this.show(n);
+      this.box.querySelector('.order [aria-pressed=true]').focus();
+    };
+    const choice = (inOrder, text) =>
+      h('button', { 'aria-pressed': String(this.inOrder === inOrder), onclick: show(inOrder) }, text);
+    const order = h('span', { class: 'order' }, choice(false, words.byNumber), choice(true, words.inOrder));
+    const [head, rows] = list;
+    head.append(order);
+    return [head, this.inOrder ? this.calls(calls, [n]) : rows];
+  }
+  /** Rows of calls that unfold into what is called from there. `above` are those that led here. */
+  calls(list, above) {
+    const { app } = this;
+    const { words, graph } = app;
+    const from = above.at(-1);
+    const make = ({ node, line, count, how }) => {
+      const note = node.file === from.file ? '' : node.file.path;
+      const name = how ? [h('em', {}, `${words.implementedBy} `), this.name(node)] : this.name(node);
+      const row = this.row(node, { name, count: count > 1 ? `×${count}` : '', note });
+      const at = h('button', { class: 'at', title: `${from.file.path}:${line + 1}`, onclick: () => app.once(() => app.goLine(from.file, line)) }, num(line + 1)); // prettier-ignore
+      const next = above.includes(node)
+        ? []
+        : [...node.subs.filter((s) => isShown(s, app.root)).map((s) => ({ node: s, line: s.line, count: 1, how: 'implemented' })), ...callsIn(graph, node)]; // prettier-ignore
+      const box = h('div', { class: 'call' }, how ? h('span', {}) : at, row);
+      if (!next.length) return box;
+      const more = h('button', { class: 'unfold', 'aria-expanded': 'false', 'aria-label': words.unfold(titleOf(node)) }, '▸');
+      more.addEventListener('click', () => {
+        const isOpen = more.getAttribute('aria-expanded') === 'true';
+        more.setAttribute('aria-expanded', String(!isOpen));
+        if (isOpen) box.nextSibling.remove();
+        else box.after(h('div', { class: 'deeper' }, this.calls(next, [...above, node])));
+      });
+      box.append(more);
+      return box;
+    };
+    return h('div', { class: 'calls' }, list.map(make));
   }
   /** Why some users are not on the map: their class is off, or only a part of the repository is shown. */
   absent(count, cls) {

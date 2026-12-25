@@ -88,6 +88,7 @@ export class Graph {
       f.refAt = new Int32Array(n);
       f.refLen = new Uint16Array(n);
       f.refTo = new Int32Array(n);
+      f.refFrom = new Int32Array(n); // the symbol it stands in, or -1
       let at = 0;
       for (let i = 0; i < n; i++) {
         at += r[i * 4];
@@ -96,6 +97,7 @@ export class Graph {
         f.refAt[i] = at;
         f.refLen[i] = r[i * 4 + 1];
         f.refTo[i] = to;
+        f.refFrom[i] = from;
         const target = this.target(to);
         const user = from >= 0 ? this.syms[from] : f;
         const tf = fileOf(target);

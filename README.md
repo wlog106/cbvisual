@@ -34,7 +34,8 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 ## Reading the map
 
 - **Arrows** point from the code that uses something to the code it uses. Users are placed above and to the left of what
-  they use, so foundations collect at the bottom right. Dashed arrows go against that order, which means there is a cycle.
+  they use, so foundations collect at the bottom right. Where two parts use each other, the arrow for
+  the lesser of the two ways is dashed.
   Only the strongest are drawn, and the slider in the panel sets how many. Inside a folder, they are those between the
   things in it. Around a selected box, a small tag names what is too small for a name, or lies out of view: click it to
   go there.
@@ -58,10 +59,12 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 | `Tab` and `Shift Tab` | Select the box after or before this one |
 | `Backspace` | Go out |
 | Click a name in the source | Go to its definition |
-| `/` or `Ctrl K` | Search: `parse`, `scan.js`, `Config.Load`, `scan.js:40` |
+| `/` or `Ctrl K` | Search names and text: `parse`, `Config.Load`, `scan.js:40`, `"only this text"` |
 | `Alt ←` and `Alt →`, or the browser's Back | Go back and forward |
 | `0` | See the whole map |
 | `?` | List all keys |
+
+The panel of a function lists what it uses, by number or **in order**, where each call unfolds into what is called there.
 
 Whatever is selected has two buttons in the panel. **Find a path…** shows the shortest way in which one thing reaches
 another, through calls, implementations and types. **Show only neighbours** leaves out everything that has nothing to

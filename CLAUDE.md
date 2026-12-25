@@ -42,7 +42,7 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
 - `src/model.js` writes the compact JSON the viewer reads; `src/emit.js` joins the viewer's modules into one page.
 - `viewer/` runs in the browser: `graph.js` (tree and edges), `symbols.js` (kinds, names), `layout.js` (treemap in dependency order), `render.js`
   (canvas: boxes and names), `marks.js` (what lies on them: arrows, frames, tags), `arrows.js` (which way an arrow takes), `heat.js` (colours by history), `camera.js`, `labels.js`, `panel.js`, `relations.js` (what the panel
-  lists), `trace.js` (paths), `finder.js` and `search.js`, `input.js`, `keys.js` (keyboard, screen readers),
+  lists), `calls.js` (what a function calls, in order), `trace.js` (paths), `finder.js` and `search.js`, `input.js`, `keys.js` (keyboard, screen readers),
   `minimap.js`, `main.js`. All words are in `strings.js`, all canvas colours in `theme.js`.
 
 The viewer has no build step and no dependencies. Its modules may only use `import { a } from './b.js'` and
