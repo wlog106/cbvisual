@@ -729,7 +729,7 @@ body.folded #layers {
   font-size: 14px;
 }
 body.reading #legend {
-  display: none; /* it would lie on the code */
+  visibility: hidden; /* it would lie on the code; its height still counts */
 }
 body.folded #legend {
   max-width: calc(100% - 184px - 3 * var(--gap));
@@ -826,7 +826,7 @@ body.folded #zoom {
 #mini {
   position: fixed;
   right: calc(var(--side) + 2 * var(--gap));
-  bottom: calc(108px + 2 * var(--gap)); /* above #zoom */
+  bottom: calc(142px + 2 * var(--gap)); /* above #zoom */
   border-radius: 6px;
   box-shadow:
     0 0 0 1px var(--edge),

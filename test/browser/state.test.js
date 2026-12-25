@@ -61,7 +61,7 @@ const strays = (page) =>
       place: cbv.place,
       ...Object.fromEntries((view.trail || []).map((s, i) => [`step ${i}`, s.node])),
       ...Object.fromEntries((view.changes || []).map((f, i) => [`change ${i}`, f])),
-      ...(finder.list.hidden ? {} : Object.fromEntries(finder.hits.map((x, i) => [`hit ${i}`, x.node]))),
+      ...(finder.list.hidden ? {} : Object.fromEntries(finder.hits.filter((x) => x.node).map((x, i) => [`hit ${i}`, x.node]))),
     };
     return Object.keys(held).filter((k) => !known(held[k]));
   });

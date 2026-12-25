@@ -36,7 +36,8 @@ test('a file with one class lists what is in the class', () =>
 test('search shows a class once, and tells overloads apart', () =>
   open({ repo: 'shop' }, async (page) => {
     await page.fill('#q', 'Order');
-    const hits = () => page.evaluate(() => cbv.finder.hits.map(({ node }) => `${node.type} ${node.path || node.name}`));
+    const hits = () =>
+      page.evaluate(() => cbv.finder.hits.filter((x) => x.node).map(({ node }) => `${node.type} ${node.path || node.name}`));
     assert.equal((await hits()).filter((h) => h === 'sym Order').length, 3, 'the class and two constructors');
     await page.fill('#q', 'Pay');
     const names = await page.locator('#hits b').allTextContents();

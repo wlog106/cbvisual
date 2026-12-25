@@ -62,7 +62,7 @@ const boxes = (page) =>
       const r = e.getBoundingClientRect();
       return { name: e.id || e.innerText || e.className, x: r.x, y: r.y, r: r.right, b: r.bottom };
     };
-    const seen = (e) => e.getClientRects().length > 0;
+    const seen = (e) => e.checkVisibility({ visibilityProperty: true });
     return {
       controls: ['bar', 'find', 'info', 'layers', 'legend', 'meaning', 'zoom', 'mini']
         .map((id) => document.getElementById(id))
@@ -111,6 +111,24 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
       }
     }));
 }
+
+test('back from the code, the whole map is above the legend', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => cbv.setColour('age'));
+    const bottom = () => page.evaluate(() => cbv.view.cam.sy(cbv.root.y + cbv.root.h));
+    await page.settle();
+    const at = await bottom();
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'fitName')));
+    await page.settle();
+    await page.evaluate(() => {
+      cbv.setColour('area');
+      cbv.home();
+      cbv.setColour('age');
+    });
+    await page.settle();
+    assert.equal(Math.round(await bottom()), Math.round(at));
+    assert.ok(at < (await page.locator('#legend').boundingBox()).y);
+  }));
 
 test('the switches keep clear of the zoom buttons at every width, also with one more for changes', () =>
   open({}, async (page) => {
