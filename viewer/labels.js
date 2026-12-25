@@ -49,6 +49,16 @@ export function fitLine(g, names, width) {
   return names.find((s) => g.measureText(s).width <= width) || clipName(g, names[0], width);
 }
 
+const ENDING = /(?<=[^.…/])\.[a-z][a-z\d]{0,5}$/i;
+/** The same for a file: rather than its last word it loses its ending, if no other file differs from it by that only. */
+export function fitFileName(g, n, width) {
+  const fits = n.names.find((s) => g.measureText(s).width <= width);
+  if (fits) return fits;
+  const bare = (s) => s.replace(ENDING, '');
+  const isAlone = !n.parent?.kids.some((k) => k !== n && bare(k.name) === bare(n.name));
+  return isAlone ? fitLine(g, [...n.names].map(bare).reverse(), width) : fitLine(g, n.names, width);
+}
+
 /** Where a name may go on in the next line: after a mark, and where a word begins. An ending stays where it is. */
 const WORD =
   /(?<=[^._/-][_/-]+)(?=[^._/-])|(?<=[^._/-]\.+)(?=[^._/-])(?![a-z\d]{1,5}$)|(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z]{2})(?=[A-Z][a-z])/;

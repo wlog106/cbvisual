@@ -226,7 +226,7 @@ test('Enter where there is nothing inside changes nothing, and history stays', (
   open({}, async (page) => {
     await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'smooth')));
     await page.settle();
-    const past = () => page.evaluate(() => cbv.past.length);
+    const past = () => page.evaluate(() => cbv.journey.past.length);
     const before = await past();
     await press(page, 'Enter', 'Enter');
     assert.equal(await past(), before);
@@ -318,10 +318,10 @@ test('the small map is in nobody’s way: wheel, double-click, search results, a
         cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize'));
         cbv.view.cam.land();
         cbv.minimap.update();
-        const before = cbv.past.length;
+        const before = cbv.journey.past.length;
         const at = { clientX: cx, clientY: cy, pointerId: 1, button: 0, bubbles: true };
         document.getElementById('mini').dispatchEvent(new PointerEvent('pointerdown', at));
-        return cbv.past.length - before;
+        return cbv.journey.past.length - before;
       },
       [px, py],
     );

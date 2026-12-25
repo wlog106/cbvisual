@@ -87,8 +87,8 @@ test('whatever is done in whatever order, while the code changes, nothing of an 
         cbv.finder.update();
       },
       leave: () => cbv.finder.leave(),
-      back: () => cbv.back(),
-      forward: () => cbv.forward(),
+      back: () => cbv.journey.back(),
+      forward: () => cbv.journey.forward(),
       home: () => cbv.home(),
     };
     for (let i = 0; i < 90; i++) {

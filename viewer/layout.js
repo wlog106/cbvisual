@@ -14,13 +14,13 @@ const TAB = 4;
  * `hues` remembers the colour of each area by path, so that it keeps it from one layout to the next.
  * `like` is an earlier map: its folders are divided the same way again, as far as that still works.
  */
-export function layout(root, { aspect = 1.4, hues = new Map(), like = null } = {}) {
+export function layout(root, { aspect = 1.4, hues = new Map(), like = null, areas = null } = {}) {
   weigh(root);
   const r = Math.sqrt(Math.min(2, Math.max(0.55, aspect)));
   const old = new Map();
   if (like) for (const d of [like, ...dirsIn(like)]) old.set(d.path, d.cuts);
   place(root, 0, 0, WORLD * r, WORLD / r, old);
-  paint(root, hues);
+  paint(root, hues, areas);
   return root;
 }
 
@@ -317,10 +317,13 @@ export function boxOf(n) {
 // folder (or file) that owns a colour; everything inside inherits it.
 export const HUES = [28, 78, 128, 178, 232, 282, 338];
 
-function paint(root, hues) {
+/** `areas` are the paths of those of a larger map that this is a part of. */
+function paint(root, hues, areas) {
   const regions = [];
   const divide = (n) => {
-    if (n.type === 'dir' && isGround(n, root)) {
+    // One that folders of another map share a box with may have a longer name here: then it is inside of an area.
+    const isAbove = areas && [...areas].some((path) => path.startsWith(`${n.path}/`));
+    if (n.type === 'dir' && (areas ? n === root || (!areas.has(n.path) && isAbove) : isGround(n, root))) {
       n.region = null;
       n.kids.forEach(divide);
       return;

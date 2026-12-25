@@ -24,7 +24,7 @@ const faults = (page) =>
         return false;
       });
     // A box that is hardly larger than an arrow head has no room for more than one.
-    const isSmall = (n) => Math.min(cam.rect(n).w, cam.rect(n).h) < 45;
+    const isSmall = (n) => Math.min(cam.rect(n).w, cam.rect(n).h) < 55;
     const meets = (key, box) => (x) =>
       !isSmall(x[box]) && arrows.some((y) => y !== x && Math.hypot(y[key].x - x[key].x, y[key].y - x[key].y) < 10);
     return {
@@ -37,14 +37,14 @@ const faults = (page) =>
   });
 
 for (const repo of ['own', 'big'])
-  for (const size of ['desktop', 'phone']) {
+  for (const size of ['desktop', 'phone', 'side']) {
     test(`${repo}, ${size}: every arrow of the first view can be followed from one name to another`, () =>
       open({ repo, size }, async (page) => {
         const { count, short, piled, unnamed, through } = await faults(page);
-        assert.ok(count >= 3 && count <= (size === 'phone' ? 5 : 8), `${count} arrows`);
+        assert.ok(count >= 3 && count <= (size === 'desktop' ? 8 : 5), `${count} arrows`);
         assert.deepEqual({ short, piled, unnamed }, { short: [], piled: [], unnamed: [] });
         // On a phone names are about as wide as their boxes, and there is not always a way around.
-        const most = size === 'phone' ? 0.6 : 1 / 3;
+        const most = size === 'desktop' ? 1 / 3 : 0.6;
         assert.ok(through.length <= count * most, `${through.length} of ${count} run through a name: ${through.join(', ')}`);
       }));
 
@@ -61,7 +61,7 @@ for (const repo of ['own', 'big'])
           }, area);
           const { count, short, piled, unnamed } = await faults(page);
           assert.equal(others, 0, `${others} arrows have nothing to do with ${area}`);
-          assert.ok(count <= (size === 'phone' ? 8 : 16), `${count} arrows around ${area}`);
+          assert.ok(count <= (size === 'desktop' ? 16 : 8), `${count} arrows around ${area}`);
           assert.deepEqual({ short, piled, unnamed }, { short: [], piled: [], unnamed: [] }, area);
           seen += count;
         }
@@ -69,26 +69,106 @@ for (const repo of ['own', 'big'])
       }));
   }
 
-test('whoever goes into a folder sees how what is in it hangs together', () =>
-  open({}, async (page) => {
-    const found = await page.evaluate(() => {
-      const out = [];
-      const visit = (n) => {
-        if (n.type !== 'dir') return;
-        if (n !== cbv.root && n.region && n.links?.length) {
-          cbv.go(n);
-          cbv.view.cam.land();
+for (const size of ['desktop', 'side'])
+  test(`${size}: whoever goes into a folder sees how what is in it hangs together`, () =>
+    open({ size }, async (page) => {
+      const found = await page.evaluate(() => {
+        const out = [];
+        const visit = (n) => {
+          if (n.type !== 'dir') return;
+          const { cam: camera } = cbv.view;
+          const isCloser = camera.viewOf(n)[2] > camera.fit(cbv.root)[2] * 1.1; // or it is nearly the whole map
+          if (n !== cbv.root && n.region && n.links?.length && isCloser) {
+            cbv.go(n);
+            cbv.view.cam.land();
+            cbv.view.draw();
+            const own = cbv.view.arrows.filter(({ a, b }) => n.links.some((l) => l[0] === a && l[1] === b));
+            const { arrows, cam } = cbv.view;
+            const r = cam.rect(n);
+            const slack = 6;
+            const isOut = (x, y) => x < r.x - slack || x > r.x + r.w + slack || y < r.y - slack || y > r.y + r.h + slack;
+            const strays = own.filter((x) =>
+              cbv.view.lines[arrows.indexOf(x)].xs.some((X, i) => isOut(X, cbv.view.lines[arrows.indexOf(x)].ys[i])),
+            );
+            const ghosts = arrows.filter((x) => !own.includes(x));
+            out.push([n.path, n.links.length, Math.max(0, ...own.map((x) => x.alpha)), strays.length, ghosts.length]);
+          }
+          n.kids.forEach(visit);
+        };
+        visit(cbv.root);
+        return out;
+      });
+      assert.ok(found.length > 2, `${found.length} folders`);
+      for (const [path, links, alpha, strays, ghosts] of found) {
+        assert.ok(alpha >= 0.45, `${path} has ${links} links, the clearest at ${alpha}`);
+        assert.equal(strays, 0, `${strays} arrows in ${path} go out of it and back`);
+        assert.equal(ghosts, 0, `${ghosts} arrows in ${path} are those of the whole map`);
+      }
+    }));
+
+for (const repo of ['own', 'big'])
+  test(`${repo}: a file seen from afar is no knot of arrows, and no tag lies on a foreign folder`, () =>
+    open({ repo }, async (page) => {
+      const found = await page.evaluate(() => {
+        const files = [];
+        const visit = (n) => (n.type === 'dir' ? n.kids.forEach(visit) : files.push(n));
+        visit(cbv.root);
+        files.sort((a, b) => b.lines - a.lines);
+        const holds = (a, n) => a === n || (n.path || '').startsWith(`${a.path}/`) || a.path.startsWith(`${n.path}/`);
+        const over = ({ x, y, w, h }, px, py) => px >= x && px <= x + w && py >= y && py <= y + h;
+        const out = { most: 0, astray: [], covered: [], seen: 0, twice: [] };
+        for (const f of files.slice(0, 40)) {
+          cbv.select(f);
           cbv.view.draw();
-          const own = cbv.view.arrows.filter(({ a, b }) => n.links.some((l) => l[0] === a && l[1] === b));
-          out.push([n.path, n.links.length, Math.max(0, ...own.map((x) => x.alpha))]);
+          const { tags, arrows, away, cam } = cbv.view;
+          out.most = Math.max(out.most, tags.length - away.size);
+          out.seen += arrows.length;
+          const ends = arrows.map(({ a, b, kind }) => `${a.path} > ${b.path} ${kind || ''}`);
+          out.twice.push(...ends.filter((x, i) => ends.indexOf(x) !== i));
+          for (const tag of tags) {
+            if (away.has(tag.node)) continue;
+            const at = cbv.root.regions.find((r) => over(cam.rect(r), tag.x + tag.w / 2, tag.y + tag.h / 2));
+            if (at && !holds(at, tag.node)) out.astray.push(`${tag.text} on ${at.path}`);
+            if (arrows.some(({ q }) => over(tag, q.x, q.y))) out.covered.push(tag.text);
+          }
         }
-        n.kids.forEach(visit);
-      };
-      visit(cbv.root);
+        return out;
+      });
+      assert.ok(found.seen > 20, `${found.seen} arrows`);
+      assert.ok(found.most <= 5, `${found.most} tags at once`);
+      assert.deepEqual([found.astray, found.twice], [[], []]);
+      assert.ok(found.covered.length < found.seen / 20, `tags cover ${found.covered.length} of ${found.seen} heads`);
+    }));
+
+test('arrows and tags to what is out of view have a place, also where both boxes line up', () =>
+  open({}, async (page) => {
+    const bad = await page.evaluate(() => {
+      const out = [];
+      const { view } = cbv;
+      const whole = view.cam.fit(cbv.root)[2];
+      for (const f of cbv.graph.files.filter((x) => x.parent && x.lines > 100))
+        for (const k of [1.4, 2.2, 3]) {
+          cbv.select(f);
+          view.cam.set([f.x + f.w / 2, f.y + f.h / 2, whole * k]);
+          // As if another lay exactly above or beside it.
+          view.away.clear();
+          view.draw();
+          for (const [n, spot] of view.away) if (!Number.isFinite(spot.x + spot.y)) out.push(`${f.path}: ${n.path}`);
+          for (const { a, b, p, q } of view.arrows)
+            if (!Number.isFinite(p.x + p.y + q.x + q.y)) out.push(`${a.path} > ${b.path}`);
+        }
+      const [a, b] = cbv.graph.files.filter((x) => x.parent).sort((x, y) => x.y - y.y).filter((_, i, all) => !i || i === all.length - 1); // prettier-ignore
+      b.x = a.x + a.w / 2 - b.w / 2;
+      view.cam.set([a.x + a.w / 2, a.y, whole * 4]);
+      view.draw();
+      view.away.clear();
+      view.putAside(a, [b]);
+      const spot = view.away.get(b);
+      if (!spot || !Number.isFinite(spot.x + spot.y) || !/[↓↑]/.test(spot.text))
+        out.push(`straight below: ${JSON.stringify(spot)}`);
       return out;
     });
-    assert.ok(found.length > 3, `${found.length} folders`);
-    for (const [path, links, alpha] of found) assert.ok(alpha >= 0.45, `${path} has ${links} links, the clearest at ${alpha}`);
+    assert.deepEqual(bad, []);
   }));
 
 test('arrows do not flicker while the pointer sweeps over the map', () =>

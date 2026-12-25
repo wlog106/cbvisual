@@ -95,6 +95,11 @@ export class Input {
     };
     this.stay = { n, p, timer: setTimeout(show, SETTLE_MS) };
   }
+  /** After the map was laid out again nothing of the old one is under the pointer. */
+  forget() {
+    clearTimeout(this.stay?.timer);
+    this.stay = null;
+  }
   /** What is under the pointer, unless it already fills the view: that would tell nothing new. */
   newsAt([x, y]) {
     const { view, app } = this;
@@ -260,7 +265,7 @@ export class Input {
     this.leave();
     // On the ground between the boxes: closer to what is selected, which may have been moved away
     // from under the pointer by the double-click before. The first click of the two let go of it.
-    const isClose = n && view.cam.k >= view.cam.viewOf(n)[2] * 0.85;
+    const isClose = n && this.isAt(n);
     if (!n || n === app.root || (isClose && was && n.type === 'dir' && within(fileOf(was), n))) {
       if (was) app.select(was);
       view.fly(view.cam.zoomed(2, was ? undefined : p));
@@ -268,6 +273,14 @@ export class Input {
     // Already as close as going there would bring us: come closer to this spot instead.
     else if (isClose) view.fly(view.cam.zoomed(2, p));
     else app.go(n);
+  }
+  /** Would going to a node bring us no closer? The whole map may be as large, but it is not about that node. */
+  isAt(n) {
+    const { cam } = this.app.view;
+    const [x, y, k] = cam.viewOf(n);
+    const [cx, cy] = cam.get();
+    if (cam.k < k * 0.85) return false;
+    return cam.k > k * 1.05 || n.type === 'sym' || Math.hypot(x - cx, y - cy) * cam.k < 20;
   }
   wheel(e) {
     e.preventDefault();
@@ -304,8 +317,8 @@ export class Input {
     }
     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
-      if (e.key === 'ArrowLeft') app.back();
-      else app.forward();
+      if (e.key === 'ArrowLeft') app.journey.back();
+      else app.journey.forward();
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;

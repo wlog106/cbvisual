@@ -15,6 +15,7 @@ export const SIZES = {
   tablet: [860, 1000],
   phone: [390, 844],
   small: [360, 640],
+  side: [844, 390], // a phone, held sideways
 };
 
 /** With a history that is made up: a checkout in CI has only its last commit. One file has none. */

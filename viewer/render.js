@@ -6,7 +6,7 @@ import { Camera } from './camera.js';
 import { crosses } from './arrows.js';
 import { namesOf } from './graph.js';
 import { isFunction, isTypeSymbol } from './symbols.js';
-import { clip, fitName, hasHeader, headerSize, setFont, fitLine } from './labels.js';
+import { clip, fitFileName, fitLine, fitName, hasHeader, headerSize, setFont } from './labels.js';
 import { Marks, POINTED, isIn, isSameArrow, outer, smooth } from './marks.js';
 import { CODE_FONT, THEMES } from './theme.js';
 
@@ -220,7 +220,7 @@ export class View extends Marks {
     this.main = null; // the area that takes up most of the view
     this.reading = 0; // 1 once the view is mostly text to be read: arrows would only cross it out
     this.drawNode(this.root, 0, TOP_NAME);
-    this.labels = this.labels.filter((l) => this.measure(l));
+    this.labels = this.tellApart(this.labels.filter((l) => this.measure(l)));
     this.told = new Set(this.labels.filter((l) => l.box.x < cam.w - cam.inset.r).map((l) => l.node)); // not under the panel
 
     const pair = this.trail || this.tie || this.ends;
@@ -264,12 +264,14 @@ export class View extends Marks {
     if (veil) for (const n of keep) for (let p = outer(n); p; p = outer(p)) above.add(p);
     if (veil) this.makeWay(above, keep);
     this.layArrows();
+    if (this.trail) this.placeSteps();
+    this.placeTags();
+    if (related) this.dropNameless(focus);
     this.drawArrows();
 
     const isNear = (l) => !veil || above.has(l.node) || isIn(l.node, keep);
     for (const l of this.labels) if (!isNear(l)) this.drawLabel(l, 1 - veil * 0.9);
     for (const l of this.labels) if (isNear(l)) this.drawLabel(l, 1);
-    if (this.trail) this.placeSteps();
     this.drawTags();
     if (this.trail) this.drawSteps();
     if (this.hint) this.outline(this.hint, theme.pick, 2.5);
@@ -295,7 +297,8 @@ export class View extends Marks {
       if (n?.region && (n.type === 'file' || n.links.length)) chain.push({ links: n.links || [], grown: this.insideOf(n) });
     }
     chain.forEach(({ links, grown }, i) => {
-      const alpha = grown * chain.slice(i + 1).reduce((left, next) => left * (1 - next.grown), 1);
+      // One set or the other: both at half their strength look like ghosts.
+      const alpha = smooth(0.5, 0.62, grown * chain.slice(i + 1).reduce((left, next) => left * (1 - next.grown), 1));
       const limit = i ? standouts(links, this.arrowCount) : this.arrowCount;
       this.wantLinks(links, alpha * strength, { limit, passing: i ? 1 : 1 - closer });
     });
@@ -566,6 +569,22 @@ export class View extends Marks {
     this.placed.push({ node: l.node, kind: l.kind, ...box });
     return true;
   }
+  /** Two names in a folder that were cut to the same rest say nothing: rather none, a tip shows them whole. */
+  tellApart(labels) {
+    const key = (l) => l.kind === 'centre' && l.fit.lines.at(-1).endsWith('…') && l.node.parent && l.fit.lines.join('');
+    const seen = new Map(); // folder -> cut name -> how many have it
+    const count = (l) => seen.get(l.node.parent).get(key(l));
+    for (const l of labels) {
+      if (!key(l)) continue;
+      if (!seen.has(l.node.parent)) seen.set(l.node.parent, new Map());
+      seen.get(l.node.parent).set(key(l), (count(l) || 0) + 1);
+    }
+    return labels.filter((l) => {
+      if (!key(l) || count(l) < 2) return true;
+      this.named.delete(l.node);
+      return false;
+    });
+  }
   measureName(l) {
     const { g } = this;
     const { node: s, x, y, room, size } = l;
@@ -583,7 +602,7 @@ export class View extends Marks {
     const x = Math.max(r.x + pad, Math.min(8, r.x + r.w - 60)); // stay in view while its box is
     const room = r.x + r.w - pad - x;
     setFont(g, dir ? 700 : 500, size);
-    l.text = fitLine(g, n.names, room);
+    l.text = dir ? fitLine(g, n.names, room) : fitFileName(g, n, room);
     const w = g.measureText(l.text).width;
     Object.assign(l, { size, box: { x, y: y - size / 2, w, h: size }, more: [] });
     if (room - w < 90 || size < 10) return;

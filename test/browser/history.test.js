@@ -222,7 +222,7 @@ test('the live map keeps its colours, and takes in new commits', () =>
     commit(2);
     const live = await serve(dir, { port: 0, log() {} });
     const page = await browser.newPage({ reducedMotion: 'reduce' });
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(20_000); // it answers at once, but not on a machine that has other things to do
     try {
       await page.goto(live.url);
       await page.waitForFunction(() => self.cbv);

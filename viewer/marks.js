@@ -1,14 +1,15 @@
 // What lies on top of the boxes: arrows, frames, the veil over what does not matter now, and tags for what an arrow
 // joins and has no name on the map. The boxes themselves are in render.js, which builds on this.
 import { Router, crosses, distanceTo, piecesOf } from './arrows.js';
-import { within } from './graph.js';
+import { fileOf, within } from './graph.js';
 import { setFont } from './labels.js';
 import { boxOf, linesBox } from './layout.js';
 
 const MAX_FRAMES = 30; // around what a selected box is tied to; where there are more they tell nothing
 const MAX_FAN = 8; // arrows to it, and as many away from it
 const MAX_GLANCE = 5; // the same while the pointer only passes over it
-const MAX_NARROW = 4; // and on a phone
+const MAX_NARROW = 4; // and on a phone, however it is held
+const MAX_NAMELESS = 4; // arrows to boxes that need a tag to be told apart: more of these are a knot
 const MAX_AWAY = 6; // arrows to something out of view
 const [TAG_SIZE, TAG_HEIGHT] = [11, 17];
 const CROWDED = 420; // the most that a tag may cover of other things, in square pixels
@@ -39,7 +40,16 @@ export class Marks {
   want(a, b, look) {
     if (look.alpha <= 0.02) return;
     const [from, to] = [a, b].map((n) => this.away.get(n) || this.partInView(n));
-    if (from && to) this.wanted.push({ a, b, from, to, ...look });
+    if (!from || !to) return;
+    if (!look.kind && this.wanted.some((x) => x.a === a && x.b === b && !x.kind)) return;
+    this.wanted.push({ a, b, from, to, home: this.homeOf(a, b), ...look });
+  }
+  /** The smallest box that holds both: an arrow has no business outside of it. */
+  homeOf(a, b) {
+    if (this.away.has(a) || this.away.has(b)) return null;
+    let n = a;
+    while (n && !within(b, n)) n = outer(n);
+    return n && this.cam.rect(n);
   }
   /** What can be seen of a box between the panels, in pixels, or null. */
   partInView(n) {
@@ -93,8 +103,8 @@ export class Marks {
     if (strength <= 0.02) return;
     // No more than find a place around it.
     const { w, h } = this.partInView(focus) || { w: 0, h: 0 };
-    const most = this.cam.w < 500 ? MAX_NARROW : focus === this.selected ? MAX_FAN : MAX_GLANCE;
-    const fan = Math.min(Math.max(3, Math.round((w + h) / 14)), most);
+    const most = Math.min(this.cam.w, this.cam.h) < 500 ? MAX_NARROW : focus === this.selected ? MAX_FAN : MAX_GLANCE;
+    const fan = Math.min(Math.max(2, Math.round(Math.sqrt(w * h) / 15)), most);
     const all = [];
     const add = (list, color, isOut, kind = '') => {
       const by = new Map();
@@ -113,11 +123,14 @@ export class Marks {
     const heaviest = Math.log2(1 + Math.max(1, ...all.map((x) => x.count)));
     const shareOf = ({ kind, count }) => (kind ? 0.4 : Math.log2(1 + count) / heaviest);
     all.sort((p, q) => shareOf(q) - shareOf(p));
+    const nameless = [...new Set(all.map((x) => x.n))].filter((n) => !this.told.has(n) && this.partInView(n));
+    const untold = new Set(nameless.slice(MAX_NAMELESS)); // their frames are there all the same
     this.putAside(
       focus,
       all.map((x) => x.n),
     );
     for (const x of all) {
+      if (untold.has(x.n)) continue;
       const share = shareOf(x);
       const look = { color: x.color, width: 1.4 + 2 * share, alpha: (0.55 + 0.4 * share) * strength, dashed: Boolean(x.kind), kind: x.kind }; // prettier-ignore
       if (x.isOut) this.want(focus, x.n, look);
@@ -139,7 +152,8 @@ export class Marks {
       const r = cam.rect(n);
       const [dx, dy] = [r.x + r.w / 2 - x0, r.y + r.h / 2 - y0];
       // Where the way there leaves the view.
-      const [tx, ty] = [((dx > 0 ? right : left) - x0) / dx || Infinity, ((dy > 0 ? bottom : top) - y0) / dy || Infinity];
+      const until = (d, low, high, from) => (d ? ((d > 0 ? high : low) - from) / d : Infinity);
+      const [tx, ty] = [until(dx, left, right, x0), until(dy, top, bottom, y0)];
       const t = Math.min(tx, ty);
       const text = tx < ty ? (dx > 0 ? `${n.name} →` : `← ${n.name}`) : `${n.name} ${dy > 0 ? '↓' : '↑'}`;
       const [w, h] = [g.measureText(text).width + 10, TAG_HEIGHT];
@@ -262,7 +276,7 @@ export class Marks {
     return this.tags.find((tag) => isOver(tag, px, py));
   }
   /** An arrow to a box without a name tells nothing, so such a box gets a tag, where there is room beside it. */
-  drawTags() {
+  placeTags() {
     const { g, cam } = this;
     this.tags = [];
     const { l: left, r: right, t: top, b: foot } = cam.inset;
@@ -270,12 +284,14 @@ export class Marks {
     const busy = [...this.labels.map((x) => x.box), ...this.away.values(), ...badges];
     const isFree = (x, y, w, h) => x >= left + 4 && y >= top && x + w <= cam.w - right && y + h <= cam.h - foot;
     const ends = new Set(this.arrows.flatMap(({ a, b }) => [a, b]));
+    const areas = this.root.regions.map((n) => ({ n, ...cam.rect(n) }));
+    const heads = this.arrows.map(({ q }) => q);
+    // Steps that share a badge are too close to each other for names.
+    const merged = new Set(badges.flatMap(({ steps }) => (steps.length > 1 ? steps.map((i) => this.trail[i - 1].node) : [])));
     setFont(g, 600, TAG_SIZE);
-    g.textBaseline = 'middle';
-    g.textAlign = 'left';
     for (const n of ends) {
-      if (this.away.has(n)) this.drawTag(this.away.get(n));
-      if (this.away.has(n) || this.told.has(n)) continue;
+      if (this.away.has(n)) this.tags.push(this.away.get(n));
+      if (this.away.has(n) || this.told.has(n) || merged.has(n)) continue;
       const r = this.partInView(n);
       const [w, h] = [g.measureText(n.name).width + 10, TAG_HEIGHT];
       const [cx, cy] = [r.x + (r.w - w) / 2, r.y + (r.h - h) / 2];
@@ -296,19 +312,38 @@ export class Marks {
         const shared = (o) =>
           Math.max(0, Math.min(x + w, o.x + o.w) - Math.max(x, o.x)) * Math.max(0, Math.min(y + h, o.y + o.h) - Math.max(y, o.y));
         const crossed = this.lines.filter((line) => crosses(line, { x, y, w, h })).length;
-        return busy.reduce((sum, o) => sum + shared(o), 0) + crossed * 150 + i + (isFree(x, y, w, h) ? 0 : 2000);
+        // On another area it would be taken for the name of that, or of something in it.
+        const isAstray = areas.some((o) => isOver(o, x + w / 2, y + h / 2) && !within(fileOf(n), o.n) && !within(o.n, n));
+        const hidden = heads.filter((q) => isOver({ x, y, w, h }, q.x, q.y)).length;
+        const bad = (isFree(x, y, w, h) ? 0 : 2000) + (isAstray ? 2000 : 0) + hidden * 400;
+        return busy.reduce((sum, o) => sum + shared(o), 0) + crossed * 150 + i + bad;
       };
       const [[x, y], price] = spots.map((spot, i) => [spot, priceAt(spot, i)]).sort((p, q) => p[1] - q[1])[0];
       if (price > CROWDED) continue;
       const tag = { node: n, text: n.name, x: Math.round(x), y: Math.round(y), w, h };
       busy.push(tag);
-      this.drawTag(tag);
+      this.tags.push(tag);
     }
+  }
+  /** Where not even a tag has a place, the frame around it has to do: an arrow to nowhere tells nothing. */
+  dropNameless(focus) {
+    const named = new Set([focus, ...this.tags.map((tag) => tag.node), ...this.told]);
+    const isNamed = ({ a, b }) => named.has(a) && named.has(b);
+    if (this.arrows.every(isNamed)) return;
+    this.wanted = this.wanted.filter(isNamed);
+    this.arrows = this.arrows.filter(isNamed);
+    this.lines = this.arrows.map(piecesOf);
+  }
+  drawTags() {
+    const { g } = this;
+    setFont(g, 600, TAG_SIZE);
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    for (const tag of this.tags) this.drawTag(tag);
   }
   drawTag(tag) {
     const { g, theme } = this;
     const { text, x, y, w, h } = tag;
-    this.tags.push(tag);
     g.fillStyle = theme.tag.paper;
     g.strokeStyle = theme.tag.edge;
     g.lineWidth = 1;
@@ -406,10 +441,10 @@ export class Marks {
     });
     setFont(g, 700, 13);
     this.badges = all.map(({ x, y, steps }) => {
-      const isRun = steps.length > 2 && steps.at(-1) - steps[0] === steps.length - 1;
-      const text = isRun ? `${steps[0]}–${steps.at(-1)}` : steps.join(' ');
+      const isRun = steps.length > 1 && steps.at(-1) - steps[0] === steps.length - 1;
+      const text = isRun ? `${steps[0]}–${steps.at(-1)}` : steps.join(', ');
       const w = Math.max(22, g.measureText(text).width + 12);
-      return { x: x - 11, y: y - 11, w, h: 22, text };
+      return { x: x - 11, y: y - 11, w, h: 22, text, steps };
     });
   }
   /** They lie over the names. */
@@ -444,9 +479,10 @@ export class Marks {
       if (nestedIn(n, keep)) continue;
       const boxes = n.type === 'sym' ? linesBox(n.file, n.l0, n.l1) : [n];
       for (const b of boxes) {
+        // Both sides are rounded, and not the width: then neighbours do not overlap.
         const [x, y] = [Math.round(cam.sx(b.x)), Math.round(cam.sy(b.y))];
-        if (x < cam.w && y < cam.h && x + b.w * cam.k > 0 && y + b.h * cam.k > 0)
-          holes.push([x, y, Math.round(b.w * cam.k), Math.round(b.h * cam.k)]);
+        const [right, bottom] = [Math.round(cam.sx(b.x + b.w)), Math.round(cam.sy(b.y + b.h))];
+        if (x < cam.w && y < cam.h && right > 0 && bottom > 0) holes.push([x, y, right - x, bottom - y]);
       }
     }
     // Where two holes overlap, the area would be filled again. Cut those one after the other.
@@ -455,20 +491,32 @@ export class Marks {
       g.rect(0, 0, cam.w, cam.h);
       for (const hole of some) g.rect(...hole);
     };
-    const meets = ([x, y, w, h], [X, Y, W, H]) => x < X + W && X < x + w && y < Y + H && Y < y + h;
-    const odd = holes.filter((a, i) => holes.slice(0, i).some((b) => meets(a, b)));
+    const odd = overlapping(holes);
     g.save();
     for (const hole of odd) {
       cut([hole]);
       g.clip('evenodd');
     }
-    cut(holes.filter((hole) => !odd.includes(hole)));
+    cut(holes.filter((hole) => !odd.has(hole)));
     g.globalAlpha = alpha;
     g.fillStyle = theme.veil;
     g.fill('evenodd');
     g.restore();
     return alpha;
   }
+}
+
+/** Those of a list of boxes that overlap one before them, from left to right. */
+function overlapping(boxes) {
+  const odd = new Set();
+  let open = [];
+  for (const box of boxes.sort((p, q) => p[0] - q[0])) {
+    const [x, y, , h] = box;
+    open = open.filter(([X, , W]) => X + W > x);
+    if (open.some(([, Y, , H]) => y < Y + H && Y < y + h)) odd.add(box);
+    else open.push(box);
+  }
+  return odd;
 }
 
 /** The panel knows arrows by their ends only. */
@@ -489,5 +537,8 @@ function nestedIn(node, set) {
 /** What a node is directly in. */
 export function outer(n) {
   if (n.type !== 'sym') return n.parent;
-  return n.up >= 0 ? n.file.syms.find((s) => s.id === n.up) : n.file;
+  if (n.up < 0) return n.file;
+  const { syms } = n.file;
+  const near = syms[n.up - syms[0].id]; // they are numbered in this order
+  return near?.id === n.up ? near : syms.find((s) => s.id === n.up);
 }

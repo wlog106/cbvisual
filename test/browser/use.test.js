@@ -37,11 +37,11 @@ test('the wheel goes from the whole map to readable text and back', () =>
 
 test('click selects, double-click goes in, Escape lets go', () =>
   open({}, async (page) => {
-    const [x, y] = await centreOf(page, `root.kids.find((k) => k.path === 'viewer')`);
+    // A file, for a folder may fill nearly all of the map as this repository grows, and then there is little to go in.
+    const [x, y] = await centreOf(page, FILE('viewer/camera.js'));
     await page.mouse.click(x, y);
     const first = await state(page);
-    // What sits at the centre changes as this repository grows; it is always something in viewer/.
-    assert.match(await page.evaluate(() => (cbv.view.selected.file || cbv.view.selected).path), /^viewer/);
+    assert.match(await page.evaluate(() => (cbv.view.selected.file || cbv.view.selected).path), /^viewer\/camera/);
     assert.ok(first.title.endsWith(first.selected.split('/').pop()), `${first.title} is about ${first.selected}`);
     await page.waitForTimeout(400);
     await page.mouse.dblclick(x, y);

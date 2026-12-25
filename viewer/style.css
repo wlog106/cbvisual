@@ -774,8 +774,11 @@ kbd {
   padding: 0 0 0 12px;
   height: 36px;
 }
+#missing,
 #offline {
   padding-right: 12px;
+}
+#offline {
   color: var(--out);
 }
 #only span {

@@ -247,7 +247,7 @@ export function piecesOf(line) {
 }
 
 /** What of all that is there an arrow could meet at all. */
-function nearby({ a, b, from, to }, { ends, lines, names, frame }) {
+function nearby({ a, b, from, to, home }, { ends, lines, names, frame }) {
   const slack = 100;
   const [left, top] = [Math.min(from.x, to.x) - slack, Math.min(from.y, to.y) - slack];
   const right = Math.max(from.x + from.w, to.x + to.w) + slack;
@@ -255,6 +255,7 @@ function nearby({ a, b, from, to }, { ends, lines, names, frame }) {
   const isIn = (l, t, r, d) => l < right && r > left && t < bottom && d > top;
   return {
     frame,
+    home,
     ends: ends.filter((e) => isIn(e.x, e.y, e.x, e.y)),
     // Two that start or end at the same box could always do without crossing each other.
     lines: lines
@@ -265,7 +266,7 @@ function nearby({ a, b, from, to }, { ends, lines, names, frame }) {
 }
 
 /** What is wrong with a line. Stops counting once it is more than `most`. */
-function priceOf(line, { out, into }, { ends, lines, names, frame }, most) {
+function priceOf(line, { out, into }, { ends, lines, names, frame, home }, most) {
   const { p, m, q } = line;
   let price = 0;
   // It should leave its box, and not run along it or back through it.
@@ -280,8 +281,9 @@ function priceOf(line, { out, into }, { ends, lines, names, frame }, most) {
     }
   if (price > most) return price;
   const pieces = piecesOf(line);
-  if (frame) {
-    const over = Math.max(frame.x - pieces.left, pieces.right - frame.x - frame.w, frame.y - pieces.top, pieces.bottom - frame.y - frame.h); // prettier-ignore
+  for (const box of [frame, home]) {
+    if (!box) continue;
+    const over = Math.max(box.x - pieces.left, pieces.right - box.x - box.w, box.y - pieces.top, pieces.bottom - box.y - box.h);
     if (over > 0) price += 0.3 + over / 40;
   }
   for (const n of names) {

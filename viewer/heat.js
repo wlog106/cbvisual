@@ -47,7 +47,7 @@ export class Heat {
   }
   /** Where there are fewer steps they still go all the way. */
   spread(step) {
-    return Math.round((step * HOTTEST) / this.limits.length);
+    return Math.round((step * HOTTEST) / Math.max(1, this.limits.length)); // none if all was written today
   }
   /** The hottest thing in a folder, for where that is said in words as well. */
   hottest(n) {

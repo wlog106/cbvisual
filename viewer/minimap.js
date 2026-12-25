@@ -49,7 +49,8 @@ export class Minimap {
   }
 
   toggle() {
-    if (this.isAside) this.asked = this.app.view.selected;
+    if (this.isAside)
+      this.asked = this.app.view.selected.path; // the box itself is another one after an edit
     else {
       this.isWanted = !this.isWanted;
       prefs.save({ mini: this.isWanted });
@@ -82,7 +83,7 @@ export class Minimap {
     const [mx, my] = cam.middle();
     const to = cam.held([x + (cam.w / 2 - mx) / k, y + (cam.h / 2 - my) / k, k]);
     if (isClick) {
-      this.app.remember();
+      this.app.journey.remember();
       view.fly(to);
       return;
     }
@@ -96,7 +97,7 @@ export class Minimap {
     const { cam, dpr, theme, heat } = view;
     const isFar = this.isWanted && cam.k > cam.fit(root)[2] * DEEP;
     const n = view.selected;
-    this.isAside = isFar && n && n.type !== 'sym' && n !== this.asked && this.app.keys.isAt(n);
+    this.isAside = isFar && n && n.type !== 'sym' && n.path !== this.asked && this.app.keys.isAt(n);
     // While it is held it stays, or the last bit of a drag would go to the map below.
     const isDeep = (isFar && !this.isAside) || this.held !== null;
     const isNew = isDeep && this.box.hidden;
