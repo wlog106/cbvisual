@@ -14,7 +14,7 @@ import { changesSince } from '../src/git.js';
 import { writeSite } from '../src/emit.js';
 import { markEntries } from '../src/entries.js';
 import { limits } from '../src/parse.js';
-import { modelOf, random, withProject } from './helpers.js';
+import { modelOf, random, rounds, withProject } from './helpers.js';
 
 test('files are put in the right class', () => {
   const cases = {
@@ -557,17 +557,20 @@ test('patterns, made up at random, mean what git takes them for', () =>
     execFileSync('git', ['-C', dir, 'init', '-q']);
     const next = random(7);
     const pick = (list) => list[Math.floor(next() * list.length)];
+    // `a**` is the same as `a*`, says git's manual. Git itself takes it for more when a letter stands before it.
     const word = () =>
       Array.from({ length: 1 + Math.floor(next() * 3) }, () =>
         pick(['a', 'b', 'c', '*', '?', '[ab]', '[!a]', '.a', '[[:alpha:]]', '[^[:digit:]c]', '[]a]']),
-      ).join('');
+      )
+        .join('')
+        .replace(/\*{2,}/g, '*');
     const folders = ['', 'a/', 'b/', 'ab/', 'a/b/', 'a/b/c/', 'c.a/a/'];
     const files = folders.flatMap((d) =>
       ['a', 'b', 'abc', 'c.a', 'bb'].map((f) => `${d}x/${f}`.replace('x/', next() < 0.5 ? '' : 'a.a/')),
     );
     const paths = [...new Set(files)];
     const lines = [];
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < rounds(200); i++) {
       const words = Array.from({ length: 1 + Math.floor(next() * 3) }, () => (next() < 0.25 ? '**' : word()));
       const pattern = `${next() < 0.2 ? '/' : ''}${words.join('/')}${next() < 0.2 ? '/' : ''}`;
       lines.push(`${next() < 0.3 ? '!' : ''}${pattern}`);
@@ -592,6 +595,7 @@ test('patterns mean what they do in .gitignore', () => {
     ['src/**/*.go', 'src/a.go src/x/y/a.go', 'a.go'],
     ['**/gen', 'gen/a x/gen/a', 'xgen/a'],
     ['a/**', 'a/b a/b/c', 'a b/a'],
+    ['a/**\n!b', 'a/c a/b/c', 'a/b b'], // b is back, and what is in it still in a
     ['.', 'a a/b', ''],
     ['[!]a]', 'b', '] a'],
     ['[a\\]]x', 'ax ]x', 'bx'],

@@ -19,8 +19,9 @@
     "start": "node bin/cbvisual.js",
     "lint": "eslint . && prettier --check . && node tools/check-tracked.js",
     "format": "prettier --write . && eslint --fix .",
-    "test": "node --test --test-timeout=120000 test/*.test.js",
-    "test:browser": "node --test --test-timeout=120000 test/browser/*.test.js"
+    "test": "node --test --test-timeout=60000 test/*.test.js",
+    "test:browser": "node --test --test-timeout=60000 test/browser/*.test.js",
+    "coverage": "npm test -- --experimental-test-coverage --test-coverage-include=src/** --test-coverage-include=viewer/** --test-coverage-lines=95"
   },
   "dependencies": {
     "@vscode/tree-sitter-wasm": "0.3.1"

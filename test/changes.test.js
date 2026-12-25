@@ -8,7 +8,7 @@ import path from 'node:path';
 import { changesSince as changesAmong, listNew, listTracked } from '../src/git.js';
 import { changedLines } from '../src/diff.js';
 import { build, serve } from '../src/serve.js';
-import { random, withProject } from './helpers.js';
+import { random, rounds, withProject } from './helpers.js';
 
 const run = (dir, ...args) =>
   execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: 'pipe' });
@@ -136,7 +136,7 @@ test('a folder that was moved is found at once, however large', () =>
   withProject({}, (dir) => {
     fs.mkdirSync(path.join(dir, 'old'));
     const body = (i, n) => Array.from({ length: n }, (_, k) => `line ${i} number ${k} of this file`).join('\n');
-    for (let i = 0; i < 400; i++) fs.writeFileSync(path.join(dir, `old/f${i}.c`), body(i, 800));
+    for (let i = 0; i < rounds(400); i++) fs.writeFileSync(path.join(dir, `old/f${i}.c`), body(i, 800));
     run(dir, 'init', '-qb', 'main');
     commit(dir, 'one');
     fs.renameSync(path.join(dir, 'old'), path.join(dir, 'new'));
@@ -151,7 +151,7 @@ test('a folder that was moved is found at once, however large', () =>
 
 test('the lines called new are exactly the ones a diff would need', () => {
   const next = random(5);
-  for (let round = 0; round < 400; round++) {
+  for (let round = 0; round < rounds(400); round++) {
     const pick = () => 'abcdefgh'[Math.floor(next() * (2 + (round % 7)))];
     const a = Array.from({ length: 1 + Math.floor(next() * 30) }, pick);
     const b =

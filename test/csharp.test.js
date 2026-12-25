@@ -11,7 +11,7 @@ import { fitsPath } from '../src/patterns.js';
 import { CLASS, classify } from '../src/scan.js';
 import { docOf } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
-import { check, checked, random, text, withProject } from './helpers.js';
+import { check, checked, random, rounds, text, withProject } from './helpers.js';
 import { compared, programs } from '../tools/accuracy/cases.js';
 
 const project = (inside = '') =>
@@ -613,7 +613,7 @@ test('c#: half a file is no reason to stop', async () => {
     if (how < 0.6) return src.slice(0, cut) + src.slice(cut + 1 + Math.floor(rnd() * 20));
     return `${src.slice(0, cut)}${'(){};<>[],.?:=>"$'[Math.floor(rnd() * 17)]}${src.slice(cut)}`;
   };
-  for (let i = 0; i < 40; i++) await arrowsOf(sources.map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
+  for (let i = 0; i < rounds(40); i++) await arrowsOf(sources.map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
 });
 
 test('c#: arrows go where the compiler says', async () => {

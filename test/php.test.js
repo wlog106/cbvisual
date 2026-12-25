@@ -10,7 +10,7 @@ import { programs, compared } from '../tools/accuracy/cases.js';
 import { docOf, signature } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
 import { Graph } from '../viewer/graph.js';
-import { arrows, modelOf, random, text, withProject } from './helpers.js';
+import { arrows, modelOf, random, rounds, text, withProject } from './helpers.js';
 
 const file = (path, src) => ({ path, dir: '', lang: 'php', cls: CLASS.code, src });
 
@@ -42,7 +42,7 @@ test('php: half a file is no reason to stop', async () => {
     if (how < 0.6) return src.slice(0, cut) + src.slice(cut + 1 + Math.floor(rnd() * 20));
     return `${src.slice(0, cut)}${'(){};$[],>?:=&"|'[Math.floor(rnd() * 16)]}${src.slice(cut)}`;
   };
-  for (let i = 0; i < 40; i++) await arrowsOf(sources().map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
+  for (let i = 0; i < rounds(40); i++) await arrowsOf(sources().map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
 });
 
 test('php: what is still being written is no reason to stop', async () => {

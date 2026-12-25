@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Router, crosses, distanceTo, piecesOf, pointOn } from '../viewer/arrows.js';
-import { random } from './helpers.js';
+import { random, rounds } from './helpers.js';
 
 const box = (x, y, w, h) => ({ x, y, w, h });
 /** Arrows between named boxes: { a: box, b: box }, 'a>b'. */
@@ -70,7 +70,7 @@ test('wherever boxes are, an arrow starts at one and ends at the other', () => {
   const some = () => box(next() * 900, next() * 600, 8 + next() * 300, 8 + next() * 200);
   const isAt = (p, b) => p.x >= b.x - 0.01 && p.x <= b.x + b.w + 0.01 && p.y >= b.y - 0.01 && p.y <= b.y + b.h + 0.01;
   let laid = 0;
-  for (let round = 0; round < 60; round++) {
+  for (let round = 0; round < rounds(60); round++) {
     const boxes = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`b${i}`, some()]));
     const names = Array.from({ length: 12 }, () => ({ ...box(next() * 900, next() * 600, 90, 14), size: 14 }));
     const arrows = arrowsOf(boxes, 'b0>b1', 'b1>b0', 'b2>b3', 'b2>b4', 'b2>b5', 'b6>b2', 'b7>b8');

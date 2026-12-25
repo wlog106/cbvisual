@@ -70,9 +70,13 @@ export function check(files, expect) {
   });
 }
 
-/** Small deterministic random numbers, so a failure can be repeated. */
+/**
+ * Small deterministic random numbers, so a failure can be repeated. `CBV_SEED=7 CBV_ROUNDS=20 npm test` tries others, and
+ * twenty times as many.
+ */
+export const rounds = (count) => count * (Number(process.env.CBV_ROUNDS) || 1);
 export function random(seed) {
-  let s = seed >>> 0;
+  let s = (seed + (Number(process.env.CBV_SEED) || 0)) >>> 0;
   return () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 2 ** 32;
@@ -84,7 +88,7 @@ export function random(seed) {
  * shape that breaks layouts.
  */
 export function fakeRepo({ packages = 40, seed = 1, biggest = 60 } = {}) {
-  const next = random(seed);
+  const next = random(seed - (Number(process.env.CBV_SEED) || 0)); // always the same one
   const files = { 'go.mod': 'module ex.com/fake\n', 'README.md': '# Fake\n\nA made-up repository for tests.\n' };
   const made = [];
   for (let p = 0; p < packages; p++) {

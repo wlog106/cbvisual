@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HUES, LINE } from '../viewer/layout.js';
 import { arrange } from '../viewer/graph.js';
-import { ROOT, fakeRepo, mapOf, modelOf, random, visit, withProject } from './helpers.js';
+import { ROOT, fakeRepo, mapOf, modelOf, random, rounds, visit, withProject } from './helpers.js';
 
 const maps = {
   'this repository': { map: mapOf(await modelOf(ROOT), { show: [true, true, true, true] }) },
@@ -76,7 +76,7 @@ for (const [name, { map }] of Object.entries(maps)) {
 
 test('arrange: without cycles every user comes before what it uses', () => {
   const next = random(7);
-  for (let round = 0; round < 30; round++) {
+  for (let round = 0; round < rounds(30); round++) {
     const kids = Array.from({ length: 4 + Math.floor(next() * 20) }, (_, i) => ({
       type: 'dir',
       path: `d${i}`,

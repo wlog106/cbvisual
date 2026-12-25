@@ -15,7 +15,7 @@ import { mostLeanedOn, relationsOf } from '../viewer/relations.js';
 import { findPath, mentionOf } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
-import { ROOT, SHOP, mapOf, modelOf, random, withProject } from './helpers.js';
+import { ROOT, SHOP, mapOf, modelOf, random, rounds, withProject } from './helpers.js';
 
 const own = mapOf(await modelOf(ROOT), { show: [true, true, true, true] });
 
@@ -109,7 +109,7 @@ test('a fitted name always stays inside its box', () => {
     'x',
     'a_very_long_name_that_never_ends.go',
   ];
-  for (let i = 0; i < 3000; i++) {
+  for (let i = 0; i < rounds(3000); i++) {
     const name = names[Math.floor(next() * names.length)];
     const w = 8 + next() ** 2 * 300;
     const h = 8 + next() ** 2 * 300;
@@ -231,7 +231,7 @@ test('zooming keeps the point under the pointer where it is', () => {
 
 test('a flight starts where we are and ends where it should', () => {
   const next = random(11);
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < rounds(200); i++) {
     const a = [next() * 900, next() * 700, 10 ** (next() * 6 - 3)];
     const b = i % 10 ? [next() * 900, next() * 700, 10 ** (next() * 6 - 3)] : [a[0], a[1], a[2] * 5];
     const path = zoomPath(a, b);
