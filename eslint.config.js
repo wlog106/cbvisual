@@ -2,6 +2,13 @@ import js from '@eslint/js';
 import globals from 'globals';
 import cbvisual from './tools/lint/plugin.js';
 
+/** How large a function and a file may be: lines without comments, and ways through a function. */
+const atMost = ({ lines = 300, paths = 60, file = 1200 }) => ({
+  'max-lines-per-function': ['error', { max: lines, skipComments: true, skipBlankLines: true }],
+  'max-lines': ['error', { max: file, skipComments: true, skipBlankLines: true }],
+  complexity: ['error', paths],
+});
+
 export default [
   { ignores: ['node_modules/', 'out/', '**/*.map.html'] },
   js.configs.recommended,
@@ -61,6 +68,23 @@ export default [
     plugins: { cbvisual },
     rules: { 'cbvisual/match-may-fail': 'error', 'cbvisual/url-may-throw': 'error', 'cbvisual/no-extra-arguments': 'error' },
   },
+  {
+    files: ['src/**', 'bin/**', 'viewer/**', 'tools/**'],
+    rules: atMost({}),
+  },
+  // These grew before there was a limit. Their numbers may only go down: split one, and lower them.
+  ...Object.entries({
+    'c.js': { lines: 705, paths: 92 },
+    'csharp-calls.js': { paths: 112 },
+    'csharp-types.js': { paths: 84 },
+    'csharp.js': { file: 1225 },
+    'go.js': { lines: 767, paths: 75 },
+    'java.js': { lines: 363, paths: 71 },
+    'javascript.js': { lines: 649, paths: 69 },
+    'php.js': { file: 1395, paths: 62 },
+    'python.js': { lines: 382 },
+    'rust.js': { lines: 449 },
+  }).map(([name, limits]) => ({ files: [`src/lang/${name}`], rules: atMost(limits) })),
   {
     files: ['src/lang/**'],
     plugins: { cbvisual },

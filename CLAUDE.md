@@ -23,13 +23,15 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   map, `src/patterns.js` reads patterns as in `.gitignore`. `src/docs.js` finds their one-line summary,
   `src/entries.js` the files that start a program.
 - `src/lang/go.js` is a small type inferer for Go. The other languages share `generic.js` (scopes, what each file defines
-  and imports) and `resolve.js` (what a name means, once all files are read). `c.js`, `python.js`, `javascript.js`,
+  and imports), `locate.js` (which file an import means) and `resolve.js` (what a name means, once all files are read;
+  `resolve-c.js` for C and C++). `c.js`, `python.js`, `javascript.js`,
   `java.js`, `rust.js` and `bash.js` walk the syntax trees; `preprocessor.js` decides which `#if` branch counts. When a
   name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.
 - C# goes by namespace and not by file, so it has two passes of its own: `csharp-declare.js` reads what there is,
   `csharp.js` what the code says, with `csharp-calls.js` for overloads, `csharp-types.js` for what can be given for what,
   `csharp-names.js` for what a name means, `csharp-library.js` for .NET's own types (`csharp-library.txt`, made by
-  `tools/csharp-library/make.js`), `csharp-if.js` for project files, `csharp-mend.js` for what the grammar misreads.
+  `tools/csharp-library/make.js`), `csharp-if.js` for project files, `csharp-lex.js` for what is code and what text, `csharp-mend.js` for what the
+  grammar misreads.
 - PHP too: `php-declare.js` reads what there is, `php.js` what the code says, with `php-names.js` for classes and what
   they inherit, `php-types.js` for types, `php-doc.js` for those in comments, `php-flow.js` for what is known at a place in
   the code (`instanceof`, `=== null`), `php-library.js` for PHP's own (`php-library.txt`, made by `tools/php-library/make.php`).
@@ -51,6 +53,9 @@ npm run lint          # ESLint with the project's own rules, Prettier, no maps i
 npm test              # languages, layout, colours, text, command line
 npm run test:browser  # labels, controls, themes, mouse, keyboard, touch, speed, live map (needs Chromium)
 ```
+
+Functions have at most 300 lines and 60 ways through; what was larger before that rule is listed in `eslint.config.js`, and
+those numbers may only go down. Split without changing an arrow: compare the maps of real projects before and after.
 
 A wrong or missing arrow becomes a case in `test/resolution.test.js`; `check()` there also reads the files in reverse,
 for their order must not matter. For C# and PHP it becomes a small program in `test/csharp/cases.txt` or
