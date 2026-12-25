@@ -65,9 +65,13 @@ export class Input {
   // ---- hovering -------------------------------------------------------------------------------------
   hover(p) {
     const { app, view } = this;
-    const link = this.linkAt(p);
-    const arrow = link ? null : view.arrowAt(...p, GRIP);
-    const n = link || arrow ? null : this.newsAt(p);
+    const over = app.minimap.rect;
+    // It may have come up since the pointer was moved here.
+    if (over && p[0] >= over.left && p[0] <= over.right && p[1] >= over.top && p[1] <= over.bottom) return this.leave();
+    const turn = view.turnAt(...p);
+    const link = turn ? null : this.linkAt(p);
+    const arrow = link || turn ? null : view.arrowAt(...p, GRIP);
+    const n = link || arrow || turn ? null : this.newsAt(p);
     if (!arrow) this.settle(n, p); // else its arrow would go as soon as one points at it
     const moved = (a, b, keys) => keys.some((k) => a?.[k] !== b?.[k]);
     if (moved(link, view.link, ['v0', 'line', 'file']) || moved(arrow, view.over, ['a', 'b']) || n !== view.hover) {
@@ -76,8 +80,8 @@ export class Input {
       view.hover = n;
       view.redraw();
     }
-    this.map.classList.toggle('link', Boolean(link || arrow));
-    const cut = !link && this.cutLineAt(p);
+    this.map.classList.toggle('link', Boolean(link || arrow || turn));
+    const cut = !link && !turn && this.cutLineAt(p);
     if (link) this.showTip(p, this.aboutNode(app.graph.target(link.to), true));
     else if (cut) this.showTip(p, [h('code', {}, cut)]);
     else if (arrow) this.showTip(p, this.aboutArrow(arrow), view.headOf(arrow));
@@ -239,6 +243,13 @@ export class Input {
       view.redraw();
       return;
     }
+    const turn = view.turnAt(...p);
+    if (turn) {
+      this.last = null;
+      this.leave();
+      app.once(() => view.takeTurn(turn));
+      return;
+    }
     const link = this.linkAt(p);
     if (link) {
       this.last = null;
@@ -356,6 +367,9 @@ export class Input {
     if (pan && free) {
       e.preventDefault();
       view.anchor = null;
+      // The text goes on in the next column.
+      const turn = e.key.startsWith('Page') && view.turns.find((t) => t.isFoot === (e.key === 'PageDown'));
+      if (turn) return view.takeTurn(turn);
       view.cam.pan(...pan);
       view.redraw();
     } else if (e.key === '+' || e.key === '=') app.zoom(1.8);

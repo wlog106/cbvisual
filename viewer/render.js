@@ -277,6 +277,7 @@ export class View extends Marks {
     for (const l of this.labels) if (!isNear(l)) this.drawLabel(l, 1 - veil * 0.9);
     for (const l of this.labels) if (isNear(l)) this.drawLabel(l, 1);
     this.drawTags();
+    this.drawTurns(this.selected);
     if (this.trail) this.drawSteps();
     if (this.hint) this.outline(this.hint, theme.pick, 2.5);
     if (this.over) this.drawOver(this.over);

@@ -29,6 +29,7 @@ export class Marks {
     this.arrows = []; // and those that can be seen, with their lines
     this.lines = []; // which are these, in straight pieces
     this.tags = [];
+    this.turns = []; // where a function goes on in the next column
     this.away = new Map(); // what is tied to the selected box but out of view -> where its tag lies
     this.stood = ''; // where the map was in the last frame
     this.time = 0; // and when that was
@@ -329,6 +330,8 @@ export class Marks {
         const isAstray = areas.some((o) => isOver(o, x + w / 2, y + h / 2) && !within(fileOf(n), o.n) && !within(o.n, n));
         const hidden = heads.filter((q) => isOver({ x, y, w, h }, q.x, q.y)).length;
         const bad = (isFree(x, y, w, h) ? 0 : 2000) + (isAstray ? 2000 : 0) + hidden * 400;
+        // A number of a path has to be read, and says as much as the name.
+        if (badges.some((o) => shared(o) > 0)) return Infinity;
         return busy.reduce((sum, o) => sum + shared(o), 0) + crossed * 150 + i + bad;
       };
       const [[x, y], price] = spots.map((spot, i) => [spot, priceAt(spot, i)]).sort((p, q) => p[1] - q[1])[0];
@@ -366,6 +369,43 @@ export class Marks {
     g.stroke();
     g.fillStyle = theme.tag.ink;
     g.fillText(text, x + 5, y + h / 2 + 0.5);
+  }
+
+  /**
+   * What is selected may go on in the next column of its file. There it says at the foot of the one and at the top of the
+   * other which line to read on at, and a click on that goes there.
+   */
+  drawTurns(n) {
+    this.turns = [];
+    if (n?.type !== 'sym' || !this.readable(n.file)) return;
+    const { g, cam, words } = this;
+    const boxes = linesBox(n.file, n.l0, n.l1);
+    const high = TAG_SIZE + 8;
+    setFont(g, 600, TAG_SIZE);
+    const put = (box, isFoot, line) => {
+      const text = isFoot ? words.goesOn(line + 1) : words.cameFrom(line + 1);
+      const w = g.measureText(text).width + 10;
+      const x = Math.min(cam.sx(box.x + box.w), cam.w - cam.inset.r - 8) - w - 4;
+      const y = isFoot ? cam.sy(box.y + box.h) - high - 3 : cam.sy(box.y) + 3;
+      const isSeen = x >= Math.max(0, cam.sx(box.x)) && y >= cam.inset.t && y + high <= cam.h - 4;
+      if (isSeen) this.turns.push({ node: n, line, isFoot, text, x, y, w, h: high });
+    };
+    for (let i = 0, next = n.l0; i + 1 < boxes.length; i++) {
+      next = (Math.floor(next / n.file.text.per) + 1) * n.file.text.per;
+      put(boxes[i], true, next);
+      put(boxes[i + 1], false, next - 1);
+    }
+    g.textBaseline = 'middle';
+    g.textAlign = 'left';
+    for (const turn of this.turns) this.drawTag(turn);
+  }
+  /** To where the text goes on: from its first line there, or back to the last one before. */
+  takeTurn({ node: n, line, isFoot }) {
+    const [box] = linesBox(n.file, line, isFoot ? n.l1 : line);
+    this.fly(this.cam.fit(box, this.cam.k));
+  }
+  turnAt(px, py) {
+    return this.turns.find((turn) => isOver(turn, px, py)) || null;
   }
 
   // ---- frames ----------------------------------------------------------------------------------------------

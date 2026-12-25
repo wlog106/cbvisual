@@ -438,6 +438,7 @@ class App {
   }
   applyLanguage() {
     const { words } = this;
+    this.view.words = words;
     document.documentElement.lang = this.language === 'zh' ? 'zh-Hant' : 'en';
     this.finder.label();
     this.keys.label();

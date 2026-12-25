@@ -85,6 +85,8 @@ export const EN = {
   noChange: (time) => `No change since at least ${dayOf(time, 'en-GB')}`,
   commits: (n, days) => `${some(n, 'commit', 'commits')} in ${days === 365 ? 'a year' : some(days, 'day', 'days')}`,
   restless: 'Changed most often',
+  goesOn: (line) => `Goes on at line ${num(line)} →`,
+  cameFrom: (line) => `← From line ${num(line)}`,
   circles: 'Folders that use each other',
   circle: (a, b, n, back) =>
     `${a} uses ${b} ${n === 1 ? 'once' : `${num(n)} times`}, ${b} uses ${a} ${back === 1 ? 'once' : `${num(back)} times`}`,
@@ -265,6 +267,8 @@ export const ZH = {
   noChange: (time) => `至少從 ${dayOf(time, 'zh-TW')}起沒有改動`,
   commits: (n, days) => `${ZH.span(days)}內 ${num(n)} 次 commit`,
   restless: '最常改動',
+  goesOn: (line) => `接第 ${num(line)} 行 →`,
+  cameFrom: (line) => `← 接自第 ${num(line)} 行`,
   circles: '互相使用的資料夾',
   circle: (a, b, n, back) => `${a} 用到 ${b} ${num(n)} 次，${b} 用到 ${a} ${num(back)} 次`,
   findNameless: '找出沒有任何地方提到的函式…',

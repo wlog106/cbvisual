@@ -163,6 +163,49 @@ test('names do not hide what was found in the text, and there is more of both', 
     assert.match(await page.innerText('#hits'), /at least 3 letters/);
   }));
 
+test('a function that goes on in the next column says so, and one reads on there', () =>
+  open({}, async (page) => {
+    // The longest there is, whatever it is called.
+    const { l0, l1, per } = await page.evaluate(() => {
+      const spans = (s) => Math.floor(s.l1 / s.file.text.per) - Math.floor(s.l0 / s.file.text.per);
+      const s = cbv.graph.syms.filter((x) => x.file.parent && x.kind !== 'class').sort((a, b) => spans(b) - spans(a))[0];
+      cbv.go(s);
+      return { l0: s.l0, l1: s.l1, per: s.file.text.per };
+    });
+    assert.ok(Math.floor(l1 / per) > Math.floor(l0 / per));
+    const next = (Math.floor(l0 / per) + 1) * per;
+    const turns = () => page.evaluate(() => cbv.view.turns.map(({ text, line, isFoot, x, y }) => ({ text, line, isFoot, x, y })));
+    const pageTo = async (key, isFoot) => {
+      for (let i = 0; i < 30; i++) {
+        await page.settle();
+        const turn = (await turns()).find((t) => t.isFoot === isFoot);
+        if (turn) return turn;
+        await page.keyboard.press(key);
+      }
+      throw new Error('never came to the end of the column');
+    };
+    const foot = await pageTo('PageDown', true);
+    assert.equal(foot.line, next);
+    assert.match(foot.text, /^Goes on at line [\d,]+ →$/);
+    const seen = (line) =>
+      page.evaluate((l) => {
+        const { cam, selected: s } = cbv.view;
+        const { text } = s.file;
+        const y = cam.sy(text.y) + (l % text.per) * cam.lineHeight(s.file);
+        const x = cam.sx(text.x + Math.floor(l / text.per) * text.colW);
+        return y >= cam.inset.t - 1 && y < cam.h && x > -20 && x < 300;
+      }, line);
+    await page.mouse.click(foot.x + 6, foot.y + 6);
+    await page.settle();
+    assert.ok(await seen(next), 'the first line of the next column is in view');
+    const head = (await turns()).find((t) => !t.isFoot);
+    assert.equal(head.line, next - 1);
+    await page.waitForTimeout(360);
+    await page.keyboard.press('PageUp');
+    await page.settle();
+    assert.ok(await seen(next - 1), 'and Page Up leads back');
+  }));
+
 test('where no path leads there, the one back is shown', () =>
   open({}, async (page) => {
     await page.evaluate(() => {
