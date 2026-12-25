@@ -31,6 +31,12 @@ export class Finder {
     this.input.focus();
     this.input.select();
   }
+  /** Search for this, as if somebody had typed it. */
+  seek(text) {
+    this.leave();
+    this.input.value = text;
+    this.input.focus();
+  }
   /** Ask where a path from this node should lead. The answer may also be a click on the map. */
   askTarget(from) {
     this.from = from;

@@ -39,6 +39,7 @@ for (const f of table.files) {
   for (const [at, , target] of f.refs) {
     if (target < 0) continue;
     const s = table.syms[target];
+    if (s.name === 'init' && s.kind === 'func') continue; // of import _ "m/plugin", which names nothing
     found.set(place(f, ...f.ix.pos(at)), place(s.file, s.line, s.col));
   }
 }

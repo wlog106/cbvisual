@@ -64,6 +64,31 @@ test('an address may name a line, and one that leads nowhere says so', () =>
     assert.ok(await page.isHidden('#missing'));
   }));
 
+test('a path has an address, and Back leads from it', () =>
+  open({}, async (page) => {
+    await go(page, 'viewer/theme.js');
+    await page.evaluate(() => cbv.trace(cbv.nodeAt('viewer/main.js'), cbv.nodeAt('viewer/theme.js:THEMES')));
+    await page.settle();
+    assert.match(page.url(), /#viewer\/main\.js\.\.viewer\/theme\.js:THEMES$/);
+    const steps = () => page.evaluate(() => cbv.view.trail?.map(({ node }) => node.name));
+    const before = await steps();
+    assert.ok(before.length > 1);
+    await page.reload();
+    await page.waitForFunction(() => self.cbv);
+    await page.settle();
+    assert.deepEqual(await steps(), before);
+    assert.ok(await page.isHidden('#missing'));
+    await page.goBack();
+    await page.waitForFunction(() => cbv.view.selected?.path === 'viewer/theme.js');
+  }));
+
+test('a third-party package leads to where it is named', () =>
+  open({}, async (page) => {
+    await page.locator('.tags button', { hasText: 'child_process' }).click();
+    await page.locator('#hits mark').first().waitFor();
+    assert.match(await page.innerText('#hits .row >> nth=0'), /child_process/);
+  }));
+
 test('while zooming in with the wheel, the panel is about what is under the pointer', () =>
   open({}, async (page) => {
     for (const path of ['viewer', 'src/lang', 'tools']) {

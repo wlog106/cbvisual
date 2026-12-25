@@ -55,6 +55,19 @@ class GoAnalysis {
   constructor(table) {
     this.table = table;
   }
+  readImport(f, im) {
+    const dir = resolveImport(im.path, this.modules);
+    const target = dir === null ? null : this.dirPkg.get(dir);
+    const alias = im.alias || target?.name || guessName(im.path);
+    if (im.alias === '.') {
+      if (target) f.go.dot.push(target);
+      return;
+    }
+    if (alias !== '_') f.go.imports.set(alias, target || { external: im.path });
+    // import _ "m/plugin": it is there for what its init() does.
+    else if (target?.init !== undefined) this.table.ref(f, im.node, target.init, -1);
+    if (!target) this.table.external(f, externalName(im.path));
+  }
   run() {
     this.files = this.table.files.filter((f) => f.lang === 'go');
     if (!this.files.length) return;
@@ -92,6 +105,7 @@ class GoAnalysis {
             nm = text(id);
           const sym = this.table.def(f, nm, 'func', n, id);
           n.sym = sym;
+          if (nm === 'init') pkg.init ??= sym;
           if (nm !== '_' && nm !== 'init') this.addMember(pkg, nm, { sym, kind: 'func', type: this.funcType(n, f), file: f });
         } else if (n.t === 'method_declaration') {
           const id = field(n, 'name');
@@ -178,17 +192,7 @@ class GoAnalysis {
       }
     }
     for (const f of this.files) {
-      for (const im of f.go.rawImports) {
-        const dir = resolveImport(im.path, this.modules);
-        const target = dir === null ? null : this.dirPkg.get(dir);
-        const alias = im.alias || target?.name || guessName(im.path);
-        if (im.alias === '.') {
-          if (target) f.go.dot.push(target);
-          continue;
-        }
-        if (alias !== '_') f.go.imports.set(alias, target || { external: im.path });
-        if (!target) this.table.external(f, externalName(im.path));
-      }
+      for (const im of f.go.rawImports) this.readImport(f, im);
     }
     this.EMPTY = { get: () => undefined };
     this.concrete = [];

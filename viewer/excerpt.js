@@ -22,7 +22,13 @@ export function signature(s) {
     return dedent(own.slice(0, MAX_LINES)) + (own.length > MAX_LINES ? '\n…' : '');
   }
   const out = [];
-  for (let i = s.l0; i <= Math.min(s.l1, s.l0 + MAX_LINES); i++) {
+  let first = s.l0;
+  // [Fact], #[Test], @Override: what stands above a method is not what it is called with.
+  while (first < s.line && /^\s*(#?\[|@\w)/.test(lines[first])) {
+    while (first < s.line && /^\s*#?\[/.test(lines[first]) && !/\]\s*(\/\/.*)?$/.test(lines[first])) first++;
+    first++;
+  }
+  for (let i = Math.min(first, s.line); i <= Math.min(s.l1, first + MAX_LINES); i++) {
     out.push(lines[i]);
     if (i >= s.line && /[{:;]\s*(\/\/.*|#.*)?$/.test(lines[i])) break;
   }

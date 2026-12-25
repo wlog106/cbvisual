@@ -552,7 +552,7 @@ body.folded :is(#card, #prefs) {
   flex-wrap: wrap;
   gap: 5px;
 }
-.tags span {
+.tags button {
   background: var(--well);
   border-radius: 3px;
   padding: 1px 7px;

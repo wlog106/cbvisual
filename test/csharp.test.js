@@ -10,9 +10,9 @@ import { codeOf, lex } from '../src/lang/csharp-lex.js';
 import { mend } from '../src/lang/csharp-mend.js';
 import { fitsPath } from '../src/patterns.js';
 import { CLASS, classify } from '../src/scan.js';
-import { docOf } from '../viewer/excerpt.js';
+import { docOf, signature } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
-import { check, checked, random, rounds, text, withProject } from './helpers.js';
+import { check, checked, mapOf, modelOf, random, rounds, text, withProject } from './helpers.js';
 import { compared, programs } from '../tools/accuracy/cases.js';
 
 const project = (inside = '') =>
@@ -37,6 +37,16 @@ test('C#: what follows the : in a hole is text, whatever it looks like', () => {
     assert.deepEqual(seen, ['#if ', '#els', '#end'], hole);
   }
 });
+
+test('C#: what stands above a method is not in its signature', () =>
+  withProject(
+    { 'A.cs': 'class A {\n  [Obsolete]\n  [Case(1,\n    2)]\n  public int Go(\n    int a)\n  {\n    return a;\n  }\n}\n' },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const s = graph.syms.find((x) => x.name === 'Go');
+      assert.equal(signature(s), 'public int Go(\n  int a)');
+    },
+  ));
 
 test('C#: a file made to take long does not', () => {
   const start = performance.now();

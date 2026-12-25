@@ -78,7 +78,7 @@ export default [
     'csharp-calls.js': { paths: 112 },
     'csharp-types.js': { paths: 84 },
     'csharp.js': { file: 1225 },
-    'go.js': { paths: 75 },
+    'go.js': { paths: 74 },
     'java.js': { paths: 71 },
     'javascript.js': { paths: 69 },
     'php.js': { file: 1395, paths: 62 },

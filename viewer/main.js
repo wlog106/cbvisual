@@ -363,7 +363,10 @@ class App {
     const { selected: n, mark } = this.view;
     document.title = n ? `${titleOf(n)} · ${this.title}` : this.title;
     const isLine = n && mark && mark.line !== n.line;
-    const place = isLine ? `${mark.file.path}:${mark.line + 1}` : n && this.addressOf(n);
+    const { pair } = this;
+    const isPath = pair && 'steps' in pair && pair.from !== this.root && pair.to !== this.root;
+    const alone = isLine ? `${mark.file.path}:${mark.line + 1}` : n && this.addressOf(n);
+    const place = isPath ? [pair.from, pair.to].map((x) => this.addressOf(x)).join('..') : alone;
     this.journey.name(place ? `#${encodeURIComponent(place).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : '');
   }
   /** Go to what an address names, or say that there is no such thing. */
@@ -372,6 +375,13 @@ class App {
     if (!place) {
       this.select(null);
       this.view.fly(this.view.cam.fit(this.root));
+      return;
+    }
+    // a..b is the path from a to b.
+    const [from, to] = place.split('..').map((x) => this.nodeAt(x) || this.folderOf(x));
+    if (from && to && place.split('..').length === 2) {
+      $('missing').hidden = true;
+      this.trace(from, to);
       return;
     }
     const [, path, line] = /^(.*):(\d+)$/.exec(place) || [];

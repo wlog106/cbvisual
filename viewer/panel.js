@@ -274,7 +274,7 @@ export class Panel {
       h(
         'div',
         { class: 'tags' },
-        names.map((s) => h('span', {}, s)),
+        names.map((s) => h('button', { title: this.app.words.whereUsed, onclick: () => this.app.finder.seek(`"${s}"`) }, s)),
       ),
     ];
   }

@@ -1839,6 +1839,17 @@ test('C++: through another name for a namespace, to the body and not to what dec
     { 'use.cpp:3 now': 'os.cpp:3', 'use.cpp:4 now': 'os.cpp:3' },
   ));
 
+test('Go: a package that is imported for what it does at the start', () =>
+  check(
+    {
+      'go.mod': 'module m\n',
+      'main.go': 'package main\n\nimport (\n\t_ "m/plugin"\n\t_ "m/quiet"\n)\n\nfunc main() {}\n',
+      'plugin/p.go': 'package plugin\n\nfunc init() { add() }\nfunc add() {}\n',
+      'quiet/q.go': 'package quiet\n\nvar X = 1\n',
+    },
+    { 'main.go:4 "m/plugin"': 'plugin/p.go:3', 'main.go:5 "m/quiet"': null },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);
