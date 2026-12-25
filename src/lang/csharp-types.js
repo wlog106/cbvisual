@@ -62,6 +62,13 @@ export function together(a, b) {
   if (x.x === y.x) return simple(x.x);
   if (WIDER.get(x.x).has(y.x)) return simple(y.x);
   if (WIDER.get(y.x).has(x.x)) return simple(x.x);
+  // i + 1 stays an uint: the 1 may be one as well.
+  const wide = [x, y].find((t) => /^(uint|ulong|nuint)$/.test(t.x));
+  const other = wide === x ? b : a;
+  if (wide && (other.value !== undefined || other.isConst)) {
+    const [least, most] = RANGE.get(wide.x);
+    return other.value === undefined ? null : other.value >= least && other.value <= most ? simple(wide.x) : simple('long');
+  }
   return /^u?int$/.test(x.x) && /^u?int$/.test(y.x) ? simple('long') : null;
 }
 export const isNumber = (t) => WIDER.has(t?.x);
@@ -94,11 +101,28 @@ export const surely = (t) => (t?.maybe ? { ...t, maybe: false } : t);
 export const plain = (t) => (t && (t.value !== undefined || t.isConst) ? { ...t, value: undefined, isConst: false } : t);
 
 export const isInterface = (t) => (defOf(t) ? defOf(t).kind === 'interface' : /^I[A-Z]/.test(t?.x || ''));
+/** ref struct: never an object, and of a type parameter only where that says so. */
+const isOnStack = (t) => Boolean(t.d?.isOnStack) || /^(ReadOnly)?Span$/.test(t.x || '');
 /** May a type parameter stand for it? */
-export const canBeGiven = (t, isStruct) => {
-  if (/^(ReadOnly)?Span$|^void$/.test(t.x || '')) return false;
+export const canBeGiven = (t, isStruct, isAnywhere = false) => {
+  if (isPointer(t) || t.x === 'void') return false;
+  if (isOnStack(t) && !isAnywhere) return false;
   return !isStruct || !(t.maybe || (isReference(t) && !t.p));
 };
+
+/** A pointer, or one to a function: it can be given for nothing but another. */
+export const isPointer = (t) => t?.x === '*' || t?.x === 'fn*';
+function ofPointers(from, to) {
+  if (from.x === 'null') return 2;
+  if (isPointer(from) && isPointer(to)) {
+    if (from.x !== to.x) return to.args[0]?.x === 'void' ? 2 : 0;
+    if (same(from, to)) return from.args.includes(null) ? null : 3;
+    if (to.x === '*' && to.args[0]?.x === 'void') return 2;
+    return differs(from, to) ? 0 : null;
+  }
+  const other = isPointer(from) ? to : from;
+  return other.p || other.maybe || defOf(other) || PLAIN.has(other.x) ? 0 : null;
+}
 
 /** The same type, as far as is known. */
 export function same(a, b, withArgs = true) {
@@ -112,8 +136,17 @@ export function same(a, b, withArgs = true) {
 export function conversion(from, to, place, isPlain = false) {
   if (!from || !to) return null;
   if (from.fn) return null;
-  if (to.x === 'object') return from.x === 'object' ? 3 : 1;
-  if (from.x === 'null') return to.maybe || (to.p ? null : isReference(to)) ? 2 : defOf(to) ? 0 : null;
+  if (isPointer(from) || isPointer(to)) return ofPointers(from, to);
+  if (to.x === 'object') return from.x === 'object' ? 3 : isOnStack(from) ? 0 : 1;
+  if (from.x === 'null') {
+    if (to.maybe || (to.p ? null : isReference(to))) return 2;
+    // Memory<int> can be made from an int[], and so from null.
+    return (defOf(to)?.implicit || []).some((op) => op.takes() && !op.takes().p && isReference(op.takes()))
+      ? 2
+      : defOf(to)
+        ? 0
+        : null;
+  }
   if (to.maybe) {
     const c = conversion(surely(from), surely(to), place);
     return c && (from.maybe && c === 3 ? 3 : 2);

@@ -1,74 +1,109 @@
 import { field } from '../parse.js';
+import { codeOf } from './csharp-lex.js';
 
 // C# that the grammar does not know. It may then lose a whole class, so such places are written in another way that means
 // the same to a reader of names. Every letter stays where it is, for arrows go by position.
 
 /** @param {string} src @returns {string} a text of the same length */
 export function mend(src) {
-  let out = src;
+  // Of what is said in texts and comments nothing is to be changed, and it must not look like code.
+  const marks = [];
+  const code = codeOf(src, { twice: (from, to, kind) => marks.push([from, to, kind]) });
+  const mended = mendCode(code);
+  const changes = differences(code, mended);
+  if (src.includes('$')) changes.push(...marksIn(src, marks));
+  if (!changes.length) return src;
+  changes.sort((a, b) => a[0] - b[0]);
+  const out = [];
+  let last = 0;
+  for (const [at, text] of changes) {
+    if (at < last) continue;
+    out.push(src.slice(last, at), text);
+    last = at + text.length;
+  }
+  return out.join('') + src.slice(last);
+}
+/** [place, what stands there now] for all that is not the same in two texts of one length. */
+function differences(a, b) {
+  const out = [];
+  if (a === b) return out;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] === b[i]) continue;
+    let end = i + 1;
+    while (end < a.length && a[end] !== b[end]) end++;
+    out.push([i, b.slice(i, end)]);
+    i = end;
+  }
+  return out;
+}
+/** What the grammar does not know in texts with holes: "" in $@"...", three brackets in a row, and $"". */
+function marksIn(src, marks) {
+  const out = [...src.matchAll(/(?<![@$"])\$(?=""(?!"))/g)].map((m) => [m.index, ' ']);
+  for (const [from, to, kind] of marks) {
+    if (!kind.marks) continue;
+    if (src[from] === '"') out.push([from, "''"]);
+    // {{{x}}}: a bracket, a hole and a bracket
+    else if (src[to] === '{') out.push([from, '((']);
+    else if (src[from] === '}' && src[from - 1] === '}') out.push([from, '))']);
+  }
+  return out;
+}
+
+function mendCode(code) {
+  let out = code;
   // ref partial struct S: it knows this only as `ref struct` or `partial struct`.
   if (out.includes('partial')) out = out.replace(/\bref(?=\s+partial\s+struct\b)/g, '   ');
-  // (ref x) => x.Id
-  if (out.includes('=>')) out = out.replace(/([(,]\s*)(ref|out|in|scoped)(?=\s+\w+\s*(?:,[^()]*)?\)\s*=>)/g, (_all, before, word) => before + ' '.repeat(word.length)); // prettier-ignore
+  // (ref x) => x.Id, but not `_ when Find(k, out x) => x`
+  if (out.includes('=>')) out = out.replace(/([(,]\s*)(ref|out|in|scoped)(?=\s+\w+\s*(?:,[^()]*)?\)\s*=>)/g, (all, before, word, at) => (isCall(out, at) ? all : before + ' '.repeat(word.length))); // prettier-ignore
   // (in Row x) => x.Id
   if (out.includes('=>')) out = out.replace(/([(,]\s*)in(?=\s+[\w.]+(?:<[^<>()]*>)?\??\s+\w+\s*[,)])/g, '$1  ');
-  // is [.., 'a']: two of these in one expression are too much for it. `_` stands for anything as well.
-  if (out.includes('..')) out = out.replace(/(\[\s*)\.\.(?=\s*,)|(,\s*)\.\.(?=\s*[\],])/g, '$1$2_ ');
+  if (out.includes('..')) {
+    // is [.., 'a']: two of these in one expression are too much for it. `_` stands for anything as well.
+    out = out.replace(/(\[\s*)\.\.(?=\s*,)|(,\s*)\.\.(?=\s*[\],])/g, '$1$2_ ');
+    out = out.replace(/([[,]\s*)\.\.(?=\s*var\s+\w+\s*[\],])/g, '$1  '); // [1, .. var rest]
+  }
   // Words that are names only in some places: bool async, [type]
   if (out.includes('async')) out = out.replace(/\basync(?=\s*(?:[^\s\w@(/]|(?:is|as)\s))/g, 'asyn_');
   if (out.includes('[')) {
     out = out.replace(/(\[\s*)(type|method|field|property|param)(?=\s*[^\s\w:])/g, (_all, before, word) => `${before}${word.slice(0, -1)}_`); // prettier-ignore
     out = out.replace(/(\?\s*)\[\](?=\s*:)/g, '$1_ '); // isNone ? [] : all
+    // [Box b] when b.IsOpen => 1, as (Box b) when: `when` after a list is a name to it
+    out = out.replace(/\[([^[\]]*)\](?=\s+when\b)/g, '($1)');
+    // it is Shop ? [it] : all, where it takes Shop?[] for a type
+    out = out.replace(/(\b(?:is|not|and|or)\s+[\w.]+\s+\?\s+)\[([^[\]]+)\](?=\s*:)/g, '$1($2)');
+    // isOne ? isTwo ? [a] : b : c. With a space before it, it is a list, and not a?[b]. Of what is a list.
+    out = out.replace(/(\?[^?:;{}[\]]*\?\s+)\[([^[\]]*)\](?=\s*:)/g, '$1($2)');
   }
+  // from _ in all: it takes any letter for a name, but not this
+  if (out.includes('from')) out = out.replace(/(\bfrom\s+)_(?=\s+in\b)/g, `$1${NOBODY}`);
+  if (out.includes('extension')) out = out.replace(EXTENSION, EXTENDS);
   if (out.includes('allows')) out = out.replace(/,\s*allows\s+ref\s+struct\b/g, blank).replace(/\ballows\s+ref\s+struct\b/g, (all) => 'notnull'.padEnd(all.length)); // prettier-ignore
   // f(new Pair<A, B>(x) { IsOn = true }): (x) { is no cast, and with a mark nothing that looks like one.
   if (out.includes('new')) out = out.replace(/(\bnew\s+[\w.]+\s*<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>\(\s*[\w.]+)\)\s(?=\s*\{)/g, '$1!)'); // prettier-ignore
   if (out.includes('*')) out = pointers(out);
-  if (out.includes('$')) {
-    // $"{{{string.Join(", ", all)}}}": a string in what stands between three brackets
-    if (out.includes('{{{')) out = out.replace(/(\$"(?:[^"\\\n{}]|\\.|\{\{(?!\{)|\}\})*)\{\{(\{.*)/g, (_all, before, rest) => `${before}((${rest.replace(/\}\}\}(?!\})/g, '}))')}`); // prettier-ignore
-    out = out.replace(/(?<!@)\$(?=""(?!"))/g, ' '); // $""
-    if (/\$@"|@\$"/.test(out)) out = quoted(out);
-  }
   return assigned(out);
 }
+const NOBODY = 'ª';
+// extension<T>(Shop<T> shop) { ... }: what a class with this in its head looks like has the same parts. See csharp-declare.js.
+const EXTENSION = /\bextension(?=\s*(?:<[^<>()]*>\s*)?\()(?=[^;{}=]*\{)/g;
+const EXTENDS = 'class ex_';
 
 const blank = (text) => text.replace(/\S/g, ' ');
 
-/** $@"""{file}"" is said twice": to the grammar three quotes are always the start or the end of a text. */
-function quoted(src) {
-  let out = '';
-  let last = 0;
-  for (const m of src.matchAll(/\$@"|@\$"/g)) {
-    if (m.index < last) continue;
-    let depth = 0;
-    for (let i = m.index + 3; i < src.length; i++) {
-      const c = src[i];
-      const isTwice = c === src[i + 1];
-      if (depth) {
-        if (c === '"') i = endOfText(src, i);
-        else if (c === '{') depth++;
-        else if (c === '}') depth--;
-      } else if (c === '"') {
-        if (!isTwice) break;
-        out += `${src.slice(last, i)}''`;
-        last = ++i + 1;
-      } else if (c === '{' && !isTwice) depth++;
-      else if (isTwice && (c === '{' || c === '}')) i++;
-    }
+/** Does what stands at a place belong to f(...), and not to the parameters of (...) => x? */
+function isCall(code, at) {
+  let i = at;
+  for (let depth = 0; i > 0 && at - i < 500; i--) {
+    if (code[i] === ')') depth++;
+    else if (code[i] === '(' && depth-- === 0) break;
   }
-  return out + src.slice(last);
-}
-/** Where a plain "text" ends that starts at a place. */
-function endOfText(src, from) {
-  let i = from + 1;
-  while (i < src.length && src[i] !== '"') i += src[i] === '\\' ? 2 : 1;
-  return i;
+  const before = /([\w>\]]+)\s*$/.exec(code.slice(Math.max(0, i - 60), i))?.[1];
+  return Boolean(before) && !/^(return|async|static|await|in)$/.test(before);
 }
 
 /** *(long*)&d: what is read through a pointer. The cast alone says as much. */
 function pointers(src) {
-  const start = String.raw`^([ \t]*|.*[;{}][ \t]*)`;
+  const start = String.raw`^([ \t]*|.*[;{}][ \t]*|[ \t]*(?:if|while|for)\b.*\)[ \t]*|[ \t]*else[ \t]+)`;
   const isSet = String.raw`(?=[^;=\n]*[^;=!<>\n]=[^=])`;
   // *(int*)(to + 4) = 1; and *(int*)to = 1; and *to++ = 1; nothing but a name can be written to.
   let out = src.replace(
@@ -76,22 +111,38 @@ function pointers(src) {
     (all, before, type, next) => `${before}${' '.repeat(type.length)}${next === '(' ? '_' : ' '}${next}`,
   );
   out = out.replace(new RegExp(String.raw`${start}\*(\w+)(\+\+|--)(?=\s*=[^=])`, 'gm'), '$1 $2  ');
+  out = out.replace(new RegExp(String.raw`${start}\*(\+\+|--)(?=\w+\s*=[^=])`, 'gm'), '$1   ');
+  // *(to + 1) = 2; as _(to + 1) = 2, which `assigned` makes something of
+  out = out.replace(new RegExp(String.raw`${start}\*(?=\([^;=\n]*\)\s*(?:[-+*/%&|^]|<<|>>)?=[^=])`, 'gm'), '$1_');
+  out = out.replace(/(\bref\s+)\*(?=\s*\()/g, '$1 ');
+  // 1 + *(at + 5): the sum in it may be read as one of pointers
+  out = out.replace(/([(,=+\-/%&|^<>!?:]\s*|\breturn\s+)\*(?=\((?!\s*[\w.]+\s*\*+\s*\)))/g, '$1 ');
   return out.replace(/\*(?=\s*\(\s*[\w.]+\s*\*+\s*\)\s*[&\w(*])/g, ' ');
 }
 
-/** Unsafe.Add(ref all, i) = value: a method may return a place to write to. */
+/** Unsafe.Add(ref all, i) = value: a method may return a place to write to. And all?.Name = value. */
 function assigned(src) {
   const at = [];
-  for (const m of src.matchAll(/\)(\s*)([-+*/%&|^]|<<|>>)?=(?![=>])/g)) {
-    const from = opening(src, m.index);
+  for (const m of src.matchAll(/(\)|\?\.\w[\w.]*(?:\[[^\][\n]*\])?)(\s*)(\?\?|[-+*/%&|^]|<<|>>)?=(?![=>])/g)) {
+    const isCalled = m[1] === ')';
+    const from = isCalled ? opening(src, m.index) : m.index;
     // (a, b) = pair, var (a, b) = pair
-    if (from === null || !from || !/[\w>]/.test(src[from - 1]) || /\bvar$/.test(src.slice(Math.max(0, from - 4), from))) continue;
+    if (from === null || !from || !/[\w>\])]/.test(src[from - 1]) || /\bvar$/.test(src.slice(Math.max(0, from - 4), from)))
+      continue;
     // A sum alone is no statement: `_=` in the space before it makes it one.
     const line = src.lastIndexOf('\n', from) + 1;
-    if (/\/\/|^\s*\*/.test(src.slice(line, from))) continue; // it stands in a comment
     const [indent] = /^[ \t]*/.exec(src.slice(line, from)) || [''];
-    if (indent.length > 1 && !/=|;/.test(src.slice(line, from))) at.push([line + indent.length - 2, '_=']);
-    at.push([m.index + 1 + m[1].length, '|'.padEnd(m[0].length - 1 - m[1].length)]);
+    const before = src.slice(line, from);
+    if (indent.length > 1 && !/=|;/.test(before)) at.push([line + indent.length - 2, '_=']);
+    else if (!isCalled) {
+      // { all?.Name = value; }
+      const start = Math.max(before.lastIndexOf('{'), before.lastIndexOf(';')) + 1;
+      const gap = /^\s*/.exec(before.slice(start))[0].length;
+      if (!start || /=/.test(before.slice(start)) || !gap) continue;
+      at.push([line + start + gap - 1, '']);
+    }
+    const mark = m.index + m[1].length + m[2].length;
+    at.push([mark, '|'.padEnd(m[0].length - m[1].length - m[2].length)]);
   }
   let out = '';
   let last = 0;
@@ -196,6 +247,19 @@ function matched(n) {
   if (said?.t === 'generic_name' || (said?.t === 'member_access_expression' && field(said, 'name')?.t === 'generic_name'))
     Object.assign(n, { t: 'type_pattern', k: [asType(said)] });
 }
+/** `x is > 1 ? a : b` compares x with 1, and not with `1 ? a : b`. */
+function asked(n) {
+  const [both] = n.k;
+  const value = both?.t === 'conditional_expression' && field(both, 'condition');
+  let whole = n;
+  while (whole.p && /_pattern$/.test(whole.t)) whole = whole.p;
+  if (!value || whole.t !== 'is_pattern_expression' || !whole.p || whole.e !== n.e) return;
+  put(both, whole, whole.p, whole.f);
+  put(value, both, n, null);
+  put(whole, value, both, 'condition');
+  for (let x = n; x !== both; x = x.p) x.e = value.e;
+  both.s = whole.s;
+}
 /** Shop < T as the type Shop<T> that it is, put in the place of the name. null if it is something else. */
 function generic(name, of, src) {
   if (!/^(qualified_name|member_access_expression|identifier)$/.test(name?.t)) return null;
@@ -249,7 +313,7 @@ export function regroup(root, src) {
     if (n.t === 'declaration_expression' || n.t === 'cast_expression') sums.push(n);
     if (n.t === 'binary_expression') signs.push(n);
     if (n.t === 'foreach_statement' && !field(n, 'type')) loops.push(n);
-    if (n.t === 'constant_pattern') patterns.push(n);
+    if (n.t === 'constant_pattern' || n.t === 'relational_pattern') patterns.push(n);
     if (n.t === 'element_binding_expression') lists.push(n);
     let c = n;
     let head = headOf(c);
@@ -272,12 +336,12 @@ export function regroup(root, src) {
       while (top.p && headOf(top.p) === top) top = top.p;
       top.isMaybe = true;
     }
-    next.push(...n.k);
+    for (const k of n.k) next.push(k); // there may be more than fit into one call
   }
   for (const n of sums) summed(n, src);
   for (const n of signs) compared(n, src);
   for (const n of loops) looped(n, src);
-  for (const n of patterns) matched(n);
+  for (const n of patterns) (n.t === 'constant_pattern' ? matched : asked)(n);
   for (const n of lists) if (isMaking(n)) n.t = 'collection_expression';
   return root;
 }

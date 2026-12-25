@@ -1770,3 +1770,378 @@ class App { void Run(Action<Shop> a) { } void Run(Func<Shop, int> a) { } T Get<T
   void M<T>() { Run(delegate (Shop s) { s.Go(); }); Run(delegate (Shop s) { return 1; }); Get(delegate (Shop s) { return s; }).Go();
     Take(delegate (Shop s) { s.Go(); }, delegate (Shop s) { return s; }); Any(delegate (List<Shop> all) { all[0].Go(); }); Any<T>(delegate { });
     Late(async delegate (Shop s) { await Task.Yield(); }); Late(async delegate (Shop s) { await Task.Yield(); return s; }).Result.Go(); } }
+=== overload-priority (C# 13)
+using System.Runtime.CompilerServices;
+class Text { public static implicit operator Text(string s) => null!; }
+static class Check {
+  [OverloadResolutionPriority(2)] public static void That(Text t) { }
+  [OverloadResolutionPriority(1)] public static void That<T>(IEnumerable<T> all) { }
+  public static void That<T>(T it) { }
+}
+class App { void M(List<int> all, int n) { Check.That("a"); Check.That(all); Check.That(n); } }
+=== prio-negative (C# 13)
+using System.Runtime.CompilerServices;
+static class Check {
+  [OverloadResolutionPriority(-1)] public static void Equal<T>(T? a, T? b) { }
+  public static void Equal<T>(IEnumerable<T> a, IEnumerable<T> b) { }
+}
+class App { void M(string s, int[] all) { Check.Equal(s, s); Check.Equal(all, all); Check.Equal(1, 2); } }
+=== ref-struct-is-no-object
+ref struct Row { public int A; }
+struct Plain { public int A; }
+class Check { public static void Fails(Func<object> f) { } public static void Fails(Action f) { } }
+class App { Row One() => default; Plain Two() => default; void M() { Check.Fails(() => One()); Check.Fails(() => Two()); } }
+=== nullable-float-of-generic
+struct Seq<E, T> { }
+struct Arr<T> { }
+static class Seqs {
+  public static Seq<Arr<T>, T> Packed<T>(this T[] all) => default;
+  public static float? Average<E>(this Seq<E, float?> s) where E : struct => 0;
+  public static float Average<E>(this Seq<E, float> s) where E : struct => 0;
+  public static double? Average<E, T>(this Seq<E, Nullable<T>> s) where E : struct where T : struct => 0;
+  public static double Average<E, T>(this Seq<E, T> s) where E : struct where T : struct => 0;
+}
+class App { void M(Nullable<Single>[] a, float?[] b, float[] c, int?[] d) { a.Packed().Average(); b.Packed().Average(); c.Packed().Average(); d.Packed().Average(); } }
+=== nullable-result-of-lambda
+static class Seqs {
+  public static R Sum<T, R>(this IReadOnlyList<T> s, Func<T, R> f) where R : struct => default;
+  public static Nullable<R> Sum<T, R>(this IReadOnlyList<T> s, Func<T, Nullable<R>> f) where R : struct => default;
+}
+class App { void M(IReadOnlyList<double?> a, IReadOnlyList<double> b) { a.Sum(x => x); b.Sum(x => x); } }
+=== nullable-parameter-takes-no-plain-struct
+struct Arr<T> : IEnumerable<T> { public IEnumerator<T> GetEnumerator() => null!; System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => null!; }
+class Pre {
+  public static int toSeq<A>(A? value) where A : struct => 0;
+  public static int toSeq<A>(IEnumerable<A>? value) => 0;
+}
+class App { void M(Arr<int> a, int? b) { Pre.toSeq(a); Pre.toSeq(b); } }
+=== local-function-as-group
+class Env { }
+class IO { public static void lift(Action f) { } public static void lift<A>(Func<A> f) { } public static void lift<A>(Func<Env, A> f) { } }
+class Cache { public Task<T> GetAsync<T>(string key, T other = default!) => null!; public Task<T> GetAsync<T>(string key, Func<Task<T>> make) => null!; }
+class App { void M(Cache c) {
+  IO.lift(go); IO.lift(run); IO.lift(make); c.GetAsync("a", load); c.GetAsync("a", 1);
+  int go(Env e) => 1; void run() { } int make() => 1; async Task<int> load() => 1; } }
+=== struct-has-an-empty-constructor
+struct Keys { public Keys(params int[] all) : this() { } public Keys(string s) : this() { } }
+class App { Keys M() => new Keys(); }
+=== null-for-what-can-be-made-from-an-array
+readonly struct Mem<T> { public static implicit operator Mem<T>(T[]? a) => default; public override bool Equals(object? o) => false; public bool Equals(Mem<T> o) => true; }
+class App { void M(Mem<int> m) { m.Equals(null); } }
+=== query-of-a-queryable
+static class Ext { public static int Fetch<T>(this IEnumerable<T> s) => 1; public static int Fetch<T>(this IQueryable<T> s) => 1; }
+class Cat { public int Age => 1; }
+class App { void M(IQueryable<Cat> cats, List<Cat> list) {
+  var q = from c in cats where c.Age > 1 orderby c.Age select c; q.Fetch(); q.Distinct().Fetch(); (from c in list select c).Fetch();
+  var g = from c in cats group c by c.Age into x select x.Key; g.Fetch(); var j = from c in cats join d in cats on c.Age equals d.Age select d; j.Fetch(); } }
+=== generic-new-with-tuple-and-lambda
+interface ISrc<T> { }
+class Un { } class Un<T> { public Un() { } public Un(T it, Action<T> a) { } public Un(ISrc<T> s, int v) { } }
+class App { object M(App r, List<int> l) { object x = new Un<(App node, int r)>((this, 1), static t => t.node.M(null!, null!));
+  return new Un<(float[] data, int channels)>((ISrc<(float[] data, int channels)>)(object)this, 1); } }
+=== writer-with-spans (C# 13)
+abstract class W : TextWriter {
+  public sealed override void Write(bool value) => Write(value ? "a" : "b");
+  public sealed override void Write(string? value) => Write(value.AsSpan());
+  public override void Write(string format, params ReadOnlySpan<object?> arg) { }
+  public sealed override void Write(string format, object? arg0) { }
+  public sealed override void Write(string format, params object?[] arg) { }
+  public sealed override void WriteLine(string format, object? arg0) { Write(format, arg0); WriteLine(); }
+  public sealed override void WriteLine(string format, params object?[] arg) { Write(format, arg); }
+  public sealed override void WriteLine() { }
+}
+=== function-pointers
+unsafe class Maker { public static Action Create(delegate*<void> p) => null!; public static Action<T> Create<T>(delegate*<T, void> p) => null!; public static Action<T, U> Create<T, U>(delegate*<T, U, void> p) => null!; }
+unsafe class App { Action<T> One<T>(delegate*<T, void> p) => Maker.Create(p); Action<T, int> Two<T>(delegate*<T, int, void> p) => Maker.Create(p); Action None(delegate*<void> p) => Maker.Create(p); }
+=== group-and-lambda-together
+class Either<L, R> { public Either<L, R> Match(Action<L> Left, Action<R> Right) => this; public B Match<B>(Func<L, B> Left, Func<R, B> Right) => default!;
+  static A identity<A>(A x) => x;
+  L IfRight(Func<L> f) => Match(Left: identity, Right: _ => f()); L Two(Func<L> f) => Match(identity, _ => f()); }
+=== method-group-while-an-extension-has-the-name
+class Other { } static class Ext { public static void Add(this Other o, int x) { } public static void OnComplete(this Other o) { } }
+abstract class Actor { protected void Receive<T>(Action<T> handler, Predicate<T>? should = null) { } protected void Receive<T>(Func<T, bool> handler) { } }
+interface IFilter { void ExpectOne(Action a, CancellationToken t = default); T ExpectOne<T>(Func<T> f, CancellationToken t = default); }
+class Up { public void OnComplete() { } }
+class App : Actor { List<int> _all = new(); public App(IFilter f, Up up) { Receive<int>(_all.Add); f.ExpectOne(up.OnComplete); } }
+=== limits-that-an-explicit-implementation-inherits
+interface IRun<T> { void Go(T it); }
+interface IBuf { }
+interface IGrow { void CopyTo<C>(C to) where C : IRun<int>; }
+class File : IGrow {
+  void IGrow.CopyTo<C>(C to) { CopyTo(to, 1); to.Go(1); }
+  public void CopyTo<C>(C to, int size) where C : IRun<int> { }
+  public void CopyTo(IBuf to, int size = 1) { }
+}
+=== limits-that-an-override-inherits
+interface IVisitor { void Visit(int n); }
+abstract class Node { public abstract void Accept<V>(V v) where V : IVisitor; public virtual T Make<T>() where T : Node, new() => new T(); }
+class Leaf : Node { public override void Accept<V>(V v) { v.Visit(1); } public override T Make<T>() { var t = new T(); t.Accept<IVisitor>(null!); return t; } }
+=== ref-readonly-parameter
+class App { static void One(ref readonly int i) { } static void One(long l) { } static void Two(ref readonly long i) { } static void Two(object o) { }
+  static void Three<T>(ref readonly T at) { } static void Three(object v) { } ref readonly int Same(ref readonly int x) => ref x;
+  void M() { int i = 1; One(1); One(in i); Two(1); Three(in i); Same(in i); Same(ref i); } }
+=== natural-type-before-delegate
+class Engine { public Engine SetValue(string name, Delegate value) => this; public Engine SetValue(string name, string value) => this; public Engine SetValue<T>(string name, T? obj) => this; public Engine Other(string name, Delegate d) => this; public Engine Other(string name, object o) => this; }
+class App { static int Id(int a) => a; void M(Engine e, Func<int> f, Action<string> a) { e.SetValue("a", () => { }); e.SetValue("a", (int x) => x); e.SetValue("a", f); e.SetValue("a", Id); e.SetValue("a", new Action(() => { })); e.Other("a", () => { }); } }
+=== constant-next-to-an-uint
+class Num { public static Num Create(uint v) => null!; public static Num Create(int v) => null!; public static Num Create(long v) => null!; public static Num Create(double v) => null!; }
+class App { const int One = 1; void M(uint i, int n, ulong u, byte b) { Num.Create(i + 1); Num.Create(i * 2); Num.Create(i + n); Num.Create(1 + i); Num.Create(i - One); Num.Create(i & 0xff); Num.Create(i << 1); Num.Create(i > 1 ? i + 1 : 0); } }
+=== extension-block (C# 14)
+interface K<F, A> { } class Seq { } class Seq<A> : K<Seq, A> { }
+static class SeqExt {
+  extension<A>(K<Seq, A> self) { public Seq<A> As() => (Seq<A>)self; public Seq<B> Bind<B>(Func<A, Seq<B>> f) => null!; public int Count => 0; }
+  extension<A>(Seq<A> list) { public static Seq<A> Empty => new(); public static Seq<A> operator +(Seq<A> l, Seq<A> r) => l; public A First() => list.At(0); A At(int i) => default!; }
+  public static Seq<B> Map<A, B>(this Seq<A> s, Func<A, B> f) => null!;
+}
+static class AnyExt { public static K<M, B> Bind<M, A, B>(this K<M, A> ma, Func<A, K<M, B>> f) => null!; }
+class App { void M(Seq<int> s, K<Seq, int> k) { k.As(); s.Bind(x => new Seq<string>()); int n = s.Count; var e = Seq<int>.Empty; s.First(); s.Map(x => x).First(); k.As().Map(x => x); } }
+=== extension-block-uses-outer-names (C# 14)
+interface Monoid<A> { static abstract A Zero { get; } } static class Monoid { public static A zero<A>() where A : Monoid<A> => A.Zero; }
+class Pure<A> { } class PureAttribute : Attribute { } static class Prelude { public static Pure<A> Pure<A>(A a) => null!; }
+class Bag<A> { } partial class Bag { public static int Size; }
+static class BagExt { extension<A>(Bag<A> list) { [Pure] public Bag<A> Same() => list; } extension<A>(Bag<A> list) where A : Monoid<A> { public A Fold() => Monoid.zero<A>(); } }
+=== spans-first-class (C# 14)
+class Seq<A> { }
+static class P { public static Seq<A> toSeq<A>(ReadOnlySpan<A> v) => null!; public static Seq<A> toSeq<A>(IEnumerable<A>? v) => null!; public static Seq<A> toSeq<A>(A[] v) => null!;
+  public static Seq<A> list<A>(ReadOnlySpan<A> v) => null!; public static Seq<A> list<A>(IEnumerable<A>? v) => null!;
+  public static Seq<A> set<A>(IEnumerable<A> v) => null!; public static Seq<A> set<A>(Span<A> v) => null!; public static bool Same(this ReadOnlySpan<char> a, int b) => true; public static int Total(this ReadOnlySpan<int> a) => 1; public static int Total(this IEnumerable<int> a) => 1; }
+class App { void M(int[] a, List<int> l, string s) { P.toSeq(a); P.list(a); P.list(l); P.set(a); P.set(l); s.Same(1); a.Total(); l.Total(); } }
+=== collection-expression-element-does-not-suit
+class Seq<A> : IEnumerable<A> { public Seq(ReadOnlySpan<A> a) { } public Seq() { } public void Add(A a) { } public IEnumerator<A> GetEnumerator() => null!; System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => null!; }
+class V<F, A> { }
+static class P { public static V<F, A> Fail<F, A>(F value) => null!; public static V<F, A> Fail<F, A>(Seq<F> values) => null!; }
+class App { void M() { P.Fail<Seq<string>, int>(["a"]); P.Fail<string, int>(["a"]); P.Fail<string, int>("a"); P.Fail<Seq<string>, int>([["a"]]); } }
+=== new-of-a-generic-next-to-a-plain-one-in-a-query
+class Test { class TestIO { } class TestIO<A> { public TestIO(int a) { } public TestIO<B> Select<B>(Func<A, B> f) => null!; public TestIO<C> SelectMany<B, C>(Func<A, TestIO<B>> f, Func<A, B, C> g) => null!; }
+  object M() => from _ in new TestIO<int>(1) from x in new TestIO<string>(2) select x; }
+=== method-group-next-to-a-type-of-the-name
+using static Lang.Prelude; using Lang;
+class App { void M(List<int> l) { l.Select(Seq); l.Select(Prelude.Seq); Seq(1); object o = Lang.Seq.empty; } }
+--- B.cs
+namespace Lang; public partial class Seq { public static int empty; } public class Seq<A> { } public static class Prelude { public static Seq<A> Seq<A>(A a) => null!; }
+=== extension-on-a-query
+using static Lang.Prelude; using static Lang.Parse; using Lang;
+class App { void M(Parser<int> p) { var o = (from x in p from y in p select x + y).label("octal"); var q = (from x in p select x).label("a"); var r = p.label("b"); } }
+--- B.cs
+namespace Lang; public class Label<L> { } public class Parser<T> { }
+public static partial class Prelude { public static Label<L> label<L>(L value) => null!; }
+public static class Parse { public static Parser<T> label<T>(this Parser<T> p, string expected) => p; public static Parser<U> Select<T, U>(this Parser<T> p, Func<T, U> f) => null!; public static Parser<V> SelectMany<T, U, V>(this Parser<T> p, Func<T, Parser<U>> f, Func<T, U, V> g) => null!; }
+=== own-operator-gives-the-type
+class K<A> { public static R<A> operator +(K<A> k) => null!; public static K<A> operator +(K<A> a, int b) => a; public static explicit operator int(K<A> k) => 1; } class R<A> { public void Go() { } }
+class Reply<A> { public Reply(int n, R<A> r) { } public Reply(int n, K<A> k) : this(n, +k) { } }
+class App { void M(K<int> k) { (+k).Go(); (k + 1).ToString(); new Reply<int>(1, +k); new Reply<int>(1, k + 1); } }
+=== extension-for-another-type-of-the-library
+using System.Reflection.Metadata; using System.Reflection.PortableExecutable;
+static class Ext { public static TypeReferenceHandle GetDeclaringType(this in TypeReference tr) => default; }
+class App { void M(MetadataReader metadata, MethodDefinitionHandle h) { var def = metadata.GetMethodDefinition(h); def.GetDeclaringType(); metadata.GetMethodDefinition(h).GetDeclaringType(); } }
+=== verbatim-attribute
+class My : Attribute { } class MyAttribute : Attribute { }
+class App { [@My] void A() { } [MyAttribute()] void B() { } }
+=== generic-with-an-in-default
+class App { void M2<T>(in T a = default(T)!) { } ref readonly int M2(ref readonly int x) => ref x; void M() { int x = 1; M2(in x); M2(ref x); M2("a"); } }
+=== add-to-a-builder-while-an-extension-is-for-a-package-type
+using System.Collections.Immutable; using Pack;
+static class Ext { public static void Add(this Telemetry a, Telemetry b) { } }
+class App { void M(ImmutableArray<Compilation>.Builder b, Compilation c, List<Compilation> l, HashSet<string> h, ImmutableArray<string>.Builder s, ImmutableHashSet<string>.Builder g) { b.Add(c); l.Add(c); h.Add("a"); s.Add("a"); g.Add("a"); s.Add(M2()); }
+  string M2() => ""; }
+=== reads-through-a-pointer
+unsafe class App { byte* at; int Before() => 1; public int First(byte* p) { var n = (uint)(*(p + 5) - '2'); return After() + Before(); } public int After() => 2; }
+class Other { int M(App a) => a.After(); }
+=== writes-through-a-pointer
+unsafe class App { public void Put(byte* p, byte* e) { if (p < e) *p++ = (byte)After(); *--p = 1; *(p + 1) = 2; Vec* v = null; ref var r = ref *(Vec*)p; } public int After() => 2; } struct Vec { }
+class Other { unsafe int M(App a) => a.After(); }
+=== from-nothing-in-particular
+class Bag<T> { public Bag<U> Select<U>(Func<T, U> f) => null!; public Bag<V> SelectMany<U, V>(Func<T, Bag<U>> f, Func<T, U, V> g) => null!; }
+class App { Bag<int> One() => null!; Bag<string> M() => from _ in One() from x in One() select Name(x); public string Name(int x) => ""; }
+class Other { void M(App a) => a.Name(1); }
+=== assigned-behind-a-question-mark (C# 14)
+class Box { public int Value { get; set; } public Box? Next { get; set; } }
+class App { void M(Box? b, int v) { b?.Value = v; b?.Next?.Value += v; Later(); } public void Later() { } }
+class Other { void M(App a) => a.Later(); }
+=== three-brackets-after-another-hole
+class App { string M(int[] all) { return $"{Name()} {{{string.Join(", ", all)}}}"; } string Name() => ""; }
+=== rest-of-a-list-as-a-variable
+class App { int M(int[] a) { if (a is [1, .. var rest]) return Count(rest); return a switch { [var x] when Is(x) => 1, _ => 0 }; } bool Is(int x) => true; public int Count(int[] a) => 1; }
+=== generic-method-given-as-an-argument
+static class Keep { public static (L, R) Both<L, R>(L l, R r) => (l, r); public static R Right<L, R>(L l, R r) => r; }
+class Sink<M> { } class Probe { public void Request(int n) { } } class Graph<M> { public M Run() => default!; }
+class Source<M> { public Graph<M3> To<M2, M3>(Sink<M2> s, Func<M, M2, M3> f) => null!; }
+class App { void M(Source<Probe> a, Sink<Probe> b) { var (x, y) = a.To(b, Keep.Both).Run(); x.Request(1); y.Request(2); a.To(b, Keep.Right).Run().Request(3); } }
+=== pointer-or-array
+unsafe class W { public void Write(byte[] a, int n) { } public void Write(byte* a, int n) { } public static void Free(IntPtr p) { } public static void Free(void* p) { } }
+class App { unsafe void M(W w, byte[] a, byte* p, IntPtr i) { w.Write(a, 1); w.Write(p, 1); W.Free(i); W.Free(p); } }
+=== function-pointer-or-delegate
+unsafe interface IPool { void Go(delegate*<int, void> f, int n = 1); void Go(Action<int> f, int n = 1); }
+class App { void M(IPool p, Action<int> f) { p.Go(f, 2); } }
+=== extension-by-name-on-what-is-unknown
+using Pack; using Microsoft.Extensions.DependencyInjection;
+class Options { public string Name { get; set; } = ""; } interface IStore { void Open(); }
+static class Ext { public static IServiceCollection AddShop(this IServiceCollection s, Action<Options> f) => s; }
+class App { void M() { var host = Host.CreateDefaultBuilder().ConfigureServices(services => { services.AddShop(o => { o.Name = "a"; }); }).Build(); var store = host.Services.GetRequiredService<IStore>(); store.Open(); } }
+=== query-over-own-monad
+class P<T> { } static class Px { public static P<U> Select<T, U>(this P<T> p, Func<T, U> f) => null!; public static P<V> SelectMany<T, U, V>(this P<T> p, Func<T, P<U>> f, Func<T, U, V> g) => null!; public static P<T> Or<T>(this P<T> p, P<T> q) => p; }
+class Row { public int Size => 1; } class App { void M(P<Row> a, P<Row> b) { var q = (from x in a from y in b select y.Size + x.Size).Or(null!); } }
+=== two-projects-with-the-same-files
+--- One/One.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>
+--- One/Camera.cs
+namespace Draw; public class Camera { public int Yaw { get; set; } }
+--- One.GL/One.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>
+--- One.GL/Camera.cs
+namespace Draw; public class Camera { public int Yaw { get; set; } }
+--- App/App.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="..\One\One.csproj" /></ItemGroup></Project>
+--- App/App.cs
+using Draw; class App { void M(Camera c) { c.Yaw = 1; } }
+--- App.GL/App.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Include="..\App\**\*.cs" /><ProjectReference Include="..\One.GL\One.csproj" /></ItemGroup></Project>
+=== namespace-chosen-by-each-project
+--- Shared/Table.cs
+#if ONE
+namespace One
+#elif TWO
+namespace Two
+#else
+#endif
+{ public class Table { public int Size => 1; } }
+--- One/One.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><DefineConstants>ONE</DefineConstants></PropertyGroup><ItemGroup><Compile Include="..\Shared\*.cs" /></ItemGroup></Project>
+--- One/A.cs
+namespace One; class A { int M(Table t) => t.Size; }
+--- Two/Two.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework><DefineConstants>TWO</DefineConstants></PropertyGroup><ItemGroup><Compile Include="..\Shared\*.cs" /></ItemGroup></Project>
+--- Two/B.cs
+namespace Two; class B { int M(Table t) => t.Size; }
+=== list-after-an-inner-question
+class Row { public object? Data() => null; }
+class App { object? M(object row, bool ok) {
+    object? r;
+    try { r = Two(row); }
+    catch (Exception) { r = row is Row one ? one.Data() is { } d and not Delegate ? new[] { d } : null : row; }
+    return r; }
+  object[] N(object[] row) {
+    object[] r;
+    try { r = One(row); }
+    catch (Exception) {
+      r = row is [Row one]
+          ? one.Data() is { } d and not Delegate ? [d] : []
+          : row;
+    }
+    return One(r); }
+  object[] One(object[] a) => a; object Two(object a) => a; }
+class Other { void M(App a) { } }
+=== lone-directive-in-a-text
+class App {
+  string One() => Same("""
+    {
+    #if
+    }
+    """);
+  string Same(string s) => s;
+  string Two() => Same("b");
+}
+=== comment-that-begins-with-a-directive
+#if !SMALL
+using Num = System.Int32;
+#endif
+class App {
+  /*#if !SMALL
+    public int Old;
+  #endif*/
+  public void Later() { }
+  /* another */
+  void M() => Later();
+}
+=== brackets-and-equals-in-a-text
+class App {
+  string Sql(string s) => s;
+  string M(string a) {
+    switch (a) {
+      case "x":
+        return Sql("where (a) = 1") + Sql("b");
+      default:
+        return Sql("lower(name) = lower('{0}')");
+    }
+  }
+}
+=== switch-arm-with-a-list-and-when
+class Box { public int A => 1; }
+class App { int M(object[] all) => all switch { [Box b] when b.A > 0 => One(b), _ => 0 }; int One(Box b) => b.A; }
+=== method-group-given-to-an-extension
+interface IBox { } static class Boxes { public static IBox Element(this IBox b, Func<IBox, IBox> f) => f(b); public static void Element(this IBox b, Action<IBox> f) { } public static IBox Pad(this IBox b) => b; }
+class App { void M(IBox a) { a.Element(Style).Pad(); a.Element(Fill); static IBox Style(IBox b) => b.Pad(); void Fill(IBox b) { } } }
+=== list-given-to-overloads (C# 12)
+static class Check { public static void Equal<T>(IEnumerable<T> a, IEnumerable<T> b) { } public static void Equal<T>(T a, T b) { } public static void Equal(string a, string b) { } public static void Equal<T>(T[] a, T[] b) { } }
+class App { void M(int[] all, List<int> list) { Check.Equal([], all); Check.Equal([1, 2], all); Check.Equal([1], list); } }
+=== task-from-a-queryable-of-a-query
+static class Ext { public static Task<List<T>> ToListAsync<T>(this IQueryable<T> s) => null!; }
+class Cat { public int Age => 1; } class App { async Task M(IQueryable<Cat> cats) { var all = await (from c in cats select c).ToListAsync(); int n = all[0].Age; } }
+=== listing-that-nobody-builds-by-a-variable
+--- Directory.Build.props
+<Project><PropertyGroup><SourceRoot>$(MSBuildThisFileDirectory)</SourceRoot></PropertyGroup></Project>
+--- src/Kit/Kit.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup></Project>
+--- src/Kit/Kit.cs
+namespace Kit; public class Tester { public int Number => 1; }
+--- src/api/Kit/Kit.cs
+namespace Kit { public partial class Tester { public int Number { get { throw null; } } } }
+--- test/Test/Test.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="$(SourceRoot)src/Kit/Kit.csproj" /></ItemGroup></Project>
+--- test/Test/T.cs
+class T : Kit.Tester { int M() => Number; }
+=== stand-in-for-old-frameworks
+--- Directory.Build.props
+<Project><PropertyGroup><Current>net8.0</Current><Old>net6.0</Old></PropertyGroup></Project>
+--- Tasks/Tasks.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup><ItemGroup><Compile Include="../Base/Text.cs" /></ItemGroup></Project>
+--- Tasks/Compat.cs
+#if !NETCOREAPP3_1_OR_GREATER
+namespace System { struct ReadOnlySpan<T> { public int Length => 1; public static implicit operator ReadOnlySpan<T>(string s) => default; } }
+#endif
+--- Base/Base.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFrameworks>$(Current);$(Old);netstandard2.0</TargetFrameworks></PropertyGroup></Project>
+--- Base/Text.cs
+using System; namespace Base { class Text { int M(ReadOnlySpan<char> s) => s.Length; } }
+=== ref-var-of-the-library
+struct Row { public int Size => 1; } struct Pair { public Row A; }
+unsafe class App { void M(void* at, Row[] all, Span<Row> more, Pair p) { ref var r = ref System.Runtime.CompilerServices.Unsafe.AsRef<Row>(at); int n = r.Size; for (int i = 0; i < 2; ++i) { ref var s = ref more[i]; n += s.Size; } ref var t = ref p.A; n += t.Size; ref var u = ref System.Runtime.CompilerServices.Unsafe.Add(ref all[0], 1); n += u.Size; } }
+=== own-class-for-several-platforms
+--- Kit/Kit.GL.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Remove="Platform\**\*" /><Compile Include="Platform\Device.GL.cs" /></ItemGroup></Project>
+--- Kit/Kit.DX.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Remove="Platform\**\*" /><Compile Include="Platform\Device.DX.cs" /></ItemGroup></Project>
+--- Kit/Kit.Phone.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Remove="Platform\**\*" /><Compile Remove="Device.cs" /><Compile Include="Platform\Device.Legacy.cs" /></ItemGroup></Project>
+--- Kit/Device.cs
+namespace Kit; public partial class Device { public void Apply() { } }
+--- Kit/Platform/Device.GL.cs
+namespace Kit; public partial class Device { void Start() { } }
+--- Kit/Platform/Device.DX.cs
+namespace Kit; public partial class Device { void Start() { } }
+--- Kit/Platform/Device.Legacy.cs
+namespace Kit; public class Device { public void Apply() { } }
+--- Test/Test.GL.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="..\Kit\Kit.GL.csproj" /></ItemGroup></Project>
+--- Test/Test.DX.csproj
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><ProjectReference Include="..\Kit\Kit.DX.csproj" /></ItemGroup></Project>
+--- Test/T.cs
+class T { void M() { var d = new Kit.Device(); d.Apply(); } }
+=== compared-with-a-number-before-a-question
+class App { int M(int x) { int a = x is > 1 ? One(x) : Two(x); var b = x is > 1 and < 5 ? One("a") : Two(x); return a + b; } int One(int x) => 1; int One(string x) => 1; int Two(int x) => 2; }
+class Other { int M(App a) => 1; void Late() { } void Go() => Late(); }
+=== extension-block-in-a-class-with-others (C# 14)
+class Shop { public int Size => 1; } struct Till { } class Order { public void Send(in Till t) { } }
+static class Shops {
+  extension(Shop shop) { public int Twice(in Till till, Order order) { order.Send(till); return shop.Size + shop.Twice(till, order); } }
+  extension(Shop) { public static Shop Make() => new(); }
+  public static void Plain(this Shop s) => s.Twice(default, new Order());
+}
+class App { void M() { Shop.Make().Twice(default, new Order()); } }
+=== primary-parameter-in-another-file
+--- A.cs
+partial class Shelf { void Go() => store.Open(); }
+--- B.cs
+class Store { public void Open() { } } partial class Shelf(Store store) { }
+=== type-after-an-inner-namespace
+namespace A { namespace B { class One { } } class Two { } class Use { Two two = new(); B.One one = new(); } }

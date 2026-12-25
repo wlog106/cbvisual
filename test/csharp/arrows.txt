@@ -72,6 +72,8 @@ a-type-in-every-place
   a-type-in-every-place/A.cs:17:71 G -> a-type-in-every-place/A.cs:4:70
   a-type-in-every-place/A.cs:17:84 Foo -> a-type-in-every-place/A.cs:2:7
   a-type-in-every-place/A.cs:17:101 Go -> a-type-in-every-place/A.cs:2:127
+add-to-a-builder-while-an-extension-is-for-a-package-type
+  add-to-a-builder-while-an-extension-is-for-a-package-type/A.cs:3:248 M2 -> add-to-a-builder-while-an-extension-is-for-a-package-type/A.cs:4:10
 aliases
   aliases/A.cs:1:44 Animal -> aliases/A.cs:2:36
   aliases/A.cs:1:107 Animal -> aliases/A.cs:2:36
@@ -110,6 +112,15 @@ any-delegate-goes-last
   any-delegate-goes-last/A.cs:33:7 Callback -> any-delegate-goes-last/A.cs:25:7
   any-delegate-goes-last/A.cs:34:7 Callback -> any-delegate-goes-last/A.cs:26:7
   any-delegate-goes-last/A.cs:35:7 Callback -> any-delegate-goes-last/A.cs:27:7
+assigned-behind-a-question-mark
+  assigned-behind-a-question-mark/A.cs:1:51 Box -> assigned-behind-a-question-mark/A.cs:1:7
+  assigned-behind-a-question-mark/A.cs:2:20 Box -> assigned-behind-a-question-mark/A.cs:1:7
+  assigned-behind-a-question-mark/A.cs:2:40 Value -> assigned-behind-a-question-mark/A.cs:1:24
+  assigned-behind-a-question-mark/A.cs:2:54 Next -> assigned-behind-a-question-mark/A.cs:1:56 -- not drawn
+  assigned-behind-a-question-mark/A.cs:2:60 Value -> assigned-behind-a-question-mark/A.cs:1:24 -- not drawn
+  assigned-behind-a-question-mark/A.cs:2:72 Later -> assigned-behind-a-question-mark/A.cs:2:95
+  assigned-behind-a-question-mark/A.cs:3:22 App -> assigned-behind-a-question-mark/A.cs:2:7
+  assigned-behind-a-question-mark/A.cs:3:34 Later -> assigned-behind-a-question-mark/A.cs:2:95
 async-or-not
   async-or-not/A.cs:7:16 Job -> async-or-not/A.cs:1:14
   async-or-not/A.cs:8:11 Run -> async-or-not/A.cs:4:15
@@ -235,6 +246,10 @@ base-static-shadow
   base-static-shadow/A.cs:4:38 Of -> base-static-shadow/A.cs:3:80
   base-static-shadow/A.cs:4:46 Config -> base-static-shadow/A.cs:2:7
   base-static-shadow/A.cs:4:53 Of -> base-static-shadow/A.cs:2:34
+brackets-and-equals-in-a-text
+  brackets-and-equals-in-a-text/A.cs:6:16 Sql -> brackets-and-equals-in-a-text/A.cs:2:10
+  brackets-and-equals-in-a-text/A.cs:6:39 Sql -> brackets-and-equals-in-a-text/A.cs:2:10
+  brackets-and-equals-in-a-text/A.cs:8:16 Sql -> brackets-and-equals-in-a-text/A.cs:2:10
 byte-plus-byte
   byte-plus-byte/A.cs:4:36 F -> byte-plus-byte/A.cs:3:15
   byte-plus-byte/A.cs:5:4 F -> byte-plus-byte/A.cs:3:15
@@ -348,6 +363,20 @@ char-int-lit
 class-constraint-context
   class-constraint-context/A.cs:2:66 Base -> class-constraint-context/A.cs:2:22
   class-constraint-context/A.cs:2:81 Node -> class-constraint-context/A.cs:2:7
+collection-expression-element-does-not-suit
+  collection-expression-element-does-not-suit/A.cs:3:32 V -> collection-expression-element-does-not-suit/A.cs:2:7
+  collection-expression-element-does-not-suit/A.cs:3:84 V -> collection-expression-element-does-not-suit/A.cs:2:7
+  collection-expression-element-does-not-suit/A.cs:3:103 Seq -> collection-expression-element-does-not-suit/A.cs:1:7
+  collection-expression-element-does-not-suit/A.cs:4:24 P -> collection-expression-element-does-not-suit/A.cs:3:14
+  collection-expression-element-does-not-suit/A.cs:4:26 Fail -> collection-expression-element-does-not-suit/A.cs:3:40 -- not drawn
+  collection-expression-element-does-not-suit/A.cs:4:31 Seq -> collection-expression-element-does-not-suit/A.cs:1:7
+  collection-expression-element-does-not-suit/A.cs:4:57 P -> collection-expression-element-does-not-suit/A.cs:3:14
+  collection-expression-element-does-not-suit/A.cs:4:59 Fail -> collection-expression-element-does-not-suit/A.cs:3:92
+  collection-expression-element-does-not-suit/A.cs:4:85 P -> collection-expression-element-does-not-suit/A.cs:3:14
+  collection-expression-element-does-not-suit/A.cs:4:87 Fail -> collection-expression-element-does-not-suit/A.cs:3:40
+  collection-expression-element-does-not-suit/A.cs:4:111 P -> collection-expression-element-does-not-suit/A.cs:3:14
+  collection-expression-element-does-not-suit/A.cs:4:113 Fail -> collection-expression-element-does-not-suit/A.cs:3:92
+  collection-expression-element-does-not-suit/A.cs:4:118 Seq -> collection-expression-element-does-not-suit/A.cs:1:7
 color-color
   color-color/A.cs:1:78 Color -> color-color/A.cs:1:6
   color-color/A.cs:2:22 Color -> color-color/A.cs:1:6
@@ -390,6 +419,8 @@ color-with-both-kinds-of-overloads
   color-with-both-kinds-of-overloads/A.cs:9:33 Of -> color-with-both-kinds-of-overloads/A.cs:3:16
   color-with-both-kinds-of-overloads/A.cs:9:50 Color -> color-with-both-kinds-of-overloads/A.cs:1:14
   color-with-both-kinds-of-overloads/A.cs:9:56 Red -> color-with-both-kinds-of-overloads/A.cs:4:23
+comment-that-begins-with-a-directive
+  comment-that-begins-with-a-directive/A.cs:10:15 Later -> comment-that-begins-with-a-directive/A.cs:8:15
 comments-between-parts
   comments-between-parts/A.cs:1:44 Cat -> comments-between-parts/A.cs:1:7
   comments-between-parts/A.cs:1:81 Cat -> comments-between-parts/A.cs:1:7
@@ -405,6 +436,13 @@ comments-between-parts
   comments-between-parts/A.cs:5:67 Speak -> comments-between-parts/A.cs:1:25
   comments-between-parts/A.cs:6:17 Cat -> comments-between-parts/A.cs:1:7
   comments-between-parts/A.cs:6:58 Speak -> comments-between-parts/A.cs:1:25
+compared-with-a-number-before-a-question
+  compared-with-a-number-before-a-question/A.cs:1:47 One -> compared-with-a-number-before-a-question/A.cs:1:130
+  compared-with-a-number-before-a-question/A.cs:1:56 Two -> compared-with-a-number-before-a-question/A.cs:1:175
+  compared-with-a-number-before-a-question/A.cs:1:91 One -> compared-with-a-number-before-a-question/A.cs:1:151
+  compared-with-a-number-before-a-question/A.cs:1:102 Two -> compared-with-a-number-before-a-question/A.cs:1:175
+  compared-with-a-number-before-a-question/A.cs:2:21 App -> compared-with-a-number-before-a-question/A.cs:1:7
+  compared-with-a-number-before-a-question/A.cs:2:63 Late -> compared-with-a-number-before-a-question/A.cs:2:39
 cond-assign
   cond-assign/A.cs:2:13 Cat -> cond-assign/A.cs:1:7
   cond-assign/A.cs:2:22 Cat -> cond-assign/A.cs:1:7
@@ -420,6 +458,28 @@ const-pattern-vs-type
   const-pattern-vs-type/A.cs:4:25 Limits -> const-pattern-vs-type/A.cs:1:7
   const-pattern-vs-type/A.cs:4:32 Max -> const-pattern-vs-type/A.cs:1:33
   const-pattern-vs-type/A.cs:4:41 Max -> const-pattern-vs-type/A.cs:2:23
+constant-next-to-an-uint
+  constant-next-to-an-uint/A.cs:1:27 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:1:70 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:1:112 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:1:155 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:73 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:77 Create -> constant-next-to-an-uint/A.cs:1:31
+  constant-next-to-an-uint/A.cs:2:92 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:96 Create -> constant-next-to-an-uint/A.cs:1:31
+  constant-next-to-an-uint/A.cs:2:111 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:115 Create -> constant-next-to-an-uint/A.cs:1:116
+  constant-next-to-an-uint/A.cs:2:130 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:134 Create -> constant-next-to-an-uint/A.cs:1:31
+  constant-next-to-an-uint/A.cs:2:149 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:153 Create -> constant-next-to-an-uint/A.cs:1:31
+  constant-next-to-an-uint/A.cs:2:164 One -> constant-next-to-an-uint/A.cs:2:23
+  constant-next-to-an-uint/A.cs:2:170 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:174 Create -> constant-next-to-an-uint/A.cs:1:31
+  constant-next-to-an-uint/A.cs:2:192 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:196 Create -> constant-next-to-an-uint/A.cs:1:31
+  constant-next-to-an-uint/A.cs:2:212 Num -> constant-next-to-an-uint/A.cs:1:7
+  constant-next-to-an-uint/A.cs:2:216 Create -> constant-next-to-an-uint/A.cs:1:31
 convert-base64
   convert-base64/A.cs:3:22 F -> convert-base64/A.cs:2:15
   convert-base64/A.cs:4:5 F -> convert-base64/A.cs:2:15
@@ -727,6 +787,91 @@ ext-vs-instance
   ext-vs-instance/A.cs:10:6 No -> ext-vs-instance/A.cs:5:22
   ext-vs-instance/A.cs:11:4 E -> ext-vs-instance/A.cs:3:14
   ext-vs-instance/A.cs:11:6 Go -> ext-vs-instance/A.cs:3:37
+extension-block-in-a-class-with-others
+  extension-block-in-a-class-with-others/A.cs:1:88 Till -> extension-block-in-a-class-with-others/A.cs:1:45
+  extension-block-in-a-class-with-others/A.cs:3:13 Shop -> extension-block-in-a-class-with-others/A.cs:1:7
+  extension-block-in-a-class-with-others/A.cs:3:46 Till -> extension-block-in-a-class-with-others/A.cs:1:45
+  extension-block-in-a-class-with-others/A.cs:3:57 Order -> extension-block-in-a-class-with-others/A.cs:1:60
+  extension-block-in-a-class-with-others/A.cs:3:78 Send -> extension-block-in-a-class-with-others/A.cs:1:80
+  extension-block-in-a-class-with-others/A.cs:3:102 Size -> extension-block-in-a-class-with-others/A.cs:1:25
+  extension-block-in-a-class-with-others/A.cs:4:13 Shop -> extension-block-in-a-class-with-others/A.cs:1:7
+  extension-block-in-a-class-with-others/A.cs:4:35 Shop -> extension-block-in-a-class-with-others/A.cs:1:7
+  extension-block-in-a-class-with-others/A.cs:5:33 Shop -> extension-block-in-a-class-with-others/A.cs:1:7
+  extension-block-in-a-class-with-others/A.cs:5:46 Twice -> extension-block-in-a-class-with-others/A.cs:3:37
+  extension-block-in-a-class-with-others/A.cs:5:65 Order -> extension-block-in-a-class-with-others/A.cs:1:60
+  extension-block-in-a-class-with-others/A.cs:7:24 Shop -> extension-block-in-a-class-with-others/A.cs:1:7
+  extension-block-in-a-class-with-others/A.cs:7:29 Make -> extension-block-in-a-class-with-others/A.cs:4:40
+  extension-block-in-a-class-with-others/A.cs:7:36 Twice -> extension-block-in-a-class-with-others/A.cs:3:37
+  extension-block-in-a-class-with-others/A.cs:7:55 Order -> extension-block-in-a-class-with-others/A.cs:1:60
+extension-block-uses-outer-names
+  extension-block-uses-outer-names/A.cs:1:115 Monoid -> extension-block-uses-outer-names/A.cs:1:11
+  extension-block-uses-outer-names/A.cs:1:130 Zero -> extension-block-uses-outer-names/A.cs:1:41
+  extension-block-uses-outer-names/A.cs:2:92 Pure -> extension-block-uses-outer-names/A.cs:2:7
+  extension-block-uses-outer-names/A.cs:4:36 Bag -> extension-block-uses-outer-names/A.cs:3:7
+  extension-block-uses-outer-names/A.cs:4:52 Pure -> extension-block-uses-outer-names/A.cs:2:25
+  extension-block-uses-outer-names/A.cs:4:65 Bag -> extension-block-uses-outer-names/A.cs:3:7
+  extension-block-uses-outer-names/A.cs:4:103 Bag -> extension-block-uses-outer-names/A.cs:3:7
+  extension-block-uses-outer-names/A.cs:4:126 Monoid -> extension-block-uses-outer-names/A.cs:1:11
+  extension-block-uses-outer-names/A.cs:4:157 Monoid -> extension-block-uses-outer-names/A.cs:1:70
+  extension-block-uses-outer-names/A.cs:4:164 zero -> extension-block-uses-outer-names/A.cs:1:95
+extension-block
+  extension-block/A.cs:1:52 K -> extension-block/A.cs:1:11
+  extension-block/A.cs:1:54 Seq -> extension-block/A.cs:1:29
+  extension-block/A.cs:3:16 K -> extension-block/A.cs:1:11
+  extension-block/A.cs:3:18 Seq -> extension-block/A.cs:1:29
+  extension-block/A.cs:3:41 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:3:57 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:3:77 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:3:100 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:4:16 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:4:45 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:4:82 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:4:100 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:4:110 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:4:151 At -> extension-block/A.cs:4:160
+  extension-block/A.cs:5:17 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:5:39 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:7:37 K -> extension-block/A.cs:1:11
+  extension-block/A.cs:7:64 K -> extension-block/A.cs:1:11
+  extension-block/A.cs:7:84 K -> extension-block/A.cs:1:11
+  extension-block/A.cs:8:20 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:8:32 K -> extension-block/A.cs:1:11
+  extension-block/A.cs:8:34 Seq -> extension-block/A.cs:1:29
+  extension-block/A.cs:8:51 As -> extension-block/A.cs:3:48
+  extension-block/A.cs:8:59 Bind -> extension-block/A.cs:3:84
+  extension-block/A.cs:8:73 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:8:99 Count -> extension-block/A.cs:3:132
+  extension-block/A.cs:8:114 Seq -> extension-block/A.cs:1:43
+  extension-block/A.cs:8:123 Empty -> extension-block/A.cs:4:52
+  extension-block/A.cs:8:132 First -> extension-block/A.cs:4:135
+  extension-block/A.cs:8:143 Map -> extension-block/A.cs:5:24
+  extension-block/A.cs:8:155 First -> extension-block/A.cs:4:135
+  extension-block/A.cs:8:166 As -> extension-block/A.cs:3:48
+  extension-block/A.cs:8:171 Map -> extension-block/A.cs:5:24
+extension-by-name-on-what-is-unknown
+  extension-by-name-on-what-is-unknown/A.cs:3:95 Options -> extension-by-name-on-what-is-unknown/A.cs:2:7
+  extension-by-name-on-what-is-unknown/A.cs:4:104 AddShop -> ? -- drawn to extension-by-name-on-what-is-unknown/A.cs:3:53
+  extension-by-name-on-what-is-unknown/A.cs:4:121 Name -> extension-by-name-on-what-is-unknown/A.cs:2:31
+  extension-by-name-on-what-is-unknown/A.cs:4:194 IStore -> extension-by-name-on-what-is-unknown/A.cs:2:68
+  extension-by-name-on-what-is-unknown/A.cs:4:211 Open -> extension-by-name-on-what-is-unknown/A.cs:2:82 -- not drawn
+extension-for-another-type-of-the-library
+  extension-for-another-type-of-the-library/A.cs:3:120 GetDeclaringType -> nothing -- drawn to extension-for-another-type-of-the-library/A.cs:2:54
+  extension-for-another-type-of-the-library/A.cs:3:172 GetDeclaringType -> nothing -- drawn to extension-for-another-type-of-the-library/A.cs:2:54
+extension-on-a-query
+  extension-on-a-query/A.cs:1:19 Prelude -> extension-on-a-query/B.cs:2:29
+  extension-on-a-query/A.cs:1:46 Parse -> extension-on-a-query/B.cs:3:21
+  extension-on-a-query/A.cs:2:20 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/A.cs:2:84 label -> extension-on-a-query/B.cs:3:53
+  extension-on-a-query/A.cs:2:131 label -> extension-on-a-query/B.cs:3:53
+  extension-on-a-query/A.cs:2:153 label -> extension-on-a-query/B.cs:3:53
+  extension-on-a-query/B.cs:2:53 Label -> extension-on-a-query/B.cs:1:30
+  extension-on-a-query/B.cs:3:43 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/B.cs:3:67 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/B.cs:3:117 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/B.cs:3:145 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/B.cs:3:196 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/B.cs:3:231 Parser -> extension-on-a-query/B.cs:1:56
+  extension-on-a-query/B.cs:3:252 Parser -> extension-on-a-query/B.cs:1:56
 file-types
   file-types/A.cs:1:86 Helper -> file-types/A.cs:1:25
   file-types/A.cs:1:93 Go -> file-types/A.cs:1:53
@@ -781,6 +926,27 @@ friends-in-a-project-file
   friends-in-a-project-file/Lib.Tests/Tests.cs:1:64 Tick -> friends-in-a-project-file/Lib/Clock.cs:1:51
   friends-in-a-project-file/Other/App.cs:1:49 Clock -> friends-in-a-project-file/Lib/Clock.cs:1:31 -- not drawn
   friends-in-a-project-file/Other/App.cs:1:57 Tick -> friends-in-a-project-file/Lib/Clock.cs:1:51 -- not drawn
+from-nothing-in-particular
+  from-nothing-in-particular/A.cs:1:23 Bag -> from-nothing-in-particular/A.cs:1:7
+  from-nothing-in-particular/A.cs:1:71 Bag -> from-nothing-in-particular/A.cs:1:7
+  from-nothing-in-particular/A.cs:1:103 Bag -> from-nothing-in-particular/A.cs:1:7
+  from-nothing-in-particular/A.cs:2:13 Bag -> from-nothing-in-particular/A.cs:1:7
+  from-nothing-in-particular/A.cs:2:38 Bag -> from-nothing-in-particular/A.cs:1:7
+  from-nothing-in-particular/A.cs:2:67 One -> from-nothing-in-particular/A.cs:2:22
+  from-nothing-in-particular/A.cs:2:83 One -> from-nothing-in-particular/A.cs:2:22
+  from-nothing-in-particular/A.cs:2:96 Name -> from-nothing-in-particular/A.cs:2:119
+  from-nothing-in-particular/A.cs:3:22 App -> from-nothing-in-particular/A.cs:2:7
+  from-nothing-in-particular/A.cs:3:34 Name -> from-nothing-in-particular/A.cs:2:119
+function-pointer-or-delegate
+  function-pointer-or-delegate/A.cs:2:20 IPool -> function-pointer-or-delegate/A.cs:1:18
+  function-pointer-or-delegate/A.cs:2:48 Go -> function-pointer-or-delegate/A.cs:1:75
+function-pointers
+  function-pointers/A.cs:2:62 Maker -> function-pointers/A.cs:1:14
+  function-pointers/A.cs:2:68 Create -> function-pointers/A.cs:1:103
+  function-pointers/A.cs:2:131 Maker -> function-pointers/A.cs:1:14
+  function-pointers/A.cs:2:137 Create -> function-pointers/A.cs:1:172
+  function-pointers/A.cs:2:182 Maker -> function-pointers/A.cs:1:14
+  function-pointers/A.cs:2:188 Create -> function-pointers/A.cs:1:43
 functions-in-the-old-way
   functions-in-the-old-way/A.cs:2:29 Shop -> functions-in-the-old-way/A.cs:1:7
   functions-in-the-old-way/A.cs:2:56 Shop -> functions-in-the-old-way/A.cs:1:7
@@ -849,6 +1015,24 @@ generic-infer-base
   generic-infer-base/A.cs:9:4 Map -> generic-infer-base/A.cs:2:138
   generic-infer-base/A.cs:9:20 Speak -> generic-infer-base/A.cs:1:73
   generic-infer-base/A.cs:9:42 Speak -> generic-infer-base/A.cs:1:73
+generic-method-given-as-an-argument
+  generic-method-given-as-an-argument/A.cs:3:26 Graph -> generic-method-given-as-an-argument/A.cs:2:72
+  generic-method-given-as-an-argument/A.cs:3:47 Sink -> generic-method-given-as-an-argument/A.cs:2:7
+  generic-method-given-as-an-argument/A.cs:4:20 Source -> generic-method-given-as-an-argument/A.cs:3:7
+  generic-method-given-as-an-argument/A.cs:4:27 Probe -> generic-method-given-as-an-argument/A.cs:2:25
+  generic-method-given-as-an-argument/A.cs:4:37 Sink -> generic-method-given-as-an-argument/A.cs:2:7
+  generic-method-given-as-an-argument/A.cs:4:42 Probe -> generic-method-given-as-an-argument/A.cs:2:25
+  generic-method-given-as-an-argument/A.cs:4:69 To -> generic-method-given-as-an-argument/A.cs:3:36
+  generic-method-given-as-an-argument/A.cs:4:75 Keep -> generic-method-given-as-an-argument/A.cs:1:14
+  generic-method-given-as-an-argument/A.cs:4:80 Both -> generic-method-given-as-an-argument/A.cs:1:42
+  generic-method-given-as-an-argument/A.cs:4:86 Run -> generic-method-given-as-an-argument/A.cs:2:92
+  generic-method-given-as-an-argument/A.cs:4:95 Request -> generic-method-given-as-an-argument/A.cs:2:45
+  generic-method-given-as-an-argument/A.cs:4:109 Request -> generic-method-given-as-an-argument/A.cs:2:45
+  generic-method-given-as-an-argument/A.cs:4:123 To -> generic-method-given-as-an-argument/A.cs:3:36
+  generic-method-given-as-an-argument/A.cs:4:129 Keep -> generic-method-given-as-an-argument/A.cs:1:14
+  generic-method-given-as-an-argument/A.cs:4:134 Right -> generic-method-given-as-an-argument/A.cs:1:90
+  generic-method-given-as-an-argument/A.cs:4:141 Run -> generic-method-given-as-an-argument/A.cs:2:92
+  generic-method-given-as-an-argument/A.cs:4:147 Request -> generic-method-given-as-an-argument/A.cs:2:45
 generic-method-T-same-name
   generic-method-T-same-name/A.cs:2:50 Box -> generic-method-T-same-name/A.cs:2:7
   generic-method-T-same-name/A.cs:2:85 Box -> generic-method-T-same-name/A.cs:2:7
@@ -895,6 +1079,13 @@ generic-new-other
   generic-new-other/A.cs:5:54 Loose -> generic-new-other/A.cs:2:12
   generic-new-other/A.cs:5:63 CallBase -> generic-new-other/A.cs:3:52
   generic-new-other/A.cs:6:8 Go -> generic-new-other/A.cs:3:87
+generic-new-with-tuple-and-lambda
+  generic-new-with-tuple-and-lambda/A.cs:2:87 ISrc -> generic-new-with-tuple-and-lambda/A.cs:1:11
+  generic-new-with-tuple-and-lambda/A.cs:3:22 App -> generic-new-with-tuple-and-lambda/A.cs:3:7
+  generic-new-with-tuple-and-lambda/A.cs:3:59 Un -> generic-new-with-tuple-and-lambda/A.cs:2:20
+  generic-new-with-tuple-and-lambda/A.cs:3:63 App -> generic-new-with-tuple-and-lambda/A.cs:3:7
+  generic-new-with-tuple-and-lambda/A.cs:4:14 Un -> generic-new-with-tuple-and-lambda/A.cs:2:20
+  generic-new-with-tuple-and-lambda/A.cs:4:48 ISrc -> generic-new-with-tuple-and-lambda/A.cs:1:11
 generic-overload
   generic-overload/A.cs:1:30 Animal -> generic-overload/A.cs:1:7
   generic-overload/A.cs:3:17 Animal -> generic-overload/A.cs:1:7
@@ -936,6 +1127,10 @@ generic-vs-nongeneric-type
   generic-vs-nongeneric-type/A.cs:4:173 Result -> generic-vs-nongeneric-type/A.cs:2:7
   generic-vs-nongeneric-type/A.cs:4:180 Cat -> generic-vs-nongeneric-type/A.cs:3:7
   generic-vs-nongeneric-type/A.cs:4:185 Ok -> generic-vs-nongeneric-type/A.cs:1:37
+generic-with-an-in-default
+  generic-with-an-in-default/A.cs:1:122 M2 -> generic-with-an-in-default/A.cs:1:67
+  generic-with-an-in-default/A.cs:1:132 M2 -> generic-with-an-in-default/A.cs:1:67
+  generic-with-an-in-default/A.cs:1:143 M2 -> generic-with-an-in-default/A.cs:1:18
 generics-constraints
   generics-constraints/A.cs:1:49 IAnimal -> generics-constraints/A.cs:1:11
   generics-constraints/A.cs:2:25 IAnimal -> generics-constraints/A.cs:1:11
@@ -971,6 +1166,12 @@ getter-value
   getter-value/A.cs:3:58 Init -> getter-value/A.cs:2:35
 goto-labels
   goto-labels/A.cs:1:143 Run -> goto-labels/A.cs:1:54
+group-and-lambda-together
+  group-and-lambda-together/A.cs:1:29 Either -> group-and-lambda-together/A.cs:1:7
+  group-and-lambda-together/A.cs:3:27 Match -> group-and-lambda-together/A.cs:1:99
+  group-and-lambda-together/A.cs:3:39 identity -> group-and-lambda-together/A.cs:2:12
+  group-and-lambda-together/A.cs:3:87 Match -> group-and-lambda-together/A.cs:1:99
+  group-and-lambda-together/A.cs:3:93 identity -> group-and-lambda-together/A.cs:2:12
 group-arity
   group-arity/A.cs:2:46 L -> group-arity/A.cs:1:7
   group-arity/A.cs:2:106 L -> group-arity/A.cs:1:7
@@ -1314,6 +1515,21 @@ limits-of-given-types
   limits-of-given-types/A.cs:28:61 Parse -> limits-of-given-types/A.cs:26:27
   limits-of-given-types/A.cs:29:13 R -> limits-of-given-types/A.cs:26:14
   limits-of-given-types/A.cs:29:45 Parse -> limits-of-given-types/A.cs:25:41
+limits-that-an-explicit-implementation-inherits
+  limits-that-an-explicit-implementation-inherits/A.cs:3:50 IRun -> limits-that-an-explicit-implementation-inherits/A.cs:1:11
+  limits-that-an-explicit-implementation-inherits/A.cs:4:14 IGrow -> limits-that-an-explicit-implementation-inherits/A.cs:3:11
+  limits-that-an-explicit-implementation-inherits/A.cs:5:8 IGrow -> limits-that-an-explicit-implementation-inherits/A.cs:3:11
+  limits-that-an-explicit-implementation-inherits/A.cs:5:32 CopyTo -> limits-that-an-explicit-implementation-inherits/A.cs:6:15
+  limits-that-an-explicit-implementation-inherits/A.cs:5:50 Go -> limits-that-an-explicit-implementation-inherits/A.cs:1:26
+  limits-that-an-explicit-implementation-inherits/A.cs:6:51 IRun -> limits-that-an-explicit-implementation-inherits/A.cs:1:11
+  limits-that-an-explicit-implementation-inherits/A.cs:7:22 IBuf -> limits-that-an-explicit-implementation-inherits/A.cs:2:11
+limits-that-an-override-inherits
+  limits-that-an-override-inherits/A.cs:2:69 IVisitor -> limits-that-an-override-inherits/A.cs:1:11
+  limits-that-an-override-inherits/A.cs:2:116 Node -> limits-that-an-override-inherits/A.cs:2:16
+  limits-that-an-override-inherits/A.cs:3:14 Node -> limits-that-an-override-inherits/A.cs:2:16
+  limits-that-an-override-inherits/A.cs:3:61 Visit -> limits-that-an-override-inherits/A.cs:1:27
+  limits-that-an-override-inherits/A.cs:3:122 Accept -> limits-that-an-override-inherits/A.cs:2:44
+  limits-that-an-override-inherits/A.cs:3:129 IVisitor -> limits-that-an-override-inherits/A.cs:1:11
 linq-types
   linq-types/A.cs:1:95 Dog -> linq-types/A.cs:1:122
   linq-types/A.cs:2:25 Cat -> linq-types/A.cs:1:7
@@ -1366,9 +1582,28 @@ linq-types
   linq-types/A.cs:13:162 Id -> linq-types/A.cs:1:24
   linq-types/A.cs:13:172 Speak -> linq-types/A.cs:1:71
   linq-types/A.cs:13:214 Speak -> linq-types/A.cs:1:160
+list-after-an-inner-question
+  list-after-an-inner-question/A.cs:4:15 Two -> list-after-an-inner-question/A.cs:16:41
+  list-after-an-inner-question/A.cs:5:36 Row -> list-after-an-inner-question/A.cs:1:7
+  list-after-an-inner-question/A.cs:5:50 Data -> list-after-an-inner-question/A.cs:1:28
+  list-after-an-inner-question/A.cs:9:15 One -> list-after-an-inner-question/A.cs:16:12
+  list-after-an-inner-question/A.cs:11:19 Row -> list-after-an-inner-question/A.cs:1:7
+  list-after-an-inner-question/A.cs:12:17 Data -> list-after-an-inner-question/A.cs:1:28
+  list-after-an-inner-question/A.cs:15:12 One -> list-after-an-inner-question/A.cs:16:12
+  list-after-an-inner-question/A.cs:17:22 App -> list-after-an-inner-question/A.cs:2:7
+list-given-to-overloads
+  list-given-to-overloads/A.cs:2:49 Check -> list-given-to-overloads/A.cs:1:14
+  list-given-to-overloads/A.cs:2:55 Equal -> list-given-to-overloads/A.cs:1:200
+  list-given-to-overloads/A.cs:2:71 Check -> list-given-to-overloads/A.cs:1:14
+  list-given-to-overloads/A.cs:2:77 Equal -> list-given-to-overloads/A.cs:1:200
+  list-given-to-overloads/A.cs:2:97 Check -> list-given-to-overloads/A.cs:1:14
+  list-given-to-overloads/A.cs:2:103 Equal -> list-given-to-overloads/A.cs:1:109 -- drawn to list-given-to-overloads/A.cs:1:41
 list-patterns
   list-patterns/A.cs:4:14 Is -> list-patterns/A.cs:2:8
   list-patterns/A.cs:4:17 Cut -> list-patterns/A.cs:3:10
+listing-that-nobody-builds-by-a-variable
+  listing-that-nobody-builds-by-a-variable/test/Test/T.cs:1:15 Tester -> ? -- drawn to listing-that-nobody-builds-by-a-variable/src/api/Kit/Kit.cs:1:38
+  listing-that-nobody-builds-by-a-variable/test/Test/T.cs:1:35 Number -> ? -- drawn to listing-that-nobody-builds-by-a-variable/src/api/Kit/Kit.cs:1:58
 lists-as-arguments
   lists-as-arguments/A.cs:6:19 F -> lists-as-arguments/A.cs:2:8
   lists-as-arguments/A.cs:6:32 F -> lists-as-arguments/A.cs:2:8
@@ -1421,6 +1656,18 @@ local-fn-overrides
 local-fn-shadow
   local-fn-shadow/A.cs:2:38 Go -> local-fn-shadow/A.cs:1:33
   local-fn-shadow/A.cs:4:36 Go2 -> local-fn-shadow/A.cs:4:7
+local-function-as-group
+  local-function-as-group/A.cs:2:124 Env -> local-function-as-group/A.cs:1:7
+  local-function-as-group/A.cs:4:20 Cache -> local-function-as-group/A.cs:3:7
+  local-function-as-group/A.cs:5:3 IO -> local-function-as-group/A.cs:2:7
+  local-function-as-group/A.cs:5:6 lift -> local-function-as-group/A.cs:2:111
+  local-function-as-group/A.cs:5:16 IO -> local-function-as-group/A.cs:2:7
+  local-function-as-group/A.cs:5:19 lift -> local-function-as-group/A.cs:2:31
+  local-function-as-group/A.cs:5:30 IO -> local-function-as-group/A.cs:2:7
+  local-function-as-group/A.cs:5:33 lift -> local-function-as-group/A.cs:2:69
+  local-function-as-group/A.cs:5:47 GetAsync -> local-function-as-group/A.cs:3:99
+  local-function-as-group/A.cs:5:70 GetAsync -> local-function-as-group/A.cs:3:30
+  local-function-as-group/A.cs:6:10 Env -> local-function-as-group/A.cs:1:7
 local-type-names
   local-type-names/A.cs:2:13 Store -> local-type-names/A.cs:1:7
   local-type-names/A.cs:2:38 Store -> local-type-names/A.cs:1:7
@@ -1432,6 +1679,9 @@ local-type-names
   local-type-names/A.cs:2:110 Open -> local-type-names/A.cs:1:34
   local-type-names/A.cs:2:131 Store -> local-type-names/A.cs:1:7
   local-type-names/A.cs:2:158 Save -> local-type-names/A.cs:1:57
+lone-directive-in-a-text
+  lone-directive-in-a-text/A.cs:2:19 Same -> lone-directive-in-a-text/A.cs:7:10
+  lone-directive-in-a-text/A.cs:8:19 Same -> lone-directive-in-a-text/A.cs:7:10
 may-be-a-ref-struct
   may-be-a-ref-struct/A.cs:3:48 ISource -> may-be-a-ref-struct/A.cs:1:18
   may-be-a-ref-struct/A.cs:3:80 Go -> may-be-a-ref-struct/A.cs:1:33
@@ -1447,6 +1697,40 @@ member-kinds
   member-kinds/A.cs:4:41 Count -> member-kinds/A.cs:1:22
 memory-span
   memory-span/A.cs:3:36 F -> memory-span/A.cs:2:15
+method-group-given-to-an-extension
+  method-group-given-to-an-extension/A.cs:1:55 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:73 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:86 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:92 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:142 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:157 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:184 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:1:198 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:2:20 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:2:32 Element -> method-group-given-to-an-extension/A.cs:1:60
+  method-group-given-to-an-extension/A.cs:2:47 Pad -> method-group-given-to-an-extension/A.cs:1:189
+  method-group-given-to-an-extension/A.cs:2:56 Element -> method-group-given-to-an-extension/A.cs:1:129
+  method-group-given-to-an-extension/A.cs:2:78 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:2:89 IBox -> method-group-given-to-an-extension/A.cs:1:11
+  method-group-given-to-an-extension/A.cs:2:102 Pad -> method-group-given-to-an-extension/A.cs:1:189
+  method-group-given-to-an-extension/A.cs:2:119 IBox -> method-group-given-to-an-extension/A.cs:1:11
+method-group-next-to-a-type-of-the-name
+  method-group-next-to-a-type-of-the-name/A.cs:1:19 Prelude -> method-group-next-to-a-type-of-the-name/B.cs:1:115
+  method-group-next-to-a-type-of-the-name/A.cs:2:44 Seq -> method-group-next-to-a-type-of-the-name/B.cs:1:146 -- drawn to method-group-next-to-a-type-of-the-name/B.cs:1:38
+  method-group-next-to-a-type-of-the-name/A.cs:2:59 Prelude -> method-group-next-to-a-type-of-the-name/B.cs:1:115
+  method-group-next-to-a-type-of-the-name/A.cs:2:67 Seq -> method-group-next-to-a-type-of-the-name/B.cs:1:146
+  method-group-next-to-a-type-of-the-name/A.cs:2:73 Seq -> method-group-next-to-a-type-of-the-name/B.cs:1:146
+  method-group-next-to-a-type-of-the-name/A.cs:2:97 Seq -> method-group-next-to-a-type-of-the-name/B.cs:1:38
+  method-group-next-to-a-type-of-the-name/B.cs:1:139 Seq -> method-group-next-to-a-type-of-the-name/B.cs:1:84
+method-group-while-an-extension-has-the-name
+  method-group-while-an-extension-has-the-name/A.cs:1:64 Other -> method-group-while-an-extension-has-the-name/A.cs:1:7
+  method-group-while-an-extension-has-the-name/A.cs:1:119 Other -> method-group-while-an-extension-has-the-name/A.cs:1:7
+  method-group-while-an-extension-has-the-name/A.cs:5:13 Actor -> method-group-while-an-extension-has-the-name/A.cs:2:16
+  method-group-while-an-extension-has-the-name/A.cs:5:56 IFilter -> method-group-while-an-extension-has-the-name/A.cs:3:11
+  method-group-while-an-extension-has-the-name/A.cs:5:67 Up -> method-group-while-an-extension-has-the-name/A.cs:4:7
+  method-group-while-an-extension-has-the-name/A.cs:5:76 Receive -> method-group-while-an-extension-has-the-name/A.cs:2:39
+  method-group-while-an-extension-has-the-name/A.cs:5:102 ExpectOne -> method-group-while-an-extension-has-the-name/A.cs:3:26
+  method-group-while-an-extension-has-the-name/A.cs:5:115 OnComplete -> method-group-while-an-extension-has-the-name/A.cs:4:24
 misparse-new-variants
   misparse-new-variants/A.cs:4:17 Mock -> misparse-new-variants/A.cs:3:7
   misparse-new-variants/A.cs:4:36 Beh -> misparse-new-variants/A.cs:2:6
@@ -1630,6 +1914,11 @@ names-that-are-words-elsewhere
   names-that-are-words-elsewhere/A.cs:10:13 Job -> names-that-are-words-elsewhere/A.cs:1:14
   names-that-are-words-elsewhere/A.cs:11:14 Job -> names-that-are-words-elsewhere/A.cs:1:14
   names-that-are-words-elsewhere/A.cs:11:29 Go -> names-that-are-words-elsewhere/A.cs:1:32
+namespace-chosen-by-each-project
+  namespace-chosen-by-each-project/One/A.cs:1:32 Table -> namespace-chosen-by-each-project/Shared/Table.cs:7:16 -- not drawn
+  namespace-chosen-by-each-project/One/A.cs:1:46 Size -> namespace-chosen-by-each-project/Shared/Table.cs:7:35 -- not drawn
+  namespace-chosen-by-each-project/Two/B.cs:1:32 Table -> namespace-chosen-by-each-project/Shared/Table.cs:7:16 -- not drawn
+  namespace-chosen-by-each-project/Two/B.cs:1:46 Size -> namespace-chosen-by-each-project/Shared/Table.cs:7:35 -- not drawn
 namespace-vs-type-2
   namespace-vs-type-2/B.cs:2:56 Fix -> namespace-vs-type-2/A.cs:2:43
   namespace-vs-type-2/B.cs:2:60 Tests -> namespace-vs-type-2/A.cs:2:66
@@ -1637,6 +1926,20 @@ namespace-vs-using-type
   namespace-vs-using-type/B.cs:2:37 Order -> namespace-vs-using-type/A.cs:1:31
   namespace-vs-using-type/B.cs:3:23 Order -> namespace-vs-using-type/A.cs:1:31
   namespace-vs-using-type/B.cs:3:29 Go -> namespace-vs-using-type/A.cs:1:58
+natural-type-before-delegate
+  natural-type-before-delegate/A.cs:1:23 Engine -> natural-type-before-delegate/A.cs:1:7
+  natural-type-before-delegate/A.cs:1:84 Engine -> natural-type-before-delegate/A.cs:1:7
+  natural-type-before-delegate/A.cs:1:143 Engine -> natural-type-before-delegate/A.cs:1:7
+  natural-type-before-delegate/A.cs:1:199 Engine -> natural-type-before-delegate/A.cs:1:7
+  natural-type-before-delegate/A.cs:1:253 Engine -> natural-type-before-delegate/A.cs:1:7
+  natural-type-before-delegate/A.cs:2:47 Engine -> natural-type-before-delegate/A.cs:1:7
+  natural-type-before-delegate/A.cs:2:92 SetValue -> natural-type-before-delegate/A.cs:1:150
+  natural-type-before-delegate/A.cs:2:120 SetValue -> natural-type-before-delegate/A.cs:1:150
+  natural-type-before-delegate/A.cs:2:151 SetValue -> natural-type-before-delegate/A.cs:1:150
+  natural-type-before-delegate/A.cs:2:171 SetValue -> natural-type-before-delegate/A.cs:1:150
+  natural-type-before-delegate/A.cs:2:185 Id -> natural-type-before-delegate/A.cs:2:24
+  natural-type-before-delegate/A.cs:2:192 SetValue -> natural-type-before-delegate/A.cs:1:150
+  natural-type-before-delegate/A.cs:2:232 Other -> natural-type-before-delegate/A.cs:1:206
 negative-literal
   negative-literal/A.cs:3:14 F -> negative-literal/A.cs:2:15
 nested-generic-inherit
@@ -1672,6 +1975,12 @@ nested-type-vs-outer-member
   nested-type-vs-outer-member/A.cs:1:48 Kind -> nested-type-vs-outer-member/A.cs:1:26
   nested-type-vs-outer-member/A.cs:3:23 Kind -> nested-type-vs-outer-member/A.cs:2:22
   nested-type-vs-outer-member/A.cs:3:28 A -> nested-type-vs-outer-member/A.cs:2:29
+new-of-a-generic-next-to-a-plain-one-in-a-query
+  new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:81 TestIO -> new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:37
+  new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:132 TestIO -> new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:37
+  new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:167 TestIO -> new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:37
+  new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:2:31 TestIO -> new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:37
+  new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:2:60 TestIO -> new-of-a-generic-next-to-a-plain-one-in-a-query/A.cs:1:37
 new-of-what-is-wanted
   new-of-what-is-wanted/A.cs:2:38 Param -> new-of-what-is-wanted/A.cs:1:7
   new-of-what-is-wanted/A.cs:2:48 Param -> new-of-what-is-wanted/A.cs:1:7
@@ -1703,10 +2012,29 @@ null-cond-type
   null-cond-type/A.cs:9:5 H -> null-cond-type/A.cs:5:15
   null-cond-type/A.cs:10:5 H -> null-cond-type/A.cs:5:15
   null-cond-type/A.cs:11:5 H -> null-cond-type/A.cs:6:15
+null-for-what-can-be-made-from-an-array
+  null-for-what-can-be-made-from-an-array/A.cs:1:153 Mem -> null-for-what-can-be-made-from-an-array/A.cs:1:17
+  null-for-what-can-be-made-from-an-array/A.cs:2:20 Mem -> null-for-what-can-be-made-from-an-array/A.cs:1:17
+  null-for-what-can-be-made-from-an-array/A.cs:2:36 Equals -> null-for-what-can-be-made-from-an-array/A.cs:1:146
 null-overloads
   null-overloads/A.cs:2:11 V -> null-overloads/A.cs:1:7
   null-overloads/A.cs:3:20 R -> null-overloads/A.cs:2:7
   null-overloads/A.cs:3:29 W -> null-overloads/A.cs:2:31
+nullable-float-of-generic
+  nullable-float-of-generic/A.cs:4:17 Seq -> nullable-float-of-generic/A.cs:1:8
+  nullable-float-of-generic/A.cs:4:21 Arr -> nullable-float-of-generic/A.cs:2:8
+  nullable-float-of-generic/A.cs:5:40 Seq -> nullable-float-of-generic/A.cs:1:8
+  nullable-float-of-generic/A.cs:6:39 Seq -> nullable-float-of-generic/A.cs:1:8
+  nullable-float-of-generic/A.cs:7:44 Seq -> nullable-float-of-generic/A.cs:1:8
+  nullable-float-of-generic/A.cs:8:43 Seq -> nullable-float-of-generic/A.cs:1:8
+  nullable-float-of-generic/A.cs:10:79 Packed -> nullable-float-of-generic/A.cs:4:32
+  nullable-float-of-generic/A.cs:10:88 Average -> nullable-float-of-generic/A.cs:5:24
+  nullable-float-of-generic/A.cs:10:101 Packed -> nullable-float-of-generic/A.cs:4:32
+  nullable-float-of-generic/A.cs:10:110 Average -> nullable-float-of-generic/A.cs:5:24
+  nullable-float-of-generic/A.cs:10:123 Packed -> nullable-float-of-generic/A.cs:4:32
+  nullable-float-of-generic/A.cs:10:132 Average -> nullable-float-of-generic/A.cs:6:23
+  nullable-float-of-generic/A.cs:10:145 Packed -> nullable-float-of-generic/A.cs:4:32
+  nullable-float-of-generic/A.cs:10:154 Average -> nullable-float-of-generic/A.cs:7:25
 nullable-overload
   nullable-overload/A.cs:4:17 P -> nullable-overload/A.cs:1:8
   nullable-overload/A.cs:6:25 P -> nullable-overload/A.cs:1:8
@@ -1722,6 +2050,15 @@ nullable-overload
   nullable-overload/A.cs:14:4 F -> nullable-overload/A.cs:2:25
   nullable-overload/A.cs:15:4 F -> nullable-overload/A.cs:3:15
   nullable-overload/A.cs:16:4 F -> nullable-overload/A.cs:4:15
+nullable-parameter-takes-no-plain-struct
+  nullable-parameter-takes-no-plain-struct/A.cs:6:20 Arr -> nullable-parameter-takes-no-plain-struct/A.cs:1:8
+  nullable-parameter-takes-no-plain-struct/A.cs:6:42 Pre -> nullable-parameter-takes-no-plain-struct/A.cs:2:7
+  nullable-parameter-takes-no-plain-struct/A.cs:6:46 toSeq -> nullable-parameter-takes-no-plain-struct/A.cs:4:21
+  nullable-parameter-takes-no-plain-struct/A.cs:6:56 Pre -> nullable-parameter-takes-no-plain-struct/A.cs:2:7
+  nullable-parameter-takes-no-plain-struct/A.cs:6:60 toSeq -> nullable-parameter-takes-no-plain-struct/A.cs:3:21
+nullable-result-of-lambda
+  nullable-result-of-lambda/A.cs:5:75 Sum -> nullable-result-of-lambda/A.cs:3:29
+  nullable-result-of-lambda/A.cs:5:90 Sum -> nullable-result-of-lambda/A.cs:2:19
 num-widening
   num-widening/A.cs:5:53 F -> num-widening/A.cs:2:15
   num-widening/A.cs:6:5 F -> num-widening/A.cs:2:15
@@ -1773,6 +2110,14 @@ out-overload
   out-overload/A.cs:3:14 T -> out-overload/A.cs:1:84
   out-overload/A.cs:3:36 T -> out-overload/A.cs:1:147
   out-overload/A.cs:3:51 T -> out-overload/A.cs:1:25
+overload-priority
+  overload-priority/A.cs:4:59 Text -> overload-priority/A.cs:2:7
+  overload-priority/A.cs:8:44 Check -> overload-priority/A.cs:3:14
+  overload-priority/A.cs:8:50 That -> overload-priority/A.cs:4:54
+  overload-priority/A.cs:8:61 Check -> overload-priority/A.cs:3:14
+  overload-priority/A.cs:8:67 That -> overload-priority/A.cs:5:54
+  overload-priority/A.cs:8:78 Check -> overload-priority/A.cs:3:14
+  overload-priority/A.cs:8:84 That -> overload-priority/A.cs:6:22
 override-overload
   override-overload/A.cs:2:11 A -> override-overload/A.cs:1:7
   override-overload/A.cs:3:20 B -> override-overload/A.cs:2:7
@@ -1785,6 +2130,9 @@ override-vs-new-overload
   override-vs-new-overload/A.cs:4:20 C -> override-vs-new-overload/A.cs:3:7
   override-vs-new-overload/A.cs:4:29 Go -> override-vs-new-overload/A.cs:2:65
   override-vs-new-overload/A.cs:4:38 Go -> override-vs-new-overload/A.cs:3:36
+own-class-for-several-platforms
+  own-class-for-several-platforms/Test/T.cs:1:38 Device -> own-class-for-several-platforms/Kit/Device.cs:1:37 or own-class-for-several-platforms/Kit/Platform/Device.DX.cs:1:37 -- drawn to own-class-for-several-platforms/Kit/Platform/Device.Legacy.cs:1:29
+  own-class-for-several-platforms/Test/T.cs:1:50 Apply -> own-class-for-several-platforms/Kit/Device.cs:1:58 -- drawn to own-class-for-several-platforms/Kit/Platform/Device.Legacy.cs:1:50
 own-enumerable-to-list
   own-enumerable-to-list/A.cs:2:25 Cat -> own-enumerable-to-list/A.cs:1:7
   own-enumerable-to-list/A.cs:2:51 Cat -> own-enumerable-to-list/A.cs:1:7
@@ -1808,6 +2156,15 @@ own-member-named-as-linq
   own-member-named-as-linq/A.cs:4:141 Speak -> own-member-named-as-linq/A.cs:3:25
   own-member-named-as-linq/A.cs:5:5 First -> own-member-named-as-linq/A.cs:2:111
   own-member-named-as-linq/A.cs:5:13 Speak -> own-member-named-as-linq/A.cs:3:25
+own-operator-gives-the-type
+  own-operator-gives-the-type/A.cs:1:28 R -> own-operator-gives-the-type/A.cs:1:171
+  own-operator-gives-the-type/A.cs:2:38 R -> own-operator-gives-the-type/A.cs:1:171
+  own-operator-gives-the-type/A.cs:2:70 K -> own-operator-gives-the-type/A.cs:1:7
+  own-operator-gives-the-type/A.cs:2:80 this -> own-operator-gives-the-type/A.cs:2:25
+  own-operator-gives-the-type/A.cs:3:20 K -> own-operator-gives-the-type/A.cs:1:7
+  own-operator-gives-the-type/A.cs:3:37 Go -> own-operator-gives-the-type/A.cs:1:190
+  own-operator-gives-the-type/A.cs:3:67 Reply -> own-operator-gives-the-type/A.cs:2:7
+  own-operator-gives-the-type/A.cs:3:90 Reply -> own-operator-gives-the-type/A.cs:2:7
 own-plus
   own-plus/A.cs:2:17 Name -> own-plus/A.cs:5:14
   own-plus/A.cs:2:33 Space -> own-plus/A.cs:1:14
@@ -1896,6 +2253,14 @@ places-to-write-to
   places-to-write-to/A.cs:6:18 At -> places-to-write-to/A.cs:3:11
   places-to-write-to/A.cs:7:21 At -> places-to-write-to/A.cs:3:11
   places-to-write-to/A.cs:10:19 At -> places-to-write-to/A.cs:3:11
+pointer-or-array
+  pointer-or-array/A.cs:2:27 W -> pointer-or-array/A.cs:1:14
+  pointer-or-array/A.cs:2:65 Write -> pointer-or-array/A.cs:1:30
+  pointer-or-array/A.cs:2:80 Write -> pointer-or-array/A.cs:1:69
+  pointer-or-array/A.cs:2:93 W -> pointer-or-array/A.cs:1:14
+  pointer-or-array/A.cs:2:95 Free -> pointer-or-array/A.cs:1:114
+  pointer-or-array/A.cs:2:104 W -> pointer-or-array/A.cs:1:14
+  pointer-or-array/A.cs:2:106 Free -> pointer-or-array/A.cs:1:152
 pointers
   pointers/A.cs:3:29 Pixels -> pointers/A.cs:1:21
   pointers/A.cs:4:20 Size -> pointers/A.cs:2:14
@@ -1912,6 +2277,16 @@ primary-param-vs-member
   primary-param-vs-member/A.cs:5:24 Pet -> primary-param-vs-member/A.cs:1:7
   primary-param-vs-member/A.cs:6:17 Cat -> primary-param-vs-member/A.cs:2:7
   primary-param-vs-member/A.cs:6:50 Speak -> primary-param-vs-member/A.cs:2:35
+primary-parameter-in-another-file
+  primary-parameter-in-another-file/A.cs:1:42 Open -> primary-parameter-in-another-file/B.cs:1:27
+  primary-parameter-in-another-file/B.cs:1:60 Store -> primary-parameter-in-another-file/B.cs:1:7
+prio-negative
+  prio-negative/A.cs:6:43 Check -> prio-negative/A.cs:2:14
+  prio-negative/A.cs:6:49 Equal -> prio-negative/A.cs:4:22
+  prio-negative/A.cs:6:62 Check -> prio-negative/A.cs:2:14
+  prio-negative/A.cs:6:68 Equal -> prio-negative/A.cs:4:22
+  prio-negative/A.cs:6:85 Check -> prio-negative/A.cs:2:14
+  prio-negative/A.cs:6:91 Equal -> prio-negative/A.cs:3:55
 private-base-outer
   private-base-outer/A.cs:2:17 Base -> private-base-outer/A.cs:3:7
   private-base-outer/A.cs:2:35 Log -> private-base-outer/A.cs:1:27
@@ -1951,10 +2326,44 @@ query-into
   query-into/A.cs:3:78 total -> query-into/A.cs:3:51
   query-into/A.cs:4:15 Cat -> query-into/A.cs:1:7
   query-into/A.cs:8:6 Speak -> query-into/A.cs:2:25
+query-of-a-queryable
+  query-of-a-queryable/A.cs:3:31 Cat -> query-of-a-queryable/A.cs:2:7
+  query-of-a-queryable/A.cs:3:47 Cat -> query-of-a-queryable/A.cs:2:7
+  query-of-a-queryable/A.cs:4:34 Age -> query-of-a-queryable/A.cs:2:24
+  query-of-a-queryable/A.cs:4:52 Age -> query-of-a-queryable/A.cs:2:24
+  query-of-a-queryable/A.cs:4:68 Fetch -> query-of-a-queryable/A.cs:1:94
+  query-of-a-queryable/A.cs:4:90 Fetch -> query-of-a-queryable/A.cs:1:94
+  query-of-a-queryable/A.cs:4:125 Fetch -> query-of-a-queryable/A.cs:1:38
+  query-of-a-queryable/A.cs:5:39 Age -> query-of-a-queryable/A.cs:2:24
+  query-of-a-queryable/A.cs:5:66 Fetch -> query-of-a-queryable/A.cs:1:94
+  query-of-a-queryable/A.cs:5:118 Age -> query-of-a-queryable/A.cs:2:24
+  query-of-a-queryable/A.cs:5:131 Age -> query-of-a-queryable/A.cs:2:24
+  query-of-a-queryable/A.cs:5:147 Fetch -> query-of-a-queryable/A.cs:1:94
+query-over-own-monad
+  query-over-own-monad/A.cs:1:48 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:71 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:117 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:147 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:163 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:213 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:229 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:1:237 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:2:56 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:2:58 Row -> query-over-own-monad/A.cs:2:7
+  query-over-own-monad/A.cs:2:66 P -> query-over-own-monad/A.cs:1:7
+  query-over-own-monad/A.cs:2:68 Row -> query-over-own-monad/A.cs:2:7
+  query-over-own-monad/A.cs:2:120 Size -> query-over-own-monad/A.cs:2:24
+  query-over-own-monad/A.cs:2:129 Size -> query-over-own-monad/A.cs:2:24
+  query-over-own-monad/A.cs:2:135 Or -> query-over-own-monad/A.cs:1:218
 queryable-chain
   queryable-chain/A.cs:3:66 Page -> queryable-chain/A.cs:2:21
   queryable-chain/A.cs:4:6 Page -> queryable-chain/A.cs:2:21
   queryable-chain/A.cs:5:22 Page -> queryable-chain/A.cs:2:21
+reads-through-a-pointer
+  reads-through-a-pointer/A.cs:1:116 After -> reads-through-a-pointer/A.cs:1:149
+  reads-through-a-pointer/A.cs:1:126 Before -> reads-through-a-pointer/A.cs:1:34
+  reads-through-a-pointer/A.cs:2:21 App -> reads-through-a-pointer/A.cs:1:14
+  reads-through-a-pointer/A.cs:2:33 After -> reads-through-a-pointer/A.cs:1:149
 records
   records/A.cs:1:105 Animal -> records/A.cs:1:8
   records/A.cs:1:158 Loud -> records/A.cs:1:52
@@ -1990,6 +2399,13 @@ ref-overload-2
 ref-overload
   ref-overload/A.cs:3:25 F -> ref-overload/A.cs:1:25
   ref-overload/A.cs:4:4 F -> ref-overload/A.cs:2:15
+ref-readonly-parameter
+  ref-readonly-parameter/A.cs:3:25 One -> ref-readonly-parameter/A.cs:1:25
+  ref-readonly-parameter/A.cs:3:33 One -> ref-readonly-parameter/A.cs:1:25
+  ref-readonly-parameter/A.cs:3:44 Two -> ref-readonly-parameter/A.cs:1:93
+  ref-readonly-parameter/A.cs:3:52 Three -> ref-readonly-parameter/A.cs:2:15
+  ref-readonly-parameter/A.cs:3:65 Same -> ref-readonly-parameter/A.cs:2:96
+  ref-readonly-parameter/A.cs:3:77 Same -> ref-readonly-parameter/A.cs:2:96
 ref-reassign-call
   ref-reassign-call/A.cs:5:14 Lib -> ref-reassign-call/A.cs:2:7
   ref-reassign-call/A.cs:5:18 Go -> ref-reassign-call/A.cs:2:31
@@ -2006,9 +2422,31 @@ ref-struct-in
   ref-struct-in/A.cs:3:10 V -> ref-struct-in/A.cs:1:8
   ref-struct-in/A.cs:3:17 G -> ref-struct-in/A.cs:2:85
   ref-struct-in/A.cs:4:5 F -> ref-struct-in/A.cs:2:25
+ref-struct-is-no-object
+  ref-struct-is-no-object/A.cs:4:13 Row -> ref-struct-is-no-object/A.cs:1:12
+  ref-struct-is-no-object/A.cs:4:35 Plain -> ref-struct-is-no-object/A.cs:2:8
+  ref-struct-is-no-object/A.cs:4:70 Check -> ref-struct-is-no-object/A.cs:3:7
+  ref-struct-is-no-object/A.cs:4:76 Fails -> ref-struct-is-no-object/A.cs:3:79
+  ref-struct-is-no-object/A.cs:4:88 One -> ref-struct-is-no-object/A.cs:4:17
+  ref-struct-is-no-object/A.cs:4:96 Check -> ref-struct-is-no-object/A.cs:3:7
+  ref-struct-is-no-object/A.cs:4:102 Fails -> ref-struct-is-no-object/A.cs:3:34
+  ref-struct-is-no-object/A.cs:4:114 Two -> ref-struct-is-no-object/A.cs:4:41
 ref-ternary
   ref-ternary/A.cs:4:14 Lib -> ref-ternary/A.cs:1:7
   ref-ternary/A.cs:4:18 Go -> ref-ternary/A.cs:1:31
+ref-var-of-the-library
+  ref-var-of-the-library/A.cs:1:59 Row -> ref-var-of-the-library/A.cs:1:8
+  ref-var-of-the-library/A.cs:2:37 Row -> ref-var-of-the-library/A.cs:1:8
+  ref-var-of-the-library/A.cs:2:53 Row -> ref-var-of-the-library/A.cs:1:8
+  ref-var-of-the-library/A.cs:2:64 Pair -> ref-var-of-the-library/A.cs:1:45
+  ref-var-of-the-library/A.cs:2:135 Row -> ref-var-of-the-library/A.cs:1:8
+  ref-var-of-the-library/A.cs:2:155 Size -> ref-var-of-the-library/A.cs:1:25
+  ref-var-of-the-library/A.cs:2:223 Size -> ref-var-of-the-library/A.cs:1:25
+  ref-var-of-the-library/A.cs:2:259 Size -> ref-var-of-the-library/A.cs:1:25
+  ref-var-of-the-library/A.cs:2:347 Size -> ref-var-of-the-library/A.cs:1:25
+rest-of-a-list-as-a-variable
+  rest-of-a-list-as-a-variable/A.cs:1:64 Count -> rest-of-a-list-as-a-variable/A.cs:1:167
+  rest-of-a-list-as-a-variable/A.cs:1:108 Is -> rest-of-a-list-as-a-variable/A.cs:1:137
 sb-constraint
   sb-constraint/A.cs:2:96 INode -> sb-constraint/A.cs:1:11
 services
@@ -2027,6 +2465,30 @@ services
   services/A.cs:8:101 Open -> services/A.cs:3:26
   services/A.cs:9:24 Shop -> services/A.cs:3:7
   services/A.cs:9:73 Shop -> services/A.cs:3:7
+spans-first-class
+  spans-first-class/A.cs:2:32 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:2:91 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:2:150 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:3:17 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:3:75 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:4:17 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:4:73 Seq -> spans-first-class/A.cs:1:7
+  spans-first-class/A.cs:5:54 P -> spans-first-class/A.cs:2:14
+  spans-first-class/A.cs:5:56 toSeq -> spans-first-class/A.cs:2:157
+  spans-first-class/A.cs:5:66 P -> spans-first-class/A.cs:2:14
+  spans-first-class/A.cs:5:68 list -> spans-first-class/A.cs:3:24 -- drawn to spans-first-class/A.cs:3:82
+  spans-first-class/A.cs:5:77 P -> spans-first-class/A.cs:2:14
+  spans-first-class/A.cs:5:79 list -> spans-first-class/A.cs:3:82
+  spans-first-class/A.cs:5:88 P -> spans-first-class/A.cs:2:14
+  spans-first-class/A.cs:5:90 set -> spans-first-class/A.cs:4:80 -- drawn to spans-first-class/A.cs:4:24
+  spans-first-class/A.cs:5:98 P -> spans-first-class/A.cs:2:14
+  spans-first-class/A.cs:5:100 set -> spans-first-class/A.cs:4:24
+  spans-first-class/A.cs:5:110 Same -> spans-first-class/A.cs:4:127
+  spans-first-class/A.cs:5:121 Total -> spans-first-class/A.cs:4:193 -- not drawn
+  spans-first-class/A.cs:5:132 Total -> spans-first-class/A.cs:4:249
+stand-in-for-old-frameworks
+  stand-in-for-old-frameworks/Base/Text.cs:1:51 ReadOnlySpan -> nothing -- drawn to stand-in-for-old-frameworks/Tasks/Compat.cs:2:27
+  stand-in-for-old-frameworks/Base/Text.cs:1:78 Length -> nothing -- drawn to stand-in-for-old-frameworks/Tasks/Compat.cs:2:56
 static-abstract
   static-abstract/A.cs:2:14 IParse -> static-abstract/A.cs:1:11
   static-abstract/A.cs:2:42 Num -> static-abstract/A.cs:2:8
@@ -2097,11 +2559,20 @@ strings-in-strings
   strings-in-strings/A.cs:11:34 Text -> strings-in-strings/A.cs:1:59
   strings-in-strings/A.cs:13:14 Row -> strings-in-strings/A.cs:1:14
   strings-in-strings/A.cs:13:26 Say -> strings-in-strings/A.cs:3:8
+struct-has-an-empty-constructor
+  struct-has-an-empty-constructor/A.cs:2:13 Keys -> struct-has-an-empty-constructor/A.cs:1:8
+  struct-has-an-empty-constructor/A.cs:2:29 Keys -> struct-has-an-empty-constructor/A.cs:1:8
 structs-in-parts
   structs-in-parts/A.cs:3:43 Reader -> structs-in-parts/A.cs:1:27
   structs-in-parts/A.cs:3:57 Writer -> structs-in-parts/A.cs:2:36
   structs-in-parts/A.cs:3:66 Put -> structs-in-parts/A.cs:2:57
   structs-in-parts/A.cs:3:72 Next -> structs-in-parts/A.cs:1:47
+switch-arm-with-a-list-and-when
+  switch-arm-with-a-list-and-when/A.cs:2:50 Box -> switch-arm-with-a-list-and-when/A.cs:1:7
+  switch-arm-with-a-list-and-when/A.cs:2:64 A -> switch-arm-with-a-list-and-when/A.cs:1:24
+  switch-arm-with-a-list-and-when/A.cs:2:73 One -> switch-arm-with-a-list-and-when/A.cs:2:95
+  switch-arm-with-a-list-and-when/A.cs:2:99 Box -> switch-arm-with-a-list-and-when/A.cs:1:7
+  switch-arm-with-a-list-and-when/A.cs:2:111 A -> switch-arm-with-a-list-and-when/A.cs:1:24
 switch-section-locals
   switch-section-locals/A.cs:3:13 Dog -> switch-section-locals/A.cs:2:7
   switch-section-locals/A.cs:4:40 Cat -> switch-section-locals/A.cs:1:7
@@ -2135,6 +2606,10 @@ target-new-args
   target-new-args/A.cs:2:176 Opt -> target-new-args/A.cs:1:7
   target-new-args/A.cs:2:192 Opt -> target-new-args/A.cs:1:7
   target-new-args/A.cs:2:219 Opt -> target-new-args/A.cs:1:7
+task-from-a-queryable-of-a-query
+  task-from-a-queryable-of-a-query/A.cs:2:72 Cat -> task-from-a-queryable-of-a-query/A.cs:2:7
+  task-from-a-queryable-of-a-query/A.cs:2:127 ToListAsync -> task-from-a-queryable-of-a-query/A.cs:1:48
+  task-from-a-queryable-of-a-query/A.cs:2:157 Age -> task-from-a-queryable-of-a-query/A.cs:2:24
 ternary-iface
   ternary-iface/A.cs:1:42 IT -> ternary-iface/A.cs:1:11
   ternary-iface/A.cs:1:86 IT -> ternary-iface/A.cs:1:11
@@ -2180,6 +2655,8 @@ the-other-side-of-a-choice
   the-other-side-of-a-choice/A.cs:4:41 Speak -> the-other-side-of-a-choice/A.cs:1:25
   the-other-side-of-a-choice/A.cs:4:67 Cat -> the-other-side-of-a-choice/A.cs:1:7
   the-other-side-of-a-choice/A.cs:4:88 Speak -> the-other-side-of-a-choice/A.cs:1:25
+three-brackets-after-another-hole
+  three-brackets-after-another-hole/A.cs:1:45 Name -> three-brackets-after-another-hole/A.cs:1:93
 timespan-div
   timespan-div/A.cs:3:36 F -> timespan-div/A.cs:2:15
 top-level-leak
@@ -2225,8 +2702,14 @@ two-limits
   two-limits/A.cs:3:49 Run -> two-limits/A.cs:2:21
   two-limits/A.cs:4:6 Run -> two-limits/A.cs:2:21
   two-limits/A.cs:5:6 Run -> two-limits/A.cs:1:21
+two-projects-with-the-same-files
+  two-projects-with-the-same-files/App/App.cs:1:32 Camera -> two-projects-with-the-same-files/One/Camera.cs:1:30
+  two-projects-with-the-same-files/App/App.cs:1:46 Yaw -> two-projects-with-the-same-files/One/Camera.cs:1:50
 two-using-static-one-outside
   two-using-static-one-outside/B.cs:1:45 Fake -> two-using-static-one-outside/A.cs:1:92
+type-after-an-inner-namespace
+  type-after-an-inner-namespace/A.cs:1:71 Two -> type-after-an-inner-namespace/A.cs:1:51
+  type-after-an-inner-namespace/A.cs:1:90 One -> type-after-an-inner-namespace/A.cs:1:35
 type-named-as-method
   type-named-as-method/A.cs:3:41 Rate -> type-named-as-method/A.cs:3:17
   type-named-as-method/A.cs:3:59 Rate -> type-named-as-method/A.cs:2:7
@@ -2307,6 +2790,9 @@ variables-that-hold-functions
   variables-that-hold-functions/A.cs:11:9 Should -> variables-that-hold-functions/A.cs:3:24
   variables-that-hold-functions/A.cs:13:9 Should -> variables-that-hold-functions/A.cs:4:22
   variables-that-hold-functions/A.cs:14:7 Should -> variables-that-hold-functions/A.cs:4:22
+verbatim-attribute
+  verbatim-attribute/A.cs:2:14 @My -> verbatim-attribute/A.cs:1:7
+  verbatim-attribute/A.cs:2:33 MyAttribute -> verbatim-attribute/A.cs:1:32
 what-a-function-gives-decides
   what-a-function-gives-decides/A.cs:5:34 Table -> what-a-function-gives-decides/A.cs:2:7
   what-a-function-gives-decides/A.cs:5:40 Row -> what-a-function-gives-decides/A.cs:1:7
@@ -2338,3 +2824,14 @@ what-stands-before-a-question-mark
   what-stands-before-a-question-mark/A.cs:18:20 Allow -> what-stands-before-a-question-mark/A.cs:10:35
   what-stands-before-a-question-mark/A.cs:19:14 Allow -> what-stands-before-a-question-mark/A.cs:10:35
   what-stands-before-a-question-mark/A.cs:20:23 Allow -> what-stands-before-a-question-mark/A.cs:10:35
+writer-with-spans
+  writer-with-spans/A.cs:2:52 Write -> writer-with-spans/A.cs:3:31
+  writer-with-spans/A.cs:7:72 Write -> writer-with-spans/A.cs:5:31
+  writer-with-spans/A.cs:7:93 WriteLine -> writer-with-spans/A.cs:9:31
+  writer-with-spans/A.cs:8:80 Write -> writer-with-spans/A.cs:6:31
+writes-through-a-pointer
+  writes-through-a-pointer/A.cs:1:80 After -> writes-through-a-pointer/A.cs:1:167 -- not drawn
+  writes-through-a-pointer/A.cs:1:113 Vec -> writes-through-a-pointer/A.cs:1:190
+  writes-through-a-pointer/A.cs:1:146 Vec -> writes-through-a-pointer/A.cs:1:190
+  writes-through-a-pointer/A.cs:2:28 App -> writes-through-a-pointer/A.cs:1:14
+  writes-through-a-pointer/A.cs:2:40 After -> writes-through-a-pointer/A.cs:1:167

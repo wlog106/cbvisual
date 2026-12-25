@@ -101,6 +101,17 @@ function wordOf(text) {
   return { list, end: list.slice(from).join(''), isPlain: from === 0 };
 }
 
+/** A test for paths by a pattern as project files of .NET have it, with *, ** and ?, where a capital is as good as a small letter. */
+export function fitsPath(pattern) {
+  const words = pattern
+    .toLowerCase()
+    .replaceAll('[', '\\[')
+    .split('/')
+    .map((w) => (/^\*{2,}$/.test(w) ? ANYWHERE : parts(w)));
+  const isWord = (word, name) => fits(word, name, isStar, isLetter);
+  return (path) => fits(words, path.toLowerCase().split('/'), (w) => w === ANYWHERE, isWord);
+}
+
 /** A blank at the end counts only when a \ stands before it. */
 function withoutBlanks(line) {
   let end = line.length;

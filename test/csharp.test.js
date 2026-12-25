@@ -6,6 +6,8 @@ import { analyse, arrowsOf } from '../src/analyse.js';
 import { summarise } from '../src/docs.js';
 import { markEntries } from '../src/entries.js';
 import { choose, symbolsFor } from '../src/lang/csharp-if.js';
+import { mend } from '../src/lang/csharp-mend.js';
+import { fitsPath } from '../src/patterns.js';
 import { CLASS, classify } from '../src/scan.js';
 import { docOf } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
@@ -386,6 +388,47 @@ test('c#: which branch of #if counts', () => {
   assert.deepEqual(left.split(/\s+/).filter(Boolean), ['new_();', 'end();']);
 });
 
+test('c#: what is said in texts and comments is not code', () => {
+  const on = (src) => choose(src, new Set(['A']));
+  const kept = [
+    'var a = @"\n#if B\n"; b();\n#if A\n#endif\n',
+    'var a = $"{(b ? "x" : @"\n#if B\n")}"; c();\n#if A\n#endif\n',
+    'var a = """\n#if B\n"""; b();\n#if A\n#endif\n',
+    "var a = '\"'; b(); /*\n#if B\n#endif*/ c();\n#if A\n#endif\n",
+  ];
+  for (const src of kept) assert.equal(on(src), src.replace('#if A', '     ').replace(/#endif\n$/, '      \n'));
+  assert.equal(on('#if B\nit\'s "off\n#endif\na();\n').trim(), 'a();', 'and what does not count is not even text');
+  // What is there to help the grammar leaves texts as they are, and everything in its place.
+  const same = [
+    '[Case("sum(1, 2) = 3")] void M() { }',
+    'if (b) // was new List<int>(count)\n{ }',
+    '// use $@"{ and *(int*)p = 1\nvar a = \'"\'; var b = "async = (ref x) => x";',
+    'Go(/*(void*)*/p);',
+  ];
+  for (const src of same) assert.equal(mend(src), src);
+  const marks = 'var s = $"{a}"; var t = "}}}"; var u = $"{{{c}}}";';
+  assert.equal(mend(marks), 'var s = $"{a}"; var t = "}}}"; var u = $"(({c}))";');
+});
+
+test('c#: long lines and odd patterns take no time to speak of', async () => {
+  const of = (src) => [{ path: 'a.cs', dir: '', lang: 'csharp', cls: CLASS.code, src }];
+  const deep = (n) => `${'F(['.repeat(n)}1${'])'.repeat(n)}`;
+  const three = 'void F(int[] a) { } void F(string[] a) { } void F(A[] a) { }';
+  const all = {
+    marks: () => mend(`// ${'$@"{ '.repeat(20000)}\n`),
+    quotes: () => choose(`#if A\n#endif\n${'"" '.repeat(20000)}`, new Set()),
+    numbers: () => arrowsOf(of(`class A { int[] a = new[] { ${'1, '.repeat(20000)} }; }`), []),
+    lists: () => arrowsOf(of(`class A { ${three} void M() { ${deep(12)}; } }`), []),
+    glob: () => fitsPath(`${'**/'.repeat(30)}${'*a'.repeat(30)}.cs`)(`${'aaaa/'.repeat(30)}${'a'.repeat(80)}.txt`),
+  };
+  for (const [name, run] of Object.entries(all)) {
+    const started = process.cpuUsage();
+    await run();
+    const { user } = process.cpuUsage(started);
+    assert.ok(user < 4e6, `${name} takes ${user / 1e6} s`);
+  }
+});
+
 test('c#: classes of files, summaries, entry points', async () => {
   const kind = (p, src = 'class A { }\n') => Object.keys(CLASS).find((k) => CLASS[k] === classify(p, src, true));
   assert.equal(kind('src/Shop/Order.cs'), 'code');
@@ -559,7 +602,9 @@ test('c#: half a file is no reason to stop', async () => {
   // Names that belong to a method and to a field at once.
   const twice =
     'partial class A { partial void Go(); int Go; object GetEnumerator; void M() { foreach (var a in this) a.Go(); } }';
-  await arrowsOf([{ path: 'a.cs', dir: '', lang: 'csharp', cls: CLASS.code, src: twice }], []);
+  const open =
+    'class A { void M() { Read<(int a, )>(1); new Bag<(int a, , A b)>(1); x is > 1 ? : 2; } extension() { } extension(A';
+  for (const src of [twice, open]) await arrowsOf([{ path: 'a.cs', dir: '', lang: 'csharp', cls: CLASS.code, src }], []);
   const at = (src) => Math.floor(rnd() * src.length);
   const damaged = (src) => {
     const cut = at(src);

@@ -18,8 +18,20 @@ import {
   together,
   withoutTask,
 } from './csharp-types.js';
-import { Program, bindings, elementOf, lookName, parametersOf, put, resultOf, selfOf, staticOf, typeOf } from './csharp-names.js';
-import { Declarer } from './csharp-declare.js';
+import {
+  Program,
+  bindings,
+  elementOf,
+  lookName,
+  parametersOf,
+  put,
+  resultOf,
+  selfOf,
+  spaceOf,
+  staticOf,
+  typeOf,
+} from './csharp-names.js';
+import { Declarer, isBlock } from './csharp-declare.js';
 import { Caller, asRead, isNeverDone, returnsValue } from './csharp-calls.js';
 
 const NOTHING = { k: [] };
@@ -158,7 +170,6 @@ export class Reader extends Caller {
         if (n.t === 'delegate_declaration') this.type_(field(n, 'type'));
         if (list) this.scoped(() => {
           this.declareParams(list, n.t === 'delegate_declaration' ? t.call : main);
-          t.primary = new Map([...(t.primary || []), ...this.scope.v]);
         }); // prettier-ignore
         let above = null;
         for (const b of (child(n, 'base_list') || NOTHING).k) {
@@ -200,7 +211,19 @@ export class Reader extends Caller {
       }
     }
   }
+  /** extension(Shop shop) { ... } */
+  extending(n, t) {
+    const { ctx, self } = Object.assign(new Declarer(this.program, this.f), { ctx: this.ctx }).blockOf(n);
+    this.scoped(() => {
+      this.heads(n);
+      const [first] = child(n, 'parameter_list')?.k || [];
+      if (first) this.type_(field(first, 'type') || field(first, 'name'));
+      if (self?.name) this.let(self.name, self.type());
+      for (const m of (field(n, 'body') || NOTHING).k) this.member(m, t);
+    }, ctx);
+  }
   member(m, t) {
+    if (isBlock(this.f, m)) return void this.extending(m, t);
     if (TYPE.test(m.t)) return void this.type(m);
     const id = field(m, 'name');
     const known = id && this.f.cs.at.get(id.s);
@@ -223,7 +246,9 @@ export class Reader extends Caller {
           this.heads(m);
           const type = this.type_(field(m, 'returns') || field(m, 'type'));
           const list = field(m, 'parameters');
-          if (list) this.declareParams(list, mine?.params ? mine : null);
+          // The first parameter of what stands in a block for extensions is said above.
+          const own = mine?.isBlock ? { params: mine.params.slice(1) } : mine;
+          if (list) this.declareParams(list, own?.params ? own : null);
           const call = child(m, 'constructor_initializer');
           if (call) this.chained(call, t);
           const result = this.mods(m).has('async') ? withoutTask(type) : type;
@@ -319,7 +344,7 @@ export class Reader extends Caller {
       const hits = program.members(selfOf(c.type), name, isCall, ctx);
       if (hits.length && (!arity || hits[0].m.kind === 'method')) return this.valueOf(hits, n);
       const primary = !arity && c === this.typeCtx(c) ? c.type.primary?.get(name) : undefined;
-      if (primary !== undefined) return primary;
+      if (primary !== undefined) return primary();
       const inner = !isCall && program.nested(selfOf(c.type), name, arity, ctx);
       if (inner) return (this.note(n, inner.d.sym), { isType: true, type: { ...inner, args: [] } });
       if (!arity && c.generic?.includes(name)) return { isType: true, type: { p: name } };
@@ -356,7 +381,7 @@ export class Reader extends Caller {
     this.note(at, m.sym);
     const type = put(m.type(), bindings(on));
     if (m.of?.isOutside && m.isStatic) return limitOf(type, m.name);
-    return m.kind === 'const' && isNumber(type) ? { ...type, isConst: true } : type;
+    return m.isLiteral && isNumber(type) ? { ...type, isConst: true, value: m.value } : type;
   }
   generic_name(n, _wanted, isCall) {
     const [id, list] = n.k;
@@ -411,6 +436,8 @@ export class Reader extends Caller {
     }
     if (on.group) return null;
     let type = on.isType ? on.type : on;
+    if (type.x === '*') [type] = type.args;
+    if (!type) return { lost: true, name, at: id };
     if (type.maybe) {
       if (name === 'HasValue') return simple('bool');
       type = surely(type);
@@ -430,9 +457,43 @@ export class Reader extends Caller {
     }
     // System.IO.Stream, or a type inside one of .NET.
     if (on.isType && !defOf(type) && /^[A-Z]/.test(name) && !isCall) return { outside: type, name, args, at: id, isType_: true, isType: true, type: simple(name, args || []) }; // prettier-ignore
+    const added = this.added(on, name, isCall, id);
+    if (added) return added;
     // Read as an attempt only: with what it was given it cannot be what is meant.
     if (this.isDry && this.isKnownInFull(type) && !program.extensions.has(name) && !isKnownExtension(name)) this.hasFailed = true;
     return { outside: on.isType ? type : on, name, args, at: id, isType_: on.isType };
+  }
+  /** What `extension(Shop shop) { }` adds: Shop.Default, shop.Size, and Shop.Open(). */
+  added(on, name, isCall, at) {
+    const { program, ctx } = this;
+    const type = on.isType ? on.type : on;
+    const fit = (program.values.get(name) || []).filter((m) => {
+      if (m.isStatic !== Boolean(on.isType) || (m.kind === 'method') !== isCall) return false;
+      if (!program.reaches(this.f, m.file) || !program.isOpenTo(ctx, m) || !this.isInSight(m.of)) return false;
+      return this.suits({ params: [{ type: m.self }], generic: m.block.generic, limits: m.block.limits }, type);
+    });
+    if (!fit.length) return null;
+    const hits = fit.map((m) => ({ m, on: { d: m.of, args: [] } }));
+    if (isCall) return { group: hits, at };
+    if (fit.length > 1) return null;
+    this.note(at, fit[0].sym);
+    return this.typeAdded(fit[0], type);
+  }
+  typeAdded(m, type) {
+    const known = new Map(m.block.generic.map((g) => [g, null]));
+    this.learnFrom(m.self(), type, known);
+    return put(m.type(), known);
+  }
+  /** Do `using` lines bring in what a static class adds to others? */
+  isInSight(t) {
+    const { program } = this;
+    for (let c = this.ctx; c; c = c.up) {
+      if (c.space === undefined) continue;
+      if (spaceOf(t) === c.space) return true;
+      const { spaces, statics } = this.saidAt(c);
+      if (spaces.has(spaceOf(t)) || statics.has(t)) return program.isOpenTo(this.ctx, { ...t, of: t.outer });
+    }
+    return false;
   }
   /** Is there nothing about a type that is not known, so that it can be said what it does not have? */
   isKnownInFull(type) {
@@ -528,7 +589,7 @@ export class Reader extends Caller {
   element(on, list) {
     const args = this.args(list);
     if (!on) return null;
-    if (on.x === '[,]') return on.args[0] || null;
+    if (on.x === '[,]' || on.x === '*') return on.args[0] || null;
     if (args.length === 1 && args[0].node.t === 'range_expression' && !on.d) return on; // text[1..]
     if (args[0]?.type?.x === 'Index') args[0].type = simple('int');
     const hits = this.membersOf(on, '[]');
@@ -561,6 +622,8 @@ export class Reader extends Caller {
     const args = this.args(list, true);
     if (type && defOf(type)?.call) return void this.lateFor(args, [{ type: () => type }], new Map());
     const all = (type && defOf(type)?.members.get('.ctor')) || [];
+    // A struct can always be made from nothing.
+    if (!args.length && defOf(type)?.kind === 'struct' && !all.some((m) => m.params.length === 0)) return null;
     const hits = all.filter((m) => this.program.isOpenTo(this.ctx, m)).map((m) => ({ m, on: type }));
     const hit = hits.length ? this.pick(hits, args) : null;
     if (hit) this.lateFor(args, hit.m.params, bindings(type));
@@ -693,11 +756,15 @@ export class Reader extends Caller {
   // ---- functions ----
   /** The type that all of these can be given for, as for the two sides of `a ? b : c`. */
   together(all) {
-    const known = all.filter((t) => t?.x !== 'null');
+    // Of an array with a thousand numbers in it one is enough.
+    const isMaybe = all.some((t) => t?.x === 'null');
+    const isKnown = (known, t) => known.some((o) => o === t || (t?.value === undefined && o?.value === undefined && same(o, t)));
+    const known = [];
+    for (const t of all.length > 32 ? all.map(plain) : all) if (t?.x !== 'null' && !isKnown(known, t)) known.push(t);
     if (known.includes(null) || !known.length) return known.find(Boolean) && all.length < 2 ? known[0] : null;
     const fit = known.filter((t) => known.every((o) => o === t || same(o, t) || conversion(o, t, this) > 0));
     const best = fit.find((t) => fit.every((o) => same(o, t) || t.x !== 'object')) || null;
-    return best && known.length < all.length ? maybe(best) : best;
+    return best && isMaybe ? maybe(best) : best;
   }
   functionOf(n, wanted) {
     return this[n.t](n, wanted);
@@ -921,6 +988,15 @@ export class Reader extends Caller {
   matching(p, on) {
     if (!p) return;
     const name = field(p, 'name');
+    if (this.f.src[p.s] === '[') {
+      // [first, .. var rest], which mend() may have written with round brackets.
+      const parts = p.k.flatMap((k) =>
+        k.t === 'positional_pattern_clause' ? k.k.map((s) => s.k.at(-1)) : k === name ? [] : [k],
+      );
+      for (const k of parts) this.matching(k, /\.\.\s*$/.test(this.f.src.slice(Math.max(0, k.s - 4), k.s)) ? on : elementOf(on, this.program)); // prettier-ignore
+      if (name) this.let(this.text(name), on);
+      return;
+    }
     switch (p.t) {
       case 'declaration_pattern': {
         const written = field(p, 'type');
@@ -962,8 +1038,7 @@ export class Reader extends Caller {
       case 'or_pattern':
       case 'negated_pattern':
       case 'parenthesized_pattern':
-      case 'list_pattern':
-        each(p, (k) => this.matching(k, p.t === 'list_pattern' ? elementOf(on, this.program) : on));
+        each(p, (k) => this.matching(k, on));
         return;
       default:
         this.ex(p);
@@ -989,7 +1064,12 @@ export class Reader extends Caller {
   cast_expression(n) {
     const type = this.type_(field(n, 'type'));
     this.ex(field(n, 'value'), type);
-    return type;
+    return this.through(n, type);
+  }
+  /** What stands behind a pointer, where mend() has taken out the `*` that asks for it. */
+  through(n, type) {
+    if (type?.x !== '*' || !/\*\s*$/.test(this.f.src.slice(Math.max(0, n.s - 4), n.s))) return type;
+    return n.p?.t === 'prefix_unary_expression' ? type : type.args[0];
   }
   typeof_expression(n) {
     this.type_(field(n, 'type'));
@@ -1006,10 +1086,8 @@ export class Reader extends Caller {
     return withoutTask(this.ex(n.k.at(-1)));
   }
   parenthesized_expression(n, wanted) {
-    return this.ex(
-      n.k.find((k) => !SKIP.has(k.t) || /literal/.test(k.t)),
-      wanted,
-    );
+    const inner = n.k.find((k) => !SKIP.has(k.t) || /literal/.test(k.t));
+    return this.through(n, this.ex(inner, wanted));
   }
   checked_expression(n, wanted) {
     return this.ex(n.k.at(-1), wanted);
@@ -1025,6 +1103,12 @@ export class Reader extends Caller {
     const op = this.text(n)[0];
     if (op === '!') return simple('bool');
     if (op === '^') return simple('Index');
+    if (op === '*') return type?.x === '*' ? type.args[0] : null;
+    if (op === '&' && type) return simple('*', [plain(type)]);
+    if (/[-+~]/.test(op) && !/^(\+\+|--)/.test(this.text(n)) && type && !isNumber(type)) {
+      const all = this.membersOf(surely(type), `op ${op}`).filter((x) => x.m.params.length === 1);
+      if (all.length === 1) return put(all[0].m.type(), bindings(all[0].on));
+    }
     if (/^(\+\+|--|&|\*)/.test(this.text(n)) || !isNumber(type)) return type;
     if (type.value === 2 ** 31 && op === '-') return { ...simple('int'), value: -type.value };
     if (type.value !== undefined && op === '-') return { ...type, value: -type.value };
@@ -1065,6 +1149,7 @@ export class Reader extends Caller {
           : b;
     if (/==|!=|<|>|&&|\|\|/.test(op) && !/<<|>>/.test(op)) return simple('bool');
     const [x, y] = [surely(a), surely(b)];
+    if (x?.x === '*' || y?.x === '*') return x?.x === '*' ? (y?.x === '*' ? simple('long') : x) : y;
     // XNamespace.None + "name" is no string, for what stands there says what it is.
     const isSaid = [x, y].some((t) => t && !PLAIN_SUM.has(t.x) && this.membersOf(t, `op ${op}`).length);
     if (op === '+' && !isSaid && (x?.x === 'string' || y?.x === 'string')) return simple('string');
@@ -1080,10 +1165,13 @@ export class Reader extends Caller {
   }
   calledAfterAll(left, right) {
     let fn = field(left, 'left');
+    // new Pair<(int, Shop)>(1)
+    const isNew = fn.t === 'object_creation_expression' && field(fn, 'type');
+    if (isNew) fn = isNew;
     const type = fn.t === 'cast_expression' ? this.type_(field(fn, 'type')) : null;
     if (type) fn = field(fn, 'value');
     const of = field(left, 'right');
-    const parts = of.t === 'tuple_expression' ? of.k.map((a) => a.k.at(-1)) : null;
+    const parts = of.t === 'tuple_expression' ? of.k.map((a) => a.k.at(-1)).filter(Boolean) : null;
     const given = parts
       ? simple(
           '(,)',
@@ -1091,11 +1179,16 @@ export class Reader extends Caller {
         )
       : this.type_(of);
     if (parts) given.names = parts.map((p) => (p.t === 'declaration_expression' ? this.text(field(p, 'name')) : null));
+    const list = right.t === 'tuple_expression' ? right : { k: [{ t: 'argument', s: right.s, e: right.e, k: right.k }] };
+    if (isNew) {
+      const is = fn.t === 'identifier' ? lookName(this.program, this.text(fn), 1, this.ctx) : null;
+      if (is?.d) this.note(fn, is.d.sym);
+      const made = is && { ...is, args: [given] };
+      this.given(list, made);
+      return made;
+    }
     const called = fn.t === 'member_access_expression' ? this.dotted(fn, true) : this.go(fn);
-    const args = this.args(
-      right.t === 'tuple_expression' ? right : { k: [{ t: 'argument', s: right.s, e: right.e, k: right.k }] },
-      true,
-    );
+    const args = this.args(list, true);
     const v = this.call(called && { ...called, args: [given] }, args);
     this.late(args);
     return type || v;
@@ -1146,6 +1239,7 @@ export class Reader extends Caller {
   query_expression(n) {
     return this.scoped(() => {
       let type = null;
+      let of = null; // what the whole of it is made of
       for (const c of n.k) {
         const into = child(c, 'join_into_clause')?.k[0];
         const id = field(c, 'name') || (/^(join|let)_clause$/.test(c.t) ? child(c, 'identifier') : null);
@@ -1153,10 +1247,13 @@ export class Reader extends Caller {
         if (c.t === 'from_clause' || c.t === 'join_clause') {
           const own = this.type_(field(c, 'type'));
           const [over, ...more] = rest.filter((k) => k.t !== 'join_into_clause');
-          const of = own || elementOf(this.ex(over), this.program);
-          if (id) this.let(this.text(id), of);
+          const all = this.ex(over);
+          const made = this.madeOf(all);
+          of ||= made;
+          const one = own || made.one;
+          if (id) this.let(this.text(id), one);
           for (const k of more) this.ex(k);
-          if (into) this.let(this.text(into), simple('IEnumerable', [of]));
+          if (into) this.let(this.text(into), made.all(one));
         } else if (c.t === 'let_clause') this.let(this.text(id), this.ex(rest.at(-1)));
         else if (c.t === 'select_clause') type = this.ex(c.k.at(-1));
         else if (c.t === 'group_clause') {
@@ -1166,8 +1263,26 @@ export class Reader extends Caller {
           this.let(this.text(c), type); // ... into name
         else each(c, (k) => this.ex(k));
       }
-      return simple('IEnumerable', [type]);
+      return of ? of.all(type) : null;
     });
+  }
+  /** What `from x in all` goes over: what x is, and what `select y` makes of it. */
+  madeOf(type) {
+    const one = elementOf(type, this.program);
+    if (one || !type) {
+      const isAsked = type && this.program.above(type).some((t) => t.x === 'IQueryable');
+      return { one, all: (x) => simple(isAsked ? 'IQueryable' : 'IEnumerable', [x]) };
+    }
+    // It says itself what that is, or an extension does: static Parser<U> Select<T, U>(this Parser<T> it, Func<T, U> f)
+    const own = this.membersOf(type, 'Select', true).map((x) => ({ ...x, f: x.m.params[0] }));
+    const more = (this.program.extensions.get('Select') || []).filter((m) => this.program.reaches(this.f, m.file) && this.suits(m, type)).map((m) => ({ m, on: null, f: m.params[1] })); // prettier-ignore
+    const [hit] = [...own, ...more].filter((x) => x.f && x.m.generic.length && parametersOf(x.f.type())?.length === 1);
+    if (!hit) return { one: null, all: () => null };
+    const known = hit.on ? bindings(hit.on) : new Map(hit.m.generic.map((g) => [g, null]));
+    if (!hit.on) this.learnFrom(hit.m.params[0].type(), type, known);
+    const [takes] = parametersOf(hit.f.type());
+    const gives = resultOf(hit.f.type());
+    return { one: put(takes, known), all: (x) => gives?.p && put(hit.m.type(), new Map([...known, [gives.p, x]])) };
   }
   attribute(n) {
     const id = field(n, 'name');
@@ -1183,7 +1298,9 @@ export class Reader extends Caller {
       const d = this.program.nearest(this.program.spaces.get(on.ns)?.get(name), args.length, this.ctx);
       return d && { d, args: [] };
     };
-    let type = [`${this.text(base)}Attribute`, this.text(base)].map(named).find(isAttribute) || null;
+    const name = this.text(base);
+    const isExact = this.f.src[base.s] === '@'; // [@Quiet] is no QuietAttribute
+    let type = (isExact ? [name] : [`${name}Attribute`, name]).map(named).find(isAttribute) || null;
     if (type?.d) this.note(base, type.d.sym);
     if (type && args.length) type = { ...type, args };
     const list = child(n, 'attribute_argument_list');

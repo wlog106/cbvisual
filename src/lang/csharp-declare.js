@@ -1,11 +1,14 @@
 // The first pass over C#: every type, what it holds, and what it builds on. Bodies are left for the second.
-import { child, field } from '../parse.js';
+import { child, countErrors, field } from '../parse.js';
 import { SKIP, found } from './walk.js';
 import { selfOf, typeOf } from './csharp-names.js';
 import { simple } from './csharp-types.js';
 
 const NOTHING = { k: [] };
 const TYPE = /^(class|struct|record|interface|enum|delegate)_declaration$/;
+
+/** extension(Shop shop) { ... }: see EXTENSION in csharp-mend.js. */
+export const isBlock = (f, n) => n.t === 'class_declaration' && /^extension\b/.test(f.src.slice(n.s, n.s + 10));
 
 /** What files have in common in both passes: where one is, in namespaces and types. */
 export class Walker {
@@ -48,7 +51,7 @@ export class Walker {
       } else if (TYPE.test(k.t)) {
         // Where the grammar lost count of the brackets, a namespace seems to end too early. The indent knows better.
         const was = this.ctx;
-        if (last && /[ \t]/.test(this.f.src[k.s - 1])) this.ctx = last;
+        if (last && n.t === 'compilation_unit' && /[ \t]/.test(this.f.src[k.s - 1]) && countErrors(n)) this.ctx = last;
         this.type(k);
         this.ctx = was;
       } else this.other(k);
@@ -123,6 +126,7 @@ export class Declarer extends Walker {
     }
     // Of a class in parts, one may be enough to say who may use it.
     t.isPattern ||= n.k.some((k) => k.t === 'attribute_list' && this.text(k).includes('InterpolatedStringHandler'));
+    t.isOnStack ||= /\bref\s+(partial\s+)?struct\s*$/.test(f.src.slice(n.s, id.s));
     t.access = accessOf(mods, t.access || (outer ? (outer.kind === 'interface' ? 'public' : 'private') : 'internal'));
     const part = { sym, file: f, at: id.s, inner: [], bases: [], ctx: null };
     part.ctx = { f, type: t, part, generic: params, up: ctx };
@@ -138,6 +142,7 @@ export class Declarer extends Walker {
     else if (list && isRecord)
       for (const p of this.params(list, part.ctx))
         this.add({ name: p.name, kind: 'field', type: p.type, at: n.s, access: 'public' });
+    if (list && kind !== 'delegate') for (const p of this.params(list, part.ctx)) (t.primary ||= new Map()).set(p.name, p.type);
     if (list && kind !== 'delegate') this.add({ name: '.ctor', kind: 'method', params: this.params(list, part.ctx), generic: [], type: () => selfOf(t), at: n.s, isMain: true, access: 'public' }); // prettier-ignore
     const { k: members } = field(n, 'body') || NOTHING;
     for (const m of members) this.member(m, t);
@@ -145,10 +150,55 @@ export class Declarer extends Walker {
     if (isRecord && !members.some((m) => this.isEquals(m, name))) this.add({ name: 'Equals', kind: 'method', params: [{ name: 'other', type: () => selfOf(t) }], type: () => simple('bool'), at: n.s, access: 'public' }).sym = sym; // prettier-ignore
     this.ctx = old;
   }
+  /** What is meant by the names in such a block, and what it adds to: { ctx, self }. */
+  blockOf(n) {
+    const { ctx } = this;
+    const generic = (child(n, 'type_parameter_list') || NOTHING).k.map((p) => this.text(field(p, 'name')));
+    const inner = { f: this.f, generic, limits: new Map(), up: ctx };
+    this.limits(n, inner, inner.limits);
+    const list = child(n, 'parameter_list');
+    const [self] = this.params(list, inner);
+    // extension(Shop): the one word is the type.
+    if (self && !field(list.k[0], 'type')) Object.assign(self, { type: this.lazy(field(list.k[0], 'name'), inner), name: '' });
+    return { ctx: inner, self: self && { ...self, isThis: true, isRef: false } };
+  }
+  /** Methods in it are extensions as any other: what they add to is their first parameter. */
+  extending(n, t) {
+    const { program, ctx } = this;
+    const { ctx: inner, self } = this.blockOf(n);
+    if (!self) return;
+    for (const m of (field(n, 'body') || NOTHING).k) {
+      const id = field(m, 'name');
+      if (!id || !/^(method|property)_declaration$/.test(m.t)) continue;
+      const name = this.text(id);
+      const mods = this.mods(m);
+      this.access = accessOf(mods, 'private');
+      const kind = m.t === 'method_declaration' ? 'method' : 'property';
+      const sym = program.table.def(this.f, name, kind, m, id, ctx.part.sym);
+      const isOfType = mods.has('static');
+      if (kind === 'property' || isOfType) {
+        const sign = kind === 'method' ? this.signature(m, inner) : { type: this.lazy(field(m, 'type'), inner), params: [], generic: [], limits: new Map() }; // prettier-ignore
+        const added = { name, kind, sym, ...sign, at: id.s, isStatic: isOfType, of: t, file: this.f, access: this.access, self: self.type, block: inner }; // prettier-ignore
+        this.show(added);
+        if (!program.values.has(name)) program.values.set(name, []);
+        program.values.get(name).push(added);
+        continue;
+      }
+      const sign = this.signature(m, inner);
+      const limits = Object.assign(new Map([...inner.limits, ...sign.limits]), join(inner.limits, sign.limits));
+      const added = { ...sign, params: [self, ...sign.params], generic: [...inner.generic, ...sign.generic], limits };
+      this.add({ name, kind, sym, ...added, at: id.s, isStatic: true, isExtension: true, isBlock: true, own: sign.generic.length }); // prettier-ignore
+    }
+  }
   isEquals(m, name) {
     if (m.t !== 'method_declaration' || this.text(field(m, 'name')) !== 'Equals') return false;
     const all = (field(m, 'parameters') || NOTHING).k.map((p) => this.text(field(p, 'type')).replace(/<.*|\?$/, ''));
     return all.length === 1 && all[0] === name;
+  }
+  /** [OverloadResolutionPriority(1)] */
+  priorityOf(m) {
+    const said = m.k.filter((k) => k.t === 'attribute_list').map((k) => /\bOverloadResolutionPriority(?:Attribute)?\s*\(\s*(-?\d+)/.exec(this.text(k))); // prettier-ignore
+    return Number(said.find(Boolean)?.[1] || 0);
   }
   /** where T : IShape */
   limits(n, ctx, into) {
@@ -156,6 +206,9 @@ export class Declarer extends Walker {
       const all = c.k.slice(1).map((k) => field(k, 'type')).filter(Boolean); // prettier-ignore
       if (c.k.some((k) => /^(struct|unmanaged)$/.test(this.text(k))))
         into.structs = (into.structs || new Set()).add(this.text(c.k[0]));
+      // mend() has taken that out, so it may stand after what the grammar takes for the end.
+      if (/^[^{};]*?,?\s*\ballows\s+ref\s+struct\b/.test(this.f.src.slice(c.s + 5, c.e + 60).split(/\bwhere\b/)[0]))
+        into.free = (into.free || new Set()).add(this.text(c.k[0]));
       if (c.k.some((k) => /^class\b/.test(this.text(k)))) into.classes = (into.classes || new Set()).add(this.text(c.k[0]));
       into.set(this.text(c.k[0]), () => all.map((k) => typeOf(this.program, k, ctx)).filter(Boolean));
     }
@@ -188,7 +241,11 @@ export class Declarer extends Walker {
           name: this.text(field(p, 'name')),
           type: this.lazy(type, ctx),
           isThis: mods.has('this'),
-          isRef: mods.has('ref') || mods.has('out'),
+          isRef: (mods.has('ref') && !mods.has('readonly')) || mods.has('out'),
+          isIn:
+            mods.has('in') ||
+            /\bin\s+$/.test(this.f.src.slice(Math.max(0, p.s - 5), p.s)) ||
+            (mods.has('ref') && mods.has('readonly')), // f(in x), f(ref x) and f(x)
         };
         last.isOptional = (this.text(p).includes('=') && p.k.at(-1).f !== 'name') || p.k.some((k) => k.t === 'attribute_list' && /\bOptional\b/.test(this.text(k))); // prettier-ignore
         last.isOpen = mods.has('params');
@@ -212,6 +269,7 @@ export class Declarer extends Walker {
   member(m, t) {
     const { ctx, f } = this;
     const { table } = this.program;
+    if (isBlock(this.f, m)) return void this.extending(m, t);
     if (TYPE.test(m.t)) return void this.type(m);
     const mods = this.mods(m);
     const id = field(m, 'name');
@@ -226,10 +284,10 @@ export class Declarer extends Walker {
       const made = { name: isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id), kind: 'method', sym: def('method'), ...sign };
       if (isStat && made.name === 'Main' && isEntry(this.text(field(m, 'returns') || field(m, 'type')), this.text(field(m, 'parameters')))) f.entry = true;
       const isPromise = mods.has('partial') && !field(m, 'body'); // and another part of the class keeps it
-      this.add({ ...made, at: id.s, isStatic: isStat, isPromise, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis) }); // prettier-ignore
+      this.add({ ...made, at: id.s, isStatic: isStat, isPromise, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis), priority: this.priorityOf(m) }); // prettier-ignore
     } else if (m.t === 'constructor_declaration') {
       if (mods.has('static')) this.show({ sym: def('constructor'), of: t, at: id.s, kind: 'method', params: [], generic: [] });
-      else this.add({ name: '.ctor', kind: 'method', sym: def('constructor'), ...this.signature(m, ctx), type: () => selfOf(t), at: id.s }); // prettier-ignore
+      else this.add({ name: '.ctor', kind: 'method', sym: def('constructor'), ...this.signature(m, ctx), type: () => selfOf(t), at: id.s, priority: this.priorityOf(m) }); // prettier-ignore
     } else if (m.t === 'property_declaration') {
       const isExplicit = child(m, 'explicit_interface_specifier');
       const type = this.lazy(field(m, 'type'), ctx);
@@ -251,11 +309,19 @@ export class Declarer extends Walker {
         const at = field(d, 'name');
         if (!at) continue;
         const sym = isFixed && m.t === 'field_declaration' ? def('const', m, at) : -1;
-        this.add({ name: this.text(at), kind: isFixed ? 'const' : 'field', sym, type, at: at.s, isStatic: isStat });
+        const said = mods.has('const') ? d.k.at(-1) : null;
+        const value = said?.t === 'integer_literal' ? Number(this.text(said).replaceAll('_', '')) : NaN;
+        this.add({ name: this.text(at), kind: isFixed ? 'const' : 'field', sym, type, at: at.s, isStatic: isStat, isLiteral: mods.has('const'), value: Number.isNaN(value) ? undefined : value }); // prettier-ignore
       }
     } else if (m.t === 'event_declaration' && id) this.add({ name: this.text(id), kind: 'field', type: this.lazy(field(m, 'type'), ctx), at: id.s }); // prettier-ignore
   }
 }
+
+/** What is known of type parameters in two places. */
+const join = (a, b) =>
+  Object.fromEntries(
+    ['structs', 'classes', 'free'].filter((k) => a[k] || b[k]).map((k) => [k, new Set([...(a[k] || []), ...(b[k] || [])])]),
+  );
 
 /** Is a static Main with this result and these parameters where a program starts? */
 const isEntry = (result, params) =>
