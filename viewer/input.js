@@ -368,7 +368,7 @@ export class Input {
       e.preventDefault();
       view.anchor = null;
       // The text goes on in the next column.
-      const turn = e.key.startsWith('Page') && view.turns.find((t) => t.isFoot === (e.key === 'PageDown'));
+      const turn = e.key.startsWith('Page') && view.turnFrom(e.key === 'PageDown');
       if (turn) return view.takeTurn(turn);
       view.cam.pan(...pan);
       view.redraw();

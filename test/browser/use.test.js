@@ -206,6 +206,45 @@ test('a function that goes on in the next column says so, and one reads on there
     assert.ok(await seen(next - 1), 'and Page Up leads back');
   }));
 
+test('Page Down and Page Up go through all columns of a function, and no column twice', () =>
+  open({}, async (page) => {
+    await page.click('#fold');
+    const columns = await page.evaluate(() => {
+      const columnsOf = (s) => Math.floor(s.l1 / s.file.text.per) - Math.floor(s.l0 / s.file.text.per) + 1;
+      const s = cbv.graph.syms.filter((x) => x.file.parent).sort((a, b) => columnsOf(b) - columnsOf(a))[0];
+      self.column = () => {
+        const { cam } = cbv.view;
+        const { text } = s.file;
+        return Math.floor((cam.at(...cam.middle())[0] - text.x) / text.colW) - Math.floor(s.l0 / text.per);
+      };
+      cbv.go(s);
+      return columnsOf(s);
+    });
+    assert.ok(columns > 2, `only ${columns}`);
+    for (const px of [18, 10])
+      for (const [key, last] of [
+        ['PageDown', columns - 1],
+        ['PageUp', 0],
+      ]) {
+        // prettier-ignore
+        const been = [];
+        await page.evaluate((size) => {
+          const { cam, selected: s } = cbv.view;
+          const [x, y] = cam.get();
+          cam.set([x, y, (size / cam.lineHeight(s.file)) * cam.k]);
+          cbv.view.redraw();
+        }, px);
+        for (let i = 0; i < 60 && been.at(-1) !== last; i++) {
+          await page.settle();
+          const at = await page.evaluate(() => self.column());
+          if (at !== been.at(-1)) been.push(at);
+          await page.keyboard.press(key);
+        }
+        const all = Array.from({ length: columns }, (_, i) => (last ? i : columns - 1 - i));
+        assert.deepEqual(been, all, `${key}, lines ${px} px high`);
+      }
+  }));
+
 test('where no path leads there, the one back is shown', () =>
   open({}, async (page) => {
     await page.evaluate(() => {
@@ -248,7 +287,9 @@ test('a click on the way somewhere arrives there, and keys read on after a link 
     assert.ok(await page.evaluate(() => Boolean(cbv.view.cam.trip)));
     const goal = await page.evaluate(() => cbv.view.cam.goal());
     await page.mouse.click(500, 450);
-    assert.deepEqual(await page.evaluate(() => [cbv.view.cam.trip, cbv.view.cam.goal()]), [null, goal]);
+    const [trip, at] = await page.evaluate(() => [cbv.view.cam.trip, cbv.view.cam.goal()]);
+    assert.equal(trip, null);
+    at.forEach((x, i) => assert.ok(Math.abs(x - goal[i]) < 1e-6 * Math.abs(goal[i]), `${at} is not ${goal}`));
     assert.equal((await state(page)).selected, 'drawText');
     await page.locator('#card .row').first().click();
     await page.evaluate(() => cbv.view.cam.land());

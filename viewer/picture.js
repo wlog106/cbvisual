@@ -56,9 +56,21 @@ function writeLine(app, g, width, top) {
     }
     right = from - 16;
   }
+  if (!$('legend').hidden) {
+    const title = $('legend-title').textContent;
+    const from = right - g.measureText(title).width;
+    if (from > width * 0.3) {
+      g.fillStyle = theme.mute;
+      g.fillText(title, from, y);
+      right = from - 16;
+    }
+  }
   const { commit } = app.graph.model;
   const place = app.pair ? null : app.view.selected || app.place;
-  const about = place && place !== app.root ? fileOf(place).path + (place.type === 'sym' ? `: ${titleOf(place)}` : '') : '';
+  const nameOf = (n) => (n.path ?? fileOf(n).path) + (n.type === 'sym' ? `: ${titleOf(n)}` : '');
+  const about = app.pair
+    ? [app.pair.from, app.pair.to].map((n) => (n === app.root ? app.graph.model.name : nameOf(n))).join(' → ')
+    : place && place !== app.root && nameOf(place);
   const parts = [about, commit].filter(Boolean).join(' · ');
   g.save();
   g.beginPath();

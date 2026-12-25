@@ -25,8 +25,12 @@ export function signature(s) {
   let first = s.l0;
   // [Fact], #[Test], @Override: what stands above a method is not what it is called with.
   while (first < s.line && /^\s*(#?\[|@\w)/.test(lines[first])) {
-    while (first < s.line && /^\s*#?\[/.test(lines[first]) && !/\]\s*(\/\/.*)?$/.test(lines[first])) first++;
-    first++;
+    let open = 0;
+    do {
+      const code = lines[first].replace(/"([^"\\]|\\.)*"|'([^'\\]|\\.)*'/g, '');
+      open += (code.match(/[([{]/g) || []).length - (code.match(/[)\]}]/g) || []).length;
+      first++;
+    } while (open > 0 && first < s.line);
   }
   for (let i = Math.min(first, s.line); i <= Math.min(s.l1, first + MAX_LINES); i++) {
     out.push(lines[i]);

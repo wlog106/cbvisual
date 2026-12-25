@@ -1850,6 +1850,23 @@ test('Go: a package that is imported for what it does at the start', () =>
     { 'main.go:4 "m/plugin"': 'plugin/p.go:3', 'main.go:5 "m/quiet"': null },
   ));
 
+test('Go: an import leads to the copy that is kept in vendor', () =>
+  check(
+    {
+      'svc/go.mod': 'module m\n',
+      'svc/main.go': 'package main\n\nimport "github.com/x/y"\n\nfunc main() { y.Go() }\n',
+      'svc/vendor/github.com/x/y/y.go': 'package y\n\nimport "github.com/x/z"\n\nfunc Go() { z.Run() }\n',
+      'svc/vendor/github.com/x/z/z.go': 'package z\n\nfunc Run() {}\n',
+      'other/go.mod': 'module n\n',
+      'other/main.go': 'package main\n\nimport "github.com/x/y"\n\nfunc main() { y.Go() }\n',
+    },
+    {
+      'svc/main.go:5 Go': 'svc/vendor/github.com/x/y/y.go:5',
+      'svc/vendor/github.com/x/y/y.go:5 Run': 'svc/vendor/github.com/x/z/z.go:3',
+      'other/main.go:5 Go': null,
+    },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

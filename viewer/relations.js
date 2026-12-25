@@ -1,6 +1,6 @@
 // What a node uses and is used by, at its own scale: folders are compared with other areas, files
 // with files, symbols with symbols. Pure functions over the graph; the panel and map both use them.
-import { CODE, TEST, fileOf, filesIn, holds, siblings, withMembers, within } from './graph.js';
+import { CLASS_NAME, CODE, TEST, fileOf, filesIn, holds, siblings, withMembers, within } from './graph.js';
 import { isFunction } from './symbols.js';
 
 /** Is this node on the map right now, or in a class of files that is switched off? */
@@ -9,19 +9,23 @@ export function isShown(n, root) {
 }
 
 /**
- * @returns {{ out: [node, count][], in: [node, count][], subs: node[], bases: node[], hidden: number[] }}
- * most used first; `hidden` counts users that are not on the map, by class of file */
+ * @returns {{ out: [node, count][], in: [node, count][], subs: node[], bases: node[], hidden: number[], away: number[] }}
+ * most used first; `hidden` counts users that are not on the map, `away` what it uses there, by class of file */
 export function relationsOf(graph, root, n) {
   const out = new Map();
   const inn = new Map();
-  const hidden = [new Set(), new Set(), new Set(), new Set()];
+  const [hidden, away] = [0, 0].map(() => CLASS_NAME.map(() => new Set()));
   const add = (m, node, count) => m.set(node, (m.get(node) || 0) + count);
 
   if (n.type === 'sym') {
     // A class or interface answers for its members too.
     const own = new Set(withMembers(n));
     for (const s of own) {
-      for (const [t, count] of s.out) if (!own.has(t) && isShown(t, root)) add(out, t, count);
+      for (const [t, count] of s.out) {
+        if (own.has(t)) continue;
+        if (isShown(t, root)) add(out, t, count);
+        else away[fileOf(t).cls].add(t);
+      }
       for (const [t, count] of s.in) {
         if (own.has(t)) continue;
         if (isShown(t, root)) add(inn, t, count);
@@ -31,6 +35,7 @@ export function relationsOf(graph, root, n) {
   } else if (n.type === 'file') {
     for (const [a, b, count] of graph.fileEdges) {
       if (a === n && b.parent) add(out, b, count);
+      else if (a === n) away[b.cls].add(b);
       if (b !== n) continue;
       if (a.parent) add(inn, a, count);
       else hidden[a.cls].add(a);
@@ -38,6 +43,7 @@ export function relationsOf(graph, root, n) {
   } else {
     for (const [a, b, count] of graph.fileEdges) {
       if (!a.parent && within(b, n) && !a.path.startsWith(`${n.path}/`)) hidden[a.cls].add(a);
+      if (!b.parent && within(a, n) && !b.path.startsWith(`${n.path}/`)) away[b.cls].add(b);
       if (!a.parent || !b.parent) continue;
       const from = within(a, n);
       const to = within(b, n);
@@ -48,7 +54,8 @@ export function relationsOf(graph, root, n) {
   const sorted = (m) => [...m].sort((a, b) => b[1] - a[1]);
   const whole = n.parts?.[0] || n;
   const kin = (list) => (list || []).filter((s) => isShown(s, root));
-  return { out: sorted(out), in: sorted(inn), subs: kin(whole.subs), bases: kin(whole.bases), hidden: hidden.map((s) => s.size) };
+  const [users, used] = [hidden, away].map((sets) => sets.map((s) => s.size));
+  return { out: sorted(out), in: sorted(inn), subs: kin(whole.subs), bases: kin(whole.bases), hidden: users, away: used };
 }
 
 /** The box that stands for a file when seen from folder n: its coloured area, or a sibling of n. */
@@ -183,6 +190,12 @@ export function librariesOf(n) {
     }
   }
   return [...total].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+}
+
+/** The files below a node that import this package, the ones that name it most first. */
+export function importersOf(n, name) {
+  const files = filesIn(n).filter((f) => f.cls !== TEST && f.ext[name]);
+  return files.sort((a, b) => b.ext[name] - a.ext[name] || a.id - b.id);
 }
 
 /** Where a program starts: what the repository itself says, then every main function. */

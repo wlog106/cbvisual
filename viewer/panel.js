@@ -8,6 +8,7 @@ import {
   between,
   entryPoints,
   isShown,
+  importersOf,
   librariesOf,
   mostLeanedOn,
   publicFace,
@@ -182,6 +183,7 @@ export class Panel {
       rel.hidden.map((k, c) => k > 0 && this.absent(k, c)),
       !rel.in.length && !rel.hidden.some(Boolean) && n.type === 'sym' && this.withoutUsers(n),
       this.usesOf(n, rel, make),
+      rel.away.map((k, c) => k > 0 && this.absent(k, c)),
     ];
   }
   /** How many more depend on it without naming it. */
@@ -246,7 +248,7 @@ export class Panel {
     };
     return h('div', { class: 'calls' }, list.map(make));
   }
-  /** Why some users are not on the map: their class is off, or only a part of the repository is shown. */
+  /** Why some of these are not on the map: their class is off, or only a part of the repository is shown. */
   absent(count, cls) {
     const { words, shown } = this.app;
     const kind = words[CLASS_NAME[cls]];
@@ -274,9 +276,30 @@ export class Panel {
       h(
         'div',
         { class: 'tags' },
-        names.map((s) => h('button', { title: this.app.words.whereUsed, onclick: () => this.app.finder.seek(`"${s}"`) }, s)),
+        names.map((s) =>
+          h(
+            'button',
+            { title: this.app.words.importedBy(s), 'aria-expanded': 'false', onclick: (e) => this.importers(n, s, e) },
+            s,
+          ),
+        ),
       ),
     ];
+  }
+  /** Below the packages: the files that import this one, or none of them if they were there already. */
+  importers(n, name, { currentTarget: tag }) {
+    const all = tag.parentElement;
+    const wasOpen = tag.getAttribute('aria-expanded') === 'true';
+    all.parentElement.querySelector('.importers')?.remove();
+    for (const other of all.children) other.setAttribute('aria-expanded', String(other === tag && !wasOpen));
+    if (wasOpen) return;
+    const files = importersOf(n, name).filter((f) => isShown(f, this.app.root));
+    const make = (f) => {
+      const at = f.src.indexOf(name);
+      const line = at < 0 ? 0 : f.src.slice(0, at).split('\n').length - 1;
+      return this.row(f, { note: f.dir, go: () => this.app.goLine(f, line) });
+    };
+    all.after(h('div', { class: 'importers' }, this.section(this.app.words.importedBy(name), files, make)));
   }
   /** What changed inside a node since the revision the map was compared with. */
   changes(n) {

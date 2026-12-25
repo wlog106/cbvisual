@@ -56,8 +56,9 @@ class GoAnalysis {
     this.table = table;
   }
   readImport(f, im) {
-    const dir = resolveImport(im.path, this.modules);
-    const target = dir === null ? null : this.dirPkg.get(dir);
+    const home = moduleOf(f.dir, this.modules)?.dir;
+    const dir = resolveImport(im.path, this.modules) ?? `${home ? `${home}/` : ''}vendor/${im.path}`;
+    const target = this.dirPkg.get(dir);
     const alias = im.alias || target?.name || guessName(im.path);
     if (im.alias === '.') {
       if (target) f.go.dot.push(target);
@@ -902,7 +903,7 @@ const HOST = /^(linux|amd64|unix|gc|cgo)$/;
 
 /** Which of several definitions of one name to show: what Linux would build, and program over tests. */
 function standing(f) {
-  f.go.standing ??= (builtOnLinux(f) ? 4 : 0) + [2, 0, 1, 0][f.cls];
+  f.go.standing ??= (builtOnLinux(f) ? 4 : 0) + [2, 0, 1, 0, 1][f.cls];
   return f.go.standing;
 }
 function builtOnLinux(f) {

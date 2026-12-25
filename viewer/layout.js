@@ -5,7 +5,7 @@ import { addTo, arrange, dirsIn, isProgram, linksOf } from './graph.js';
 
 export const LINE = 1.5; // line pitch of the code font, in em
 export const GLYPH = 0.6; // advance of one character, in em
-const CLASS_SCALE = [1, 0.4, 0.22, 0.35]; // area given to code, tests, generated, docs
+const CLASS_SCALE = [1, 0.4, 0.22, 0.35, 0.22]; // area given to code, tests, generated, docs, other people's code
 const THIN = 3.6; // a box this many times longer than wide is a sliver
 const WORLD = 800;
 const TAB = 4;

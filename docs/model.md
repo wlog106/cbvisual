@@ -12,7 +12,7 @@ Another program may read it. `src/model.js` writes it, `viewer/graph.js` reads i
   files: [{
     p: 'src/scan.js',       // path from the folder that was read
     l: 0,                   // index into langs
-    c: 0,                   // 0 code, 1 tests, 2 generated, 3 config and docs
+    c: 0,                   // 0 code, 1 tests, 2 generated, 3 config and docs, 4 other people's code kept here
     s: '...',               // the text, with \n at the ends of lines
     d: '...',               // one line on what it is for, if it says so
     e: 1,                   // a program starts here

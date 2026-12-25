@@ -1,9 +1,10 @@
 // The code graph: a tree (folders > files > symbols) plus counted references between files.
 
-export const CLASS_NAME = ['code', 'test', 'generated', 'docs'];
+export const CLASS_NAME = ['code', 'test', 'generated', 'docs', 'vendor'];
 export const CODE = 0;
 export const TEST = 1;
 export const GENERATED = 2;
+const VENDOR = 4; // written by others, and kept here
 
 const PAIR = 1 << 20; // two file ids packed into one map key
 
@@ -250,9 +251,9 @@ function countLines(s) {
   return n;
 }
 
-/** Code, written or generated, as opposed to tests and docs. */
+/** Code, whoever or whatever wrote it, as opposed to tests and docs. */
 export function isProgram(f) {
-  return f.cls === CODE || f.cls === GENERATED;
+  return f.cls === CODE || f.cls === GENERATED || f.cls === VENDOR;
 }
 
 export function fileOf(n) {

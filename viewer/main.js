@@ -28,7 +28,7 @@ class App {
     this.map = $('map');
     this.graph = new Graph(model);
     this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
-    this.shown = this.counts[CODE] ? [true, false, true, false] : [true, true, true, true];
+    this.shown = this.counts[CODE] ? [true, false, true, false, false] : CLASS_NAME.map(() => true);
     this.only = null; // name of the node that is shown alone with its neighbours
     this.related = new Map();
     this.showingChanges = Boolean(this.graph.changes);
@@ -378,8 +378,10 @@ class App {
       return;
     }
     // a..b is the path from a to b.
-    const [from, to] = place.split('..').map((x) => this.nodeAt(x) || this.folderOf(x));
-    if (from && to && place.split('..').length === 2) {
+    // Names may hold two dots too: app/[...slug]/page.js
+    for (const { index } of place.matchAll(/(?=\.\.)/g)) {
+      const [from, to] = [place.slice(0, index), place.slice(index + 2)].map((x) => x && (this.nodeAt(x) || this.folderOf(x)));
+      if (!from || !to) continue;
       $('missing').hidden = true;
       this.trace(from, to);
       return;

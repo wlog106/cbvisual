@@ -388,7 +388,7 @@ export class Marks {
       const x = Math.min(cam.sx(box.x + box.w), cam.w - cam.inset.r - 8) - w - 4;
       const y = isFoot ? cam.sy(box.y + box.h) - high - 3 : cam.sy(box.y) + 3;
       const isSeen = x >= Math.max(0, cam.sx(box.x)) && y >= cam.inset.t && y + high <= cam.h - 4;
-      if (isSeen) this.turns.push({ node: n, line, isFoot, text, x, y, w, h: high });
+      if (isSeen) this.turns.push({ node: n, line, isFoot, box, text, x, y, w, h: high });
     };
     for (let i = 0, next = n.l0; i + 1 < boxes.length; i++) {
       next = (Math.floor(next / n.file.text.per) + 1) * n.file.text.per;
@@ -403,6 +403,15 @@ export class Marks {
   takeTurn({ node: n, line, isFoot }) {
     const [box] = linesBox(n.file, line, isFoot ? n.l1 : line);
     this.fly(this.cam.fit(box, this.cam.k));
+  }
+  /** Where the column in the middle of the view goes on, or where it came from, if that end can be seen. */
+  turnFrom(isFoot) {
+    if (!this.turns.length) return null;
+    const [x] = this.cam.middle();
+    const { node: n } = this.turns[0];
+    const away = (b) => Math.abs(this.cam.sx(b.x + b.w / 2) - x);
+    const here = linesBox(n.file, n.l0, n.l1).reduce((a, b) => (away(b) < away(a) ? b : a));
+    return this.turns.find((t) => t.isFoot === isFoot && Math.abs(t.box.x - here.x) < here.w / 2) || null;
   }
   turnAt(px, py) {
     return this.turns.find((turn) => isOver(turn, px, py)) || null;

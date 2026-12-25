@@ -6,7 +6,7 @@ import { plainText } from './diff.js';
 import { matcher, patternsIn } from './patterns.js';
 import { isSecretPath, isSecretText } from './secrets.js';
 
-export const CLASS = { code: 0, test: 1, generated: 2, docs: 3 };
+export const CLASS = { code: 0, test: 1, generated: 2, docs: 3, vendor: 4 };
 
 const CODE_EXT = {
   go: 'go',
@@ -190,8 +190,8 @@ export function classify(p, src, isCode, homes = new Set()) {
   const vendor = /^(?:(.*?)\/)?vendor\//.exec(p);
   const isForeign = vendor ? !vendor[1] || homes.has(vendor[1]) : false;
   // com/google/thirdparty is a name that a Java package has
-  if (GENERATED_NAME.test(p) || isForeign || (VENDOR.test(p) && !p.endsWith('.java')) || (!PROSE.test(p) && saysGenerated(src)))
-    return CLASS.generated;
+  if (isForeign || (VENDOR.test(p) && !p.endsWith('.java'))) return CLASS.vendor;
+  if (GENERATED_NAME.test(p) || (!PROSE.test(p) && saysGenerated(src))) return CLASS.generated;
   if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test;
   return isCode && !TOOLING.test(p) ? CLASS.code : CLASS.docs;
 }

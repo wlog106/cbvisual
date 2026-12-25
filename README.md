@@ -40,7 +40,8 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
   things in it. Around a selected box, a small tag names what is too small for a name, or lies out of view: click it to
   go there.
 - **Size** follows the amount of code, but less than proportionally, so small packages stay visible.
-- **Colour** only tells neighbours apart, as on a political map. Grey means tests, generated code or docs.
+- **Colour** only tells neighbours apart, as on a political map. Grey means tests, docs, or code that is generated or
+  other people's. Tests, docs and third-party code are off at first: the switches are in the panel.
 - In a git checkout, **Colour** at the bottom (or the key `c`) can also show the history: when each file last changed, or
   in how many commits of the last year. The panel then lists the files that change most often.
 

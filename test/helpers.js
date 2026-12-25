@@ -150,7 +150,7 @@ class Till {
   ),
 };
 
-export function mapOf(model, { show = [true, false, true, false], ...options } = {}) {
+export function mapOf(model, { show = [true, false, true, false, true], ...options } = {}) {
   const graph = new Graph(model);
   const root = layout(graph.tree(show), options);
   return { graph, root };

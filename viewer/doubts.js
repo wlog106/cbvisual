@@ -29,7 +29,11 @@ export function circlesOf(graph, root) {
   return found.sort((a, b) => b.back / b.count - a.back / a.count || b.back - a.back);
 }
 
-const STARTS = /^(main|init|_?_\w+__|(test|benchmark|example|fuzz)(?![a-z]).*)$/i;
+const STARTS = /^(main|init|_?_\w+__|_repr_\w+_|(test|benchmark|example|fuzz)(?![a-z]).*)$/i;
+// Java's and C#'s own machinery looks for these by name.
+const AWAITED = /^((read|write)Object|readResolve|writeReplace|MoveNext|Deconstruct|GetEnumerator|GetAwaiter|Dispose)$/;
+const PLAIN = /^[\p{L}_$][\p{L}\p{N}_$]*$/u; // not `operator==`, `~Table` or "a-b"
+const BY_NAME = /\bthis\[[a-z]/; // this[n.type](n): which method that is stands nowhere
 const BESIDES = /(^|\/)(examples?|samples?|snippets?|docs?|benchmarks?|bench|metrics)\//i; // each is there to be read or run by itself
 const MARK = /^\s*(@\w|\[[A-Z]|#\[)/; // a decorator or an attribute: something finds it by that
 
@@ -46,21 +50,55 @@ export function namelessIn(graph, root) {
       s.kind === 'constructor'
     )
       return false;
-    return !s.in.length && !s.bases.length && !STARTS.test(s.name) && !isMarked(s);
+    return (
+      !s.in.length &&
+      !s.bases.length &&
+      !STARTS.test(s.name) &&
+      !AWAITED.test(s.name) &&
+      PLAIN.test(s.name) &&
+      !isMarked(s) &&
+      !isAsked(s)
+    );
   });
   const count = new Map(doubts.map((s) => [s.name, 0]));
   const written = new Map();
   for (const s of graph.syms) if (count.has(s.name)) written.set(s.name, (written.get(s.name) || 0) + 1);
-  const made = new Set(); // beginnings that names are put together from: 'clean_%s', f'visit_{kind}'
+  const [made, ends] = [new Set(), new Set()]; // beginnings that names are put together from: 'clean_%s', f'visit_{kind}'
   for (const f of graph.files) {
     const text = f.src || '';
     for (const [word] of text.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu)) if (count.has(word)) count.set(word, count.get(word) + 1);
     for (const [, start] of text.matchAll(/["'`]([A-Za-z]\w*?)(?:%|\$?\{|["'`]\s*(?:\+|\.\s*\$))/g)) made.add(start);
+    // C's preprocessor puts them together too: fast_##mode##_body
+    for (const [, start] of text.matchAll(/(\w+?)_?\s*##/g)) made.add(start).add(`${start}_`);
+    for (const [, end] of text.matchAll(/##\s*(\w+)/g)) ends.add(end);
   }
-  const isMade = (name) => [...name.matchAll(/(?<=[a-z\d])(?=[A-Z])|(?<=_)/g)].some((m) => made.has(name.slice(0, m.index)));
+  const isMade = (name) =>
+    [...name.matchAll(/(?<=[a-z\d])(?=[A-Z])|(?<=_)|(?=_)/g)].some(
+      (m) => made.has(name.slice(0, m.index)) || ends.has(name.slice(m.index)),
+    );
   return doubts
     .filter((s) => count.get(s.name) <= written.get(s.name) && !isMade(s.name))
     .sort((a, b) => b.l1 - b.l0 - (a.l1 - a.l0));
+}
+/** Is it there because somebody else's code asks for it, or finds it by its name? */
+function isAsked(s) {
+  if (s.up < 0 && s.file.lang !== 'rust') return false;
+  if (/^(javascript|typescript|tsx)$/.test(s.file.lang)) return BY_NAME.test(s.file.src);
+  if (s.file.lang !== 'rust') return false;
+  // impl Buf for Bytes: with a trait that is on the map, it would have an arrow to that.
+  const lines = s.file.src.split('\n', s.line + 1);
+  const depth = /^\s*/.exec(lines[s.line])[0].length;
+  for (let i = s.line - 1; i >= 0; i--) {
+    const head = /^(\s*)(unsafe\s+)?impl\b/.exec(lines[i]);
+    if (head && head[1].length < depth)
+      return /\sfor\s/.test(
+        lines
+          .slice(i, i + 4)
+          .join(' ')
+          .split('{')[0],
+      );
+  }
+  return false;
 }
 function isMarked(s) {
   const lines = s.file.src.split('\n', s.line + 1);

@@ -82,11 +82,31 @@ test('a path has an address, and Back leads from it', () =>
     await page.waitForFunction(() => cbv.view.selected?.path === 'viewer/theme.js');
   }));
 
-test('a third-party package leads to where it is named', () =>
+test('a third-party package leads to the files that import it, however short its name is', () =>
   open({}, async (page) => {
-    await page.locator('.tags button', { hasText: 'child_process' }).click();
-    await page.locator('#hits mark').first().waitFor();
-    assert.match(await page.innerText('#hits .row >> nth=0'), /child_process/);
+    const tags = page.locator('.tags button');
+    const names = await tags.allInnerTexts();
+    const short = names.reduce((a, b) => (b.length < a.length ? b : a));
+    for (const name of [names[0], short]) {
+      await page.getByRole('button', { name, exact: true }).click();
+      assert.match(await page.innerText('.importers h2'), new RegExp(`^Files that import ${name.replace(/[^\\w ]/g, '.')}`, 'i'));
+      assert.ok((await page.locator('.importers .row').count()) > 0);
+    }
+    assert.equal(await page.locator('.importers').count(), 1);
+    await page.locator('.importers .row').first().click();
+    await page.waitForFunction(() => cbv.view.selected?.type === 'file');
+    const text = await page.evaluate(() => cbv.view.mark.file.src.split('\n')[cbv.view.mark.line]);
+    assert.ok(text.includes(short), text);
+  }));
+
+test('a path from a file with two dots in its name has an address too', () =>
+  open({}, async (page) => {
+    const ends = await page.evaluate(() => {
+      cbv.graph.files.find((f) => f.path === 'viewer/main.js').path = 'app/[...slug]/page.js';
+      cbv.visit('app/[...slug]/page.js..viewer/theme.js');
+      return [cbv.pair?.from.name, cbv.pair?.to.name];
+    });
+    assert.deepEqual(ends, ['main.js', 'theme.js']);
   }));
 
 test('while zooming in with the wheel, the panel is about what is under the pointer', () =>

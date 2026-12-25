@@ -5,7 +5,7 @@ import { LEAST_TEXT, search, searchText } from './search.js';
 
 const FEW = 6; // names or lines, where there are both
 const MANY = { names: 40, lines: 30 };
-const ALL = 400; // once asked for more
+const STEP = 400; // rows, each time one asks for more
 
 export class Finder {
   constructor(app) {
@@ -16,9 +16,9 @@ export class Finder {
     this.rows = []; // one for each of them
     this.current = 0;
     this.from = null; // set while choosing where a path should lead
-    this.wide = {}; // which of names and lines are shown at length
+    this.wide = { names: 0, lines: 0 }; // how many were asked for
     this.input.addEventListener('input', () => {
-      this.wide = {};
+      this.wide = { names: 0, lines: 0 };
       this.update();
     });
     this.input.addEventListener('focus', () => this.update());
@@ -30,12 +30,6 @@ export class Finder {
   open() {
     this.input.focus();
     this.input.select();
-  }
-  /** Search for this, as if somebody had typed it. */
-  seek(text) {
-    this.leave();
-    this.input.value = text;
-    this.input.focus();
   }
   /** Ask where a path from this node should lead. The answer may also be a click on the map. */
   askTarget(from) {
@@ -88,19 +82,19 @@ export class Finder {
     }
     const { words } = app;
     const query = this.input.value;
-    const names = query.trim().startsWith('"') ? [] : search(app.graph, app.root, query, ALL);
+    const names = query.trim().startsWith('"') ? [] : search(app.graph, app.root, query, Infinity);
     const isLoose = names[0]?.isLoose;
     // A path leads to a thing and not to a line.
     const text = this.from
       ? { hits: [], lines: 0 }
-      : searchText(app.graph, query, this.wide.lines ? ALL : names.length && !isLoose ? FEW : MANY.lines);
+      : searchText(app.graph, query, this.wide.lines || (names.length && !isLoose ? FEW : MANY.lines));
     const more = (kind, count, say) => ({ more: kind, text: say(count) });
     let ofNames = names;
-    const few = text.hits.length ? FEW : MANY.names;
-    if (!this.wide.names && names.length > few + 2)
+    const few = this.wide.names || (text.hits.length ? FEW : MANY.names);
+    if (names.length > few + 2)
       ofNames = [...names.slice(0, few), ...(isLoose ? [] : [more('names', names.length - few, words.moreNames)])];
     const rest = text.lines - text.hits.length;
-    const ofText = rest && !this.wide.lines ? [...text.hits, more('lines', rest, words.moreLines)] : text.hits;
+    const ofText = rest ? [...text.hits, more('lines', rest, words.moreLines)] : text.hits;
     const title = text.hits.length > 0 && this.title(words.inText(text.lines, text.files, text.isAll));
     const similar = isLoose && this.title(words.similar(query.trim()));
     // Names that only have the same letters in them come last.
@@ -175,7 +169,7 @@ export class Finder {
   choose(i) {
     const hit = this.hits[i];
     if (hit?.more) {
-      this.wide[hit.more] = true;
+      this.wide[hit.more] += STEP;
       this.update(i);
     } else if (hit) this.take(hit.node, hit.line);
   }

@@ -8,7 +8,7 @@ import { Camera, zoomPath } from '../viewer/camera.js';
 import { docOf, signature } from '../viewer/excerpt.js';
 import { titleOf } from '../viewer/symbols.js';
 import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
-import { namesOf, tailsOf } from '../viewer/graph.js';
+import { CLASS_NAME, namesOf, tailsOf } from '../viewer/graph.js';
 import { clip, clipInside, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { circlesOf, namelessIn } from '../viewer/doubts.js';
@@ -353,6 +353,13 @@ test('folders in a circle, and functions that nothing names', () =>
       'a/one.py': 'from b.two import two\n\ndef one():\n    return two() + two()\n\ndef lonely():\n    x = 1\n    return x\n',
       'b/two.py':
         'def two():\n    from a.one import one\n    return one\n\ndef clean_name():\n    return getattr(1, "clean_%s" % "name")\n\ndef said():\n    return 1\n\n@app.route("/")\ndef routed():\n    return 1\n',
+      'c/m.c':
+        '#define RUN(m) step_##m##_body()\nint step_fast_body(void) {\n  return 1;\n}\nint quite_alone(void) {\n  return 2;\n}\n',
+      'c/r.rs':
+        'struct A;\nimpl Read for A {\n    fn read_all(&self) {\n        let x = 1;\n    }\n}\nimpl A {\n    fn forgotten(&self) {\n        let x = 1;\n    }\n}\n',
+      'c/w.js': 'export class W {\n  walk(n) {\n    return this[n.t](n);\n  }\n  if_statement(n) {\n    return n;\n  }\n}\n',
+      'c/D.cs':
+        'class D {\n  public void Deconstruct(out int a)\n  {\n    a = 1;\n  }\n  public static D operator +(D a, D b)\n  {\n    return a;\n  }\n}\n',
       'examples/x.py': 'def shown():\n    x = 1\n    return x\n',
       'tests/test_x.py': 'def test_it():\n    run("said")\n',
     },
@@ -365,8 +372,10 @@ test('folders in a circle, and functions that nothing names', () =>
       );
       assert.ok(circles[0][2] <= circles[0][3], 'the weaker way comes first');
       assert.deepEqual(
-        namelessIn(graph, root).map((s) => s.name),
-        ['lonely'],
+        namelessIn(graph, root)
+          .map((s) => s.name)
+          .sort(),
+        ['forgotten', 'lonely', 'quite_alone'],
       );
     },
   ));
@@ -577,5 +586,34 @@ test('a path runs through functions, across interfaces, and is the shortest ther
       assert.equal(mentionOf(get('main'), get('start')), 5);
       assert.equal(mentionOf(get('start'), get('Run')), 9);
       assert.equal(mentionOf(get('alone'), get('Run')), null);
+    },
+  ));
+
+test('third-party code is off at first, and the panel counts what is used there', () =>
+  withProject(
+    {
+      'go.mod': 'module m\n',
+      'main.go': 'package main\n\nimport "github.com/x/y"\n\nfunc main() { y.Go() }\n',
+      'vendor/github.com/x/y/y.go': 'package y\n\nfunc Go() {}\n',
+      'vendor/github.com/x/y/z.go': 'package y\n\nfunc also() { Go() }\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir), { show: [true, false, true, false, false] });
+      const main = graph.syms.find((s) => s.name === 'main');
+      const at = CLASS_NAME.indexOf('vendor');
+      assert.equal(relationsOf(graph, root, main).away[at], 1);
+      assert.equal(relationsOf(graph, root, main.file).away[at], 1);
+      assert.equal(relationsOf(graph, root, main).hidden[at], 0);
+      const go = graph.syms.find((s) => s.name === 'Go');
+      assert.equal(relationsOf(graph, root, go).hidden[at], 1);
+    },
+  ));
+
+test('the signature of a Python function begins after its decorators, however long they are', () =>
+  withProject(
+    { 'a.py': '@mark(\n    ("a", ")"),\n    [1,\n     2],\n)\n@plain\ndef f(a,\n      b):\n    return a\n' },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      assert.equal(signature(graph.syms.find((s) => s.name === 'f')), 'def f(a,\n      b):');
     },
   ));

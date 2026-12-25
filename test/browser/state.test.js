@@ -462,8 +462,9 @@ test('the numbers in the panel are those of the model', () =>
         if (!on(i)) return;
         const other = refs.filter((r) => r.uf !== r.tf);
         const users = new Set(other.filter((r) => r.tf === i).map((r) => r.uf));
-        const used = new Set(other.filter((r) => r.uf === i && on(r.tf)).map((r) => r.tf));
-        const want = [[...users].filter(on).length, used.size, [...users].filter((u) => !on(u)).length].join();
+        const used = new Set(other.filter((r) => r.uf === i).map((r) => r.tf));
+        const off = [...users, ...used].filter((u) => !on(u)).length;
+        const want = [[...users].filter(on).length, [...used].filter(on).length, off].join();
         const got = read(cbv.graph.files[i]);
         if (got !== want) out.push([f.p, got, want]);
       });
@@ -473,9 +474,9 @@ test('the numbers in the panel are those of the model', () =>
         model.syms.p.forEach((p, j) => p === i && own.add(j));
         const key = (s, f) => (s >= 0 ? s : `file ${f}`);
         const users = new Map(refs.filter((r) => own.has(r.ts) && !own.has(r.us)).map((r) => [key(r.us, r.uf), r.uf]));
-        const used = new Set(refs.filter((r) => own.has(r.us) && !own.has(r.ts) && on(r.tf)).map((r) => key(r.ts, r.tf)));
-        const seen = [...users.values()].filter(on).length;
-        const want = [seen, used.size, users.size - seen].join();
+        const used = new Map(refs.filter((r) => own.has(r.us) && !own.has(r.ts)).map((r) => [key(r.ts, r.tf), r.tf]));
+        const [seen, met] = [users, used].map((m) => [...m.values()].filter(on).length);
+        const want = [seen, met, users.size - seen + used.size - met].join();
         const got = read(cbv.graph.syms[i]);
         if (got !== want) out.push([name, got, want]);
       });
