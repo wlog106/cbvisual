@@ -9,6 +9,8 @@ What one notices when using it. Every commit says more.
 - **What is in here**: folders say what their parts are for. Where no path leads from one thing to another, the panel names
   the function that sets both going.
 - The panel says **how far a change reaches**: how many depend on a thing through others.
+- **Worth a look**: folders that use each other, and functions whose name stands nowhere else.
+- **Save a picture** of what is on the map (`p`).
 - A small key explains the arrows and frames that are on the map. Colours by last change and by number of commits.
 - C# and PHP, beside Go, TypeScript, JavaScript, Python, Rust, Java, C, C++ and shell scripts.
 - A map says when it holds what looks like a key, and when git would take it in. Files with secrets are left out.

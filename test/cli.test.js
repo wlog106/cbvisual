@@ -96,6 +96,12 @@ test('says when a map holds a key, and when git would take the map in', () => {
     spawnSync('git', ['-C', dir, 'add', 'code']);
     assert.match(run(dir, 'code').out, /git would take it in here/);
     assert.match(run(dir, 'code', '--site', 'site').out, /git would take it in here/);
+    // What is written through a link lands where that leads.
+    fs.writeFileSync(path.join(dir, 'there.html'), '');
+    const link = path.join(os.tmpdir(), `cbvisual-link-${process.pid}.html`);
+    fs.symlinkSync(path.join(dir, 'there.html'), link);
+    assert.match(run(dir, 'code', '--force', '-o', link).out, /git would take it in here/);
+    fs.rmSync(link);
     fs.writeFileSync(path.join(dir, '.gitignore'), '*.map.html\nsite/\n');
     assert.doesNotMatch(run(dir, 'code').out, /git would take/);
     assert.doesNotMatch(run(dir, 'code', '--site', 'site').out, /git would take/);

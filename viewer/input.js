@@ -1,4 +1,5 @@
 // Pointer, wheel and keyboard on the map, and the tip that follows the pointer.
+import { savePicture } from './picture.js';
 import { $, h } from './dom.js';
 import { docOf, signature } from './excerpt.js';
 import { fileOf, within } from './graph.js';
@@ -339,6 +340,7 @@ export class Input {
     if (e.key === 'Escape' && e.target.closest?.('#info')) return app.keys.toMap();
     if (e.key.toLowerCase() === 'm') return app.minimap.toggle();
     if (e.key.toLowerCase() === 'c') return app.nextColour();
+    if (e.key.toLowerCase() === 'p') return savePicture(app);
     const page = view.cam.h * 0.7;
     const pan = {
       ArrowLeft: [90, 0],

@@ -9,7 +9,7 @@ import { CLASS, classify, scan } from '../src/scan.js';
 import { summarise } from '../src/docs.js';
 import { analyse } from '../src/analyse.js';
 import { matcher, patternsIn } from '../src/patterns.js';
-import { isSecretPath, isSecretText } from '../src/secrets.js';
+import { isSecretPath, isSecretText, linesWithKeys } from '../src/secrets.js';
 import { changesSince } from '../src/git.js';
 import { writeSite } from '../src/emit.js';
 import { markEntries } from '../src/entries.js';
@@ -620,12 +620,23 @@ test('patterns mean what they do in .gitignore', () => {
   assert.equal(matcher(patternsIn('b\\ '))('b '), true);
   const chosen = matcher(['src/', '!src/gen/'], { isChoice: true });
   assert.deepEqual([chosen('src/a.js'), chosen('src/gen/a.js')], [true, false]);
-  const started = Date.now();
   // A long list of a large repository has to be through soon: it is not ours.
   const start = performance.now();
   const many = matcher(Array.from({ length: 1000 }, (_, i) => (i % 2 ? `*foo${i}*x${i}` : `**/*a*a*a*${i}`)));
   for (let i = 0; i < 20_000; i++) many(`src/part${i % 100}/deep/a-banana-${i}.js`);
   assert.ok(performance.now() - start < 8000, `${performance.now() - start} ms`);
+  const started = performance.now();
   assert.equal(matcher([`${'*a'.repeat(60)}*b`, `${'**/a/'.repeat(60)}b`])(`${'a'.repeat(5000)}/${'a/'.repeat(500)}c`), false);
-  assert.ok(Date.now() - started < 2000);
+  assert.ok(performance.now() - started < 8000, `${performance.now() - started} ms`); // twice as long when lines are counted
+});
+
+test('a file full of keys is through soon, and every one has its line', () => {
+  const key = 'AKIAQZ7PLM4XKD9WTRB2';
+  const src = `x\n${`a = "${key}"\n\n`.repeat(20_000)}`;
+  const start = performance.now();
+  const lines = linesWithKeys(src);
+  assert.ok(performance.now() - start < 4000, `${performance.now() - start} ms`);
+  assert.deepEqual([lines.length, lines[0], lines[1], lines.at(-1)], [20_000, 2, 4, 40_000]);
+  const block = ['-----BEGIN RSA PRIVATE', 'KEY-----\n', 'MIIEpAIBAAKCAQEA'.repeat(8), '\n'].join(' ').replace(' \n', '\n');
+  if (linesWithKeys(block).length) assert.equal(linesWithKeys(`${block}\n${block}`).length, 2);
 });

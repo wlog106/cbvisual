@@ -1,10 +1,11 @@
 // The search box and its list.
 import { $, h } from './dom.js';
 import { isShown } from './relations.js';
-import { search, searchText } from './search.js';
+import { LEAST_TEXT, search, searchText } from './search.js';
 
-const FEW_LINES = 6; // where names were found too
-const MANY_LINES = 30;
+const FEW = 6; // names or lines, where there are both
+const MANY = { names: 40, lines: 30 };
+const ALL = 400; // once asked for more
 
 export class Finder {
   constructor(app) {
@@ -15,7 +16,11 @@ export class Finder {
     this.rows = []; // one for each of them
     this.current = 0;
     this.from = null; // set while choosing where a path should lead
-    this.input.addEventListener('input', () => this.update());
+    this.wide = {}; // which of names and lines are shown at length
+    this.input.addEventListener('input', () => {
+      this.wide = {};
+      this.update();
+    });
     this.input.addEventListener('focus', () => this.update());
     this.input.addEventListener('blur', () => this.close());
     this.input.addEventListener('keydown', (e) => this.key(e));
@@ -77,19 +82,29 @@ export class Finder {
     }
     const { words } = app;
     const query = this.input.value;
-    const names = query.trim().startsWith('"') ? [] : search(app.graph, app.root, query);
+    const names = query.trim().startsWith('"') ? [] : search(app.graph, app.root, query, ALL);
     const isLoose = names[0]?.isLoose;
     // A path leads to a thing and not to a line.
-    const text = this.from ? { hits: [] } : searchText(app.graph, query, names.length && !isLoose ? FEW_LINES : MANY_LINES);
-    if (isLoose && text.hits.length) names.length = Math.min(names.length, FEW_LINES);
+    const text = this.from
+      ? { hits: [], lines: 0 }
+      : searchText(app.graph, query, this.wide.lines ? ALL : names.length && !isLoose ? FEW : MANY.lines);
+    const more = (kind, count, say) => ({ more: kind, text: say(count) });
+    let ofNames = names;
+    const few = text.hits.length ? FEW : MANY.names;
+    if (!this.wide.names && names.length > few + 2)
+      ofNames = [...names.slice(0, few), ...(isLoose ? [] : [more('names', names.length - few, words.moreNames)])];
+    const rest = text.lines - text.hits.length;
+    const ofText = rest && !this.wide.lines ? [...text.hits, more('lines', rest, words.moreLines)] : text.hits;
     const title = text.hits.length > 0 && this.title(words.inText(text.lines, text.files, text.isAll));
     const similar = isLoose && this.title(words.similar(query.trim()));
     // Names that only have the same letters in them come last.
-    this.hits = isLoose ? [...text.hits, ...names] : [...names, ...text.hits];
-    this.rows = this.hits.map((hit, i) => (hit.hit ? this.lineRow(hit, i) : this.nameRow(hit, i)));
-    const [ofNames, ofText] = [names, text.hits].map((list) => list.map((hit) => this.rows[this.hits.indexOf(hit)]));
-    const none = h('div', { class: 'none', role: 'option', 'aria-disabled': 'true' }, words.noHits);
-    const all = isLoose ? [title, ...ofText, similar, ...ofNames] : [...ofNames, title, ...ofText];
+    this.hits = isLoose ? [...ofText, ...ofNames] : [...ofNames, ...ofText];
+    this.rows = this.hits.map((hit, i) => this.rowOf(hit, i));
+    const isShort = !this.from && query.trim().replace(/"/g, '').length < LEAST_TEXT;
+    const none = h('div', { class: 'none', role: 'option', 'aria-disabled': 'true' }, isShort ? words.shortQuery : words.noHits);
+    const at = isLoose ? ofText.length : ofNames.length;
+    const [above, below] = [this.rows.slice(0, at), this.rows.slice(at)];
+    const all = isLoose ? [title, ...above, similar, ...below] : [...above, title, ...below];
     this.list.replaceChildren(...(this.rows.length ? all.filter(Boolean) : [none]));
     this.list.hidden = false;
     this.list.scrollTop = 0;
@@ -111,6 +126,10 @@ export class Finder {
       },
       ...parts,
     );
+  }
+  rowOf(hit, i) {
+    if (hit.more) return this.asRow(i, h('i', {}), h('em', {}, hit.text));
+    return hit.hit ? this.lineRow(hit, i) : this.nameRow(hit, i);
   }
   lineRow({ node, line, before, hit, after }, i) {
     const code = h('code', {}, before, h('mark', {}, hit), after);
@@ -149,7 +168,10 @@ export class Finder {
   }
   choose(i) {
     const hit = this.hits[i];
-    if (hit) this.take(hit.node, hit.line);
+    if (hit?.more) {
+      this.wide[hit.more] = true;
+      this.update(i);
+    } else if (hit) this.take(hit.node, hit.line);
   }
   /** A node was picked, from the list or on the map. */
   take(n, line = null) {

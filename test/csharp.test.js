@@ -6,6 +6,7 @@ import { analyse, arrowsOf } from '../src/analyse.js';
 import { summarise } from '../src/docs.js';
 import { markEntries } from '../src/entries.js';
 import { choose, symbolsFor } from '../src/lang/csharp-if.js';
+import { codeOf, lex } from '../src/lang/csharp-lex.js';
 import { mend } from '../src/lang/csharp-mend.js';
 import { fitsPath } from '../src/patterns.js';
 import { CLASS, classify } from '../src/scan.js';
@@ -16,6 +17,32 @@ import { compared, programs } from '../tools/accuracy/cases.js';
 
 const project = (inside = '') =>
   `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup>${inside}</ItemGroup></Project>\n`;
+
+test('C#: what follows the : in a hole is text, whatever it looks like', () => {
+  const holes = [
+    String.raw`$"{ts:h\"h \"m}"`,
+    '$"{d:dd//MM}"',
+    '$"{x:0 /* units}"',
+    '$@"{ts:h""h}"',
+    '$"{(a ? b : c):0.0}"',
+    '$"{global::A.B}"',
+  ];
+  for (const hole of holes) {
+    const src = `class P { string s = ${hole}; // }\n#if NOPE\n  int no;\n#else\n  int yes;\n#endif\n}`;
+    const code = codeOf(src);
+    assert.equal(code.length, src.length, hole);
+    assert.ok(code.includes('; ') && !code.includes('//') && !code.includes('units'), code);
+    const seen = [];
+    lex(src, 0, { directive: (at) => void seen.push(src.slice(at, at + 4)) });
+    assert.deepEqual(seen, ['#if ', '#els', '#end'], hole);
+  }
+});
+
+test('C#: a file made to take long does not', () => {
+  const start = performance.now();
+  for (const bad of ['$', '@', 'extension(', '{*(a*)b', '$"{', '$"{a:', "'"]) mend(bad.repeat(200_000 / bad.length));
+  assert.ok(performance.now() - start < 8000, `${performance.now() - start} ms`);
+});
 
 test('c#: names go by namespace and not by file', () =>
   check(

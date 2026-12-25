@@ -161,7 +161,8 @@ const KEY = {
   lesser: 'the weaker of two directions',
   out: 'it uses',
   in: 'uses it',
-  kin: 'extends',
+  'kin out': 'it extends',
+  'kin in': 'extends it',
 };
 /** The rows of the key, and what they should be by the colours and dashes that are really drawn. */
 const keyOf = async (page) => {
@@ -176,7 +177,7 @@ const keyOf = async (page) => {
     for (const a of view.arrows) {
       const own = a.color === theme.out ? 'out' : a.color === theme.in ? 'in' : 'use';
       if (cbv.pair) should.add(a.dashed ? 'implemented by' : 'uses');
-      else should.add(words[!a.dashed ? own : own === 'use' ? 'lesser' : 'kin']);
+      else should.add(words[!a.dashed ? own : own === 'use' ? 'lesser' : `kin ${own}`]);
     }
     const frames = [...box.querySelectorAll('.frame')].map((e) => e.style.color);
     return { rows: rows.sort(), should: [...should].sort(), frames: frames.length, isAbove: box.classList.contains('above') };
@@ -226,7 +227,7 @@ for (const size of ['desktop', 'laptop'])
       await page.mouse.move(...spot);
       await page.waitForTimeout(200);
       await check('what the pointer rests on');
-      for (const text of ['uses', 'it uses', 'uses it', 'extends']) assert.ok(seen.has(text), `${text} was never needed`);
+      for (const text of ['uses', 'it uses', 'uses it', 'it extends']) assert.ok(seen.has(text), `${text} was never needed`);
       await page.evaluate(() => cbv.setColour('age'));
       await pick('viewer/heat.js');
       await check('with colours by history');
@@ -238,3 +239,30 @@ for (const size of ['desktop', 'laptop'])
       });
       assert.deepEqual(covers, []);
     }));
+
+test('p saves what is on the map as a picture, with a line that says what it is, and leaves the page as it was', () =>
+  open({ colorScheme: 'dark' }, async (page) => {
+    await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/calls.js')));
+    await page.settle();
+    const state = () => page.evaluate(() => [cbv.map.width, cbv.view.dpr, cbv.view.canvas === cbv.map, cbv.view.arrows.length]);
+    const before = await state();
+    for (const how of [() => page.keyboard.press('p'), () => page.click('#picture')]) {
+      const [file] = await Promise.all([page.waitForEvent('download'), how()]);
+      assert.match(file.suggestedFilename(), /^cbvisual.*\.png$/);
+      const bytes = fs.readFileSync(await file.path());
+      assert.equal(bytes.toString('latin1', 1, 4), 'PNG');
+      const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+      const [w, h] = await page.evaluate(() => [Math.round(cbv.view.cam.w - cbv.covered), Math.round(cbv.view.cam.h)]);
+      assert.deepEqual([width, height], [w * 2, (h + 40) * 2]);
+    }
+    await page.settle();
+    assert.deepEqual(await state(), before);
+  }));
+
+test('the overview names folders in a circle and, when asked, what nothing names', () =>
+  open({}, async (page) => {
+    const ask = page.getByText('Find functions that nothing names');
+    await ask.click();
+    assert.equal(await ask.count(), 0);
+    assert.match(await page.innerText('#card'), /Named nowhere else|Every function is named somewhere/);
+  }));

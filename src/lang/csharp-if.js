@@ -96,20 +96,29 @@ export function reachOf(files) {
 }
 
 const normal = (p) => path.posix.normalize(p).replace(/^\.\/?/, '');
+const MOST_PATTERNS = 300; // with a * in them; of plain names there may be thousands
+/** A test for paths by a list of patterns. */
+function listed(patterns) {
+  const isPlain = (p) => !/[*?]/.test(p);
+  const names = new Set(patterns.filter(isPlain).map((p) => p.toLowerCase()));
+  const tests = [...new Set(patterns.filter((p) => !isPlain(p)))].slice(0, MOST_PATTERNS).map(fitsPath);
+  return (p) => names.has(p.toLowerCase()) || tests.some((is) => is(p));
+}
 /** (folder of a project, all files) -> those that it takes from other folders, and those of its own that it leaves out. */
 export function sharedIn(files, dir, paths) {
   const [added, left] = [new Set(), new Set()];
   for (const f of madeOf(files, dir))
     for (const { Include, Remove, Exclude } of items(f.src, 'Compile')) {
       const said = (list) =>
-        (list || '').split(';').flatMap((pattern) => {
-          const isHere = pattern.includes('$(MSBuildThisFileDirectory)');
-          const target = pattern.replaceAll('\\', '/').replace('$(MSBuildThisFileDirectory)', './').trim();
-          return !target || target.includes('$(') ? [] : [fitsPath(normal(path.posix.join(isHere ? f.dir : dir, target)))];
-        });
+        listed(
+          (list || '').split(';').flatMap((pattern) => {
+            const isHere = pattern.includes('$(MSBuildThisFileDirectory)');
+            const target = pattern.replaceAll('\\', '/').replace('$(MSBuildThisFileDirectory)', './').trim();
+            return !target || target.includes('$(') ? [] : [normal(path.posix.join(isHere ? f.dir : dir, target))];
+          }),
+        );
       const [yes, no] = [said(Include || Remove), said(Exclude)];
-      if (yes.length)
-        for (const p of paths) if (yes.some((is) => is(p)) && !no.some((is) => is(p))) (Include ? added : left).add(p);
+      if (Include || Remove) for (const p of paths) if (yes(p) && !no(p)) (Include ? added : left).add(p);
     }
   return { added, left };
 }

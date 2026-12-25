@@ -71,9 +71,9 @@ export function search(graph, root, query, limit = 40) {
     .map((node) => ({ node, line: line - 1, isLoose }));
 }
 
-const LEAST_TEXT = 3; // letters: less than that is everywhere
+export const LEAST_TEXT = 3; // letters: less than that is everywhere
 const MOST = 5000; // lines, after which nobody counts
-const AROUND = 40; // letters shown before a hit
+const AROUND = 24; // letters shown before a hit
 
 /**
  * Lines that hold the query, whatever its capitals: code first, then the order of the files. "In quotes" means only this.

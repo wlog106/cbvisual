@@ -3,6 +3,7 @@
 
 const CHARACTER = /'(?:\\[^\n]?[^'\n]*|[^'\\\n])'/y;
 const QUOTES = /[$@]*"+/y;
+const SIGNS = /[$@]*/y;
 const RUN = /"+/y;
 const BRACES = /\{+/y;
 const at = (re, src, i) => {
@@ -43,12 +44,22 @@ export function lex(src, from, told) {
       else if (c === '"' || c === '$' || c === '@') {
         const start = at(QUOTES, src, i);
         if (start) i = text(src, i, start, open, told);
-        else i++;
-      } else if (hole && c === '{') {
-        hole.depth++;
+        else i += at(SIGNS, src, i).length; // all of them: a file may be full of these
+      } else if (hole && (c === '{' || c === '(' || c === '[')) {
+        hole.inside.push(c);
         i++;
-      } else if (hole && c === '}' && hole.depth) {
-        hole.depth--;
+      } else if (hole && c === ':' && !hole.inside.length) {
+        if (next === ':') i += 2;
+        else {
+          const end = formatEnd(src, i + 1, hole);
+          if (end > i + 1) told.text?.(i + 1, end);
+          i = end;
+        }
+      } else if (hole && (c === ')' || c === ']')) {
+        if (hole.inside.at(-1) !== '{') hole.inside.pop();
+        i++;
+      } else if (hole && c === '}' && hole.inside.includes('{')) {
+        hole.inside.length = hole.inside.lastIndexOf('{');
         i++;
       } else if (hole && c === '}') {
         open.pop();
@@ -57,6 +68,19 @@ export function lex(src, from, told) {
     }
   }
   return i;
+}
+/** $"{at:h\"h \"m}": where what follows the : ends. It is text, whatever it looks like. */
+function formatEnd(src, from, { isWhole, quotes }) {
+  let i = from;
+  while (i < src.length && src[i] !== '}') {
+    if (src[i] === '\n' && !isWhole && !quotes) return i;
+    if (src[i] === '"' && !quotes) {
+      if (!isWhole || src[i + 1] !== '"') return i; // it was never closed
+      i++;
+    } else if (src[i] === '\\' && !isWhole && !quotes) i++;
+    i++;
+  }
+  return Math.min(i, src.length);
 }
 const endOfLine = (src, i) => {
   const end = src.indexOf('\n', i);
@@ -71,7 +95,7 @@ function text(src, from, start, open, told) {
   const isRaw = quotes > 2 && !isWhole;
   const isOpen = mark.includes('$');
   if (quotes === 2 && !isWhole) return from + start.length;
-  const kind = { isWhole, quotes: isRaw ? quotes : 0, marks: isOpen ? (isRaw ? mark.length : 1) : 0, depth: 0 };
+  const kind = { isWhole, quotes: isRaw ? quotes : 0, marks: isOpen ? (isRaw ? mark.length : 1) : 0 };
   return rest(src, from + mark.length + (isRaw ? quotes : 1), kind, open, told);
 }
 /** The same for what follows a hole. */
@@ -99,7 +123,7 @@ function rest(src, from, kind, open, told) {
       i += many;
       if (!isHole) continue;
       end(i - kind.marks);
-      open.push({ ...kind, depth: 0 });
+      open.push({ ...kind, inside: [] });
       return i;
     } else if (c === '}' && src[i + 1] === '}' && kind.marks && !kind.quotes) {
       told.twice?.(i, i + 2, kind);

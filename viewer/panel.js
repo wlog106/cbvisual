@@ -1,6 +1,7 @@
 // The panel on the right: what the selected thing is, what it uses and what uses it.
 import { $, h, num } from './dom.js';
-import { callsIn } from './calls.js';
+import { callsIn, runOf } from './calls.js';
+import { circlesOf, namelessIn } from './doubts.js';
 import { docOf, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
 import {
@@ -214,6 +215,7 @@ export class Panel {
       h('button', { 'aria-pressed': String(this.inOrder === inOrder), onclick: show(inOrder) }, text);
     const order = h('span', { class: 'order' }, choice(false, words.byNumber), choice(true, words.inOrder));
     const [head, rows] = list;
+    if (this.inOrder) head.querySelector('small').textContent = num(calls.length);
     head.append(order);
     return [head, this.inOrder ? this.calls(calls, [n]) : rows];
   }
@@ -229,7 +231,7 @@ export class Panel {
       const at = h('button', { class: 'at', title: `${from.file.path}:${line + 1}`, onclick: () => app.once(() => app.goLine(from.file, line)) }, num(line + 1)); // prettier-ignore
       const next = above.includes(node)
         ? []
-        : [...node.subs.filter((s) => isShown(s, app.root)).map((s) => ({ node: s, line: s.line, count: 1, how: 'implemented' })), ...callsIn(graph, node)]; // prettier-ignore
+        : [...(isFunction(node) ? node.subs : []).filter((s) => isShown(s, app.root)).map((s) => ({ node: s, line: s.line, count: 1, how: 'implemented' })), ...(runOf(graph, node) ? callsIn(graph, runOf(graph, node)) : [])]; // prettier-ignore
       const box = h('div', { class: 'call' }, how ? h('span', {}) : at, row);
       if (!next.length) return box;
       const more = h('button', { class: 'unfold', 'aria-expanded': 'false', 'aria-label': words.unfold(titleOf(node)) }, '▸');
@@ -330,6 +332,40 @@ export class Panel {
       (f) => this.row(f, { count: num(f.history[1]), note: f.dir }),
       { unit: words.countedCommits(history.days), total: false, max: app.view.heat ? SHORT : 5 },
     );
+  }
+  /** What to look at when taking this over: folders in a circle, and what nothing names. The second takes a while. */
+  doubts() {
+    const { app } = this;
+    const { words, graph, root } = app;
+    const circles = circlesOf(graph, root);
+    const make = ({ from, to, count, back }) => {
+      const [a, b] = [from, to].map((d) => d.path.split('/'));
+      let same = 0;
+      while (same < Math.min(a.length, b.length) - 1 && a[same] === b[same]) same++;
+      const [one, other] = [a, b].map((path) => path.slice(same).join('/'));
+      return this.row(from, {
+        name: `${one} ⇄ ${other}`,
+        count: num(count),
+        note: a.slice(0, same).join('/'),
+        about: words.circle(one, other, count, back),
+        go: () => app.showArrow(from, to, { fly: true }),
+      });
+    };
+    // Told again when the panel is made anew, or it would be gone at the next change of the window.
+    if (this.opened.has(words.findNameless)) return [this.section(words.circles, circles, make, { max: 5 }), this.nameless()];
+    const ask = h('button', { class: 'more' }, words.findNameless);
+    ask.addEventListener('click', () => {
+      this.opened.set(words.findNameless, 1);
+      ask.replaceWith(...this.nameless());
+    });
+    return [this.section(words.circles, circles, make, { max: 5 }), h('p', {}, ask)];
+  }
+  nameless() {
+    const { words, graph, root } = this.app;
+    const all = namelessIn(graph, root);
+    const make = (s) => this.row(s, { count: num(s.l1 - s.l0 + 1), note: s.file.path });
+    const list = this.section(words.nameless, all, make, { unit: words.countedLines }).flat();
+    return [...list, h('p', { class: 'sub' }, all.length ? words.namelessNote : words.noNameless)];
   }
   /** The parts of a folder, the largest first, each with what it is for. */
   parts(list) {
@@ -433,6 +469,14 @@ export class Panel {
       h('button', { id: 'done', onclick: () => app.select(null) }, words.done),
     );
     if (!steps) {
+      const back = findPath(app.graph, app.root, to, from);
+      if (back)
+        return [
+          this.heading(words.path),
+          h('p', {}, words.noPath(titleOf(from), titleOf(to)), words.space, words.wayBack(titleOf(to), titleOf(from))),
+          h('div', { class: 'steps' }, this.steps(back)),
+          again,
+        ];
       const start = meetingPoint(app.graph, app.root, from, to);
       const ways = start ? [from, to].map((n) => findPath(app.graph, app.root, start, n)) : [];
       return [
@@ -521,6 +565,7 @@ export class Panel {
         total: false,
       }),
       !app.view.heat && this.restless(root),
+      this.doubts(),
       libraries,
       h(
         'p',

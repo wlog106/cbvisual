@@ -1829,6 +1829,16 @@ test('C: of two headers of the same name, equally far away, the same one every t
     { 'test/a.cpp:1 <lib/x.h>': 'include/lib/x.h', 'test/a.cpp:3 go': 'include/lib/x.h:2' },
   ));
 
+test('C++: through another name for a namespace, to the body and not to what declares it', () =>
+  check(
+    {
+      'os.h': 'namespace a { namespace os { void now(); } }\n',
+      'os.cpp': '#include "os.h"\nusing namespace a;\nvoid os::now() { }\n',
+      'use.cpp': '#include "os.h"\nnamespace fs = a::os;\nvoid f() { fs::now(); }\nvoid g() { a::os::now(); }\n',
+    },
+    { 'use.cpp:3 now': 'os.cpp:3', 'use.cpp:4 now': 'os.cpp:3' },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

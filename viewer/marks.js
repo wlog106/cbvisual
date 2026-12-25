@@ -87,14 +87,14 @@ export class Marks {
       });
     }
   }
-  /** What of all that the key explains is on the map now: 'use', 'lesser', 'out', 'in', 'kin', and 'out frame'. */
+  /** What of all that the key explains is on the map now: 'use', 'lesser', 'out', 'in', 'kin out', and 'out frame'. */
   marksDrawn() {
     const { theme } = this;
     const nameOf = (color) => (color === theme.out ? 'out' : color === theme.in ? 'in' : 'use');
     const marks = new Set([...this.framed].map((color) => `${nameOf(color)} frame`));
     for (const { color, dashed } of this.arrows) {
       const name = nameOf(color);
-      marks.add(!dashed ? name : name === 'use' ? 'lesser' : 'kin');
+      marks.add(!dashed ? name : name === 'use' ? 'lesser' : `kin ${name}`);
     }
     return marks;
   }

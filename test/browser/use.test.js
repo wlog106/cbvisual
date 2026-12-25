@@ -139,6 +139,40 @@ test('search finds text as well, and leads to the line', () =>
     assert.ok(await page.locator('#hits mark').count());
   }));
 
+test('names do not hide what was found in the text, and there is more of both', () =>
+  open({}, async (page) => {
+    const rows = () => page.locator('#hits .row').count();
+    await page.keyboard.press('/');
+    await page.keyboard.type('name');
+    const title = await page.locator('#hits .title').boundingBox();
+    const list = await page.locator('#hits').boundingBox();
+    assert.ok(title.y + title.height < list.y + list.height, 'the text is in sight at once');
+    const before = await rows();
+    await page.getByText(/^[\d,]+ more names$/).click();
+    const names = await rows();
+    assert.ok(names > before + 5);
+    await page.getByText(/^[\d,]+ more lines$/).click();
+    assert.ok((await rows()) > names + 20);
+    // By keyboard as well.
+    await page.fill('#q', 'names');
+    for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowDown');
+    assert.match(await page.innerText('#hits .row[aria-selected=true]'), /more names/);
+    await page.keyboard.press('Enter');
+    assert.ok((await rows()) > before);
+    await page.fill('#q', '"if');
+    assert.match(await page.innerText('#hits'), /at least 3 letters/);
+  }));
+
+test('where no path leads there, the one back is shown', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => {
+      const file = (path) => cbv.graph.files.find((f) => f.path === path);
+      cbv.trace(file('viewer/theme.js'), file('viewer/main.js'));
+    });
+    assert.match(await page.innerText('#card'), /No chain .* But main\.js leads to theme\.js:/);
+    assert.ok(await page.locator('.steps .row').count());
+  }));
+
 test('what a function calls can be read in order, and unfolded', () =>
   open({}, async (page) => {
     await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'draw' && s.file.path === 'viewer/render.js')));

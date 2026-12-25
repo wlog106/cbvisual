@@ -85,7 +85,7 @@ function mendCode(code) {
 }
 const NOBODY = 'ª';
 // extension<T>(Shop<T> shop) { ... }: what a class with this in its head looks like has the same parts. See csharp-declare.js.
-const EXTENSION = /\bextension(?=\s*(?:<[^<>()]*>\s*)?\()(?=[^;{}=]*\{)/g;
+const EXTENSION = /\bextension(?=\s*(?:<[^<>()]*>\s*)?\()(?=[^;{}=]{0,2000}\{)/g;
 const EXTENDS = 'class ex_';
 
 const blank = (text) => text.replace(/\S/g, ' ');
@@ -103,7 +103,7 @@ function isCall(code, at) {
 
 /** *(long*)&d: what is read through a pointer. The cast alone says as much. */
 function pointers(src) {
-  const start = String.raw`^([ \t]*|.*[;{}][ \t]*|[ \t]*(?:if|while|for)\b.*\)[ \t]*|[ \t]*else[ \t]+)`;
+  const start = String.raw`^([ \t]*|.{0,300}[;{}][ \t]*|[ \t]*(?:if|while|for)\b.{0,300}\)[ \t]*|[ \t]*else[ \t]+)`;
   const isSet = String.raw`(?=[^;=\n]*[^;=!<>\n]=[^=])`;
   // *(int*)(to + 4) = 1; and *(int*)to = 1; and *to++ = 1; nothing but a name can be written to.
   let out = src.replace(

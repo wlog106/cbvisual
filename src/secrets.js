@@ -75,7 +75,15 @@ const isMadeUp = (token) => /example|x{6}|0{6}|1234567/i.test(token) || new Set(
  */
 export function linesWithKeys(src) {
   const at = TOKENS.flatMap((shape) => [...src.matchAll(shape)].filter(([token]) => !isMadeUp(token)).map((m) => m.index));
-  const block = KEY.exec(src);
-  if (block) at.push(block.index);
-  return [...new Set(at.map((i) => src.slice(0, i).split('\n').length))].sort((a, b) => a - b);
+  for (const block of src.matchAll(new RegExp(KEY.source, `${KEY.flags}g`))) at.push(block.index);
+  const lines = new Set();
+  let [line, from] = [1, 0];
+  for (const i of at.sort((a, b) => a - b)) {
+    for (let end = src.indexOf('\n', from); end >= 0 && end < i; end = src.indexOf('\n', from)) {
+      from = end + 1;
+      line++;
+    }
+    lines.add(line);
+  }
+  return [...lines];
 }

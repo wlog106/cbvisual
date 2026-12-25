@@ -107,6 +107,10 @@ export default [
         { object: 'navigator', property: 'language', message: 'The interface starts in English whatever the browser speaks.' },
         { object: 'navigator', property: 'languages', message: 'The interface starts in English whatever the browser speaks.' },
         // The page may live in a sandboxed frame, where these are refused.
+        ...['toBlob', 'convertToBlob'].map((property) => ({
+          property,
+          message: 'It waits for an idle moment that may never come; use toDataURL.',
+        })),
         { object: 'window', property: 'open', message: 'Blocked in sandboxed frames; use a link.' },
       ],
       'no-restricted-globals': ['error', 'alert', 'confirm', 'prompt', 'open', 'name', 'event'],

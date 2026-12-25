@@ -478,6 +478,8 @@ body.folded :is(#card, #prefs) {
   text-decoration: underline;
 }
 .call .unfold {
+  display: grid;
+  place-items: center;
   height: 28px;
   border-radius: 4px;
   color: var(--mute);

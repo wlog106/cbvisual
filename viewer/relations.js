@@ -1,6 +1,7 @@
 // What a node uses and is used by, at its own scale: folders are compared with other areas, files
 // with files, symbols with symbols. Pure functions over the graph; the panel and map both use them.
 import { CODE, TEST, fileOf, filesIn, holds, siblings, withMembers, within } from './graph.js';
+import { isFunction } from './symbols.js';
 
 /** Is this node on the map right now, or in a class of files that is switched off? */
 export function isShown(n, root) {
@@ -81,7 +82,7 @@ function topOf(n) {
 
 /** Symbols of a folder that code outside it uses, most used first. */
 export function publicFace(folder) {
-  const files = new Set(filesIn(folder));
+  const files = new Set(filesIn(folder)); // of a file: itself
   const face = [];
   for (const f of files) {
     if (f.cls === TEST) continue;
@@ -107,8 +108,8 @@ export function reachOf(graph, root, n) {
   const places = new Set();
   let others = 0;
   for (const [x, way] of seen) {
-    // Whoever calls an interface may well end up in what implements it.
-    for (const user of [...x.in.map(([u]) => u), ...(x.bases || [])]) {
+    // Whoever calls a method of an interface may well end up in what implements it. Who uses a class does not use its heirs.
+    for (const user of [...x.in.map(([u]) => u), ...(isFunction(x) ? x.bases : [])]) {
       const f = fileOf(user);
       if (seen.has(user) || f.cls === TEST || !isShown(user, root)) continue;
       seen.set(user, way + 1);
@@ -123,9 +124,16 @@ export function reachOf(graph, root, n) {
 export function purposeOf(n) {
   const said = n.doc && (/^.{12,}?[.!?。](?=\s|$)/s.exec(n.doc)?.[0] || n.doc).replace(/\s+/g, ' ');
   if (said) return { doc: said };
-  const own = n.type === 'file' ? n.syms.filter((s) => s.up < 0).sort((a, b) => b.weight - a.weight) : [];
-  const names = (n.type === 'dir' ? publicFace(n).map(([s]) => s) : own).filter((s) => s.up < 0 && s.kind !== 'proto');
-  return names.length ? { names: [...new Set(names.map((s) => s.name))].slice(0, 3) } : null;
+  const plain = (name) =>
+    name
+      .replace(/\.\w+$/, '')
+      .replace(/[^\p{L}\p{N}]/gu, '')
+      .toLowerCase();
+  const offered = publicFace(n)
+    .map(([s]) => s)
+    .filter((s) => s.up < 0 && s.kind !== 'proto');
+  const names = [...new Set(offered.map((s) => s.name))].slice(0, 3);
+  return names.length > 1 || (names.length && plain(names[0]) !== plain(n.name)) ? { names } : null;
 }
 
 /**

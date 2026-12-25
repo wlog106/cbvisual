@@ -16,6 +16,7 @@ import { DOUBLE_MS, Input } from './input.js';
 import { Journey } from './journey.js';
 import { Keys } from './keys.js';
 import { Minimap } from './minimap.js';
+import { savePicture } from './picture.js';
 
 const NARROW = 860; // below this the panel is a sheet at the bottom; the same number is in style.css
 const PANEL = 352;
@@ -452,6 +453,7 @@ class App {
       zin: words.zoomIn,
       zout: words.zoomOut,
       home: words.home,
+      picture: words.picture,
       fold: words.fold,
     })) {
       $(id).title = label;
@@ -650,12 +652,13 @@ class App {
     const rows = this.pair
       ? [
           drawn.has('out') && row(words.use, theme.out),
-          drawn.has('kin') && row(this.words.implementedBy, theme.out, { isDashed: true }),
+          drawn.has('kin out') && row(this.words.implementedBy, theme.out, { isDashed: true }),
         ]
       : [
           drawn.has('out') && row(words.out, theme.out, { from: self, to: framed('out') }),
           drawn.has('in') && row(words.in, theme.in, { from: framed('in'), to: self }),
-          drawn.has('kin') && row(words.kin, theme.link, { isDashed: true }),
+          drawn.has('kin out') && row(words.kinOut, theme.out, { isDashed: true }),
+          drawn.has('kin in') && row(words.kinIn, theme.in, { isDashed: true }),
           drawn.has('use') && row(words.use, theme.link),
           drawn.has('lesser') && row(words.lesser, theme.link, { isDashed: true }),
         ];
@@ -774,6 +777,7 @@ class App {
     click('zin', () => this.zoom(1.8));
     click('zout', () => this.zoom(1 / 1.8));
     click('home', () => this.home());
+    click('picture', () => savePicture(this));
     click('fold', () => this.fold(!this.folded));
     click('peek', () => this.fold(false));
     $('layers').addEventListener('scroll', () => this.showOverflow(), { passive: true });

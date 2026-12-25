@@ -64,6 +64,9 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 | `0` | See the whole map |
 | `?` | List all keys |
 
+The panel of the whole map also names folders that use each other, and finds functions that nothing names. The arrow button (or `p`)
+saves what you see as a picture.
+
 The panel of a function lists what it uses, by number or **in order**, where each call unfolds into what is called there.
 
 Whatever is selected has two buttons in the panel. **Find a path…** shows the shortest way in which one thing reaches

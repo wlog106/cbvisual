@@ -1,0 +1,69 @@
+// What one may want to look at in a code base that one takes over: folders that use each other, and code that nothing names.
+import { CODE, TEST, fileOf, holds } from './graph.js';
+import { isFunction } from './symbols.js';
+
+/**
+ * Folders that use each other, though neither lies in the other. `count` are the references that go the weaker way:
+ * without those there would be no circle.
+ * @returns {{ from: object, to: object, count: number, back: number }[]}
+ */
+export function circlesOf(graph, root) {
+  const uses = new Map(); // folder -> folder it uses -> references
+  for (const n of [...graph.files, ...graph.syms]) {
+    const to = fileOf(n).parent;
+    if (!to || fileOf(n).cls === TEST) continue;
+    for (const [user, count] of n.in) {
+      const from = fileOf(user).parent;
+      if (!from || from === to || fileOf(user).cls === TEST) continue;
+      if (!uses.has(from)) uses.set(from, new Map());
+      uses.get(from).set(to, (uses.get(from).get(to) || 0) + count);
+    }
+  }
+  const found = [];
+  for (const [from, all] of uses)
+    for (const [to, count] of all) {
+      const back = uses.get(to)?.get(from);
+      if (!back || count > back || (count === back && from.path > to.path)) continue;
+      if (holds(root, from) && holds(root, to) && !holds(from, to) && !holds(to, from)) found.push({ from, to, count, back });
+    }
+  return found.sort((a, b) => b.back / b.count - a.back / a.count || b.back - a.back);
+}
+
+const STARTS = /^(main|init|_?_\w+__|(test|benchmark|example|fuzz)(?![a-z]).*)$/i;
+const BESIDES = /(^|\/)(examples?|samples?|snippets?|docs?|benchmarks?|bench|metrics)\//i; // each is there to be read or run by itself
+const MARK = /^\s*(@\w|\[[A-Z]|#\[)/; // a decorator or an attribute: something finds it by that
+
+/** Functions whose name stands nowhere but where they are written, tests and texts included. The longest first. */
+export function namelessIn(graph, root) {
+  const doubts = graph.syms.filter((s) => {
+    const { file } = s;
+    if (
+      file.cls !== CODE ||
+      !holds(root, file) ||
+      BESIDES.test(file.path) ||
+      !isFunction(s) ||
+      s.l1 === s.l0 ||
+      s.kind === 'constructor'
+    )
+      return false;
+    return !s.in.length && !s.bases.length && !STARTS.test(s.name) && !isMarked(s);
+  });
+  const count = new Map(doubts.map((s) => [s.name, 0]));
+  const written = new Map();
+  for (const s of graph.syms) if (count.has(s.name)) written.set(s.name, (written.get(s.name) || 0) + 1);
+  const made = new Set(); // beginnings that names are put together from: 'clean_%s', f'visit_{kind}'
+  for (const f of graph.files) {
+    const text = f.src || '';
+    for (const [word] of text.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu)) if (count.has(word)) count.set(word, count.get(word) + 1);
+    for (const [, start] of text.matchAll(/["'`]([A-Za-z]\w*?)(?:%|\$?\{|["'`]\s*(?:\+|\.\s*\$))/g)) made.add(start);
+  }
+  const isMade = (name) => [...name.matchAll(/(?<=[a-z\d])(?=[A-Z])|(?<=_)/g)].some((m) => made.has(name.slice(0, m.index)));
+  return doubts
+    .filter((s) => count.get(s.name) <= written.get(s.name) && !isMade(s.name))
+    .sort((a, b) => b.l1 - b.l0 - (a.l1 - a.l0));
+}
+function isMarked(s) {
+  const lines = s.file.src.split('\n', s.line + 1);
+  for (let i = s.line; i >= Math.max(0, s.l0 - 1); i--) if (MARK.test(lines[i])) return true;
+  return false;
+}

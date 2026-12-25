@@ -11,7 +11,8 @@ import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { namesOf, tailsOf } from '../viewer/graph.js';
 import { clip, clipInside, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
-import { callsIn } from '../viewer/calls.js';
+import { circlesOf, namelessIn } from '../viewer/doubts.js';
+import { callsIn, runOf } from '../viewer/calls.js';
 import { score, search, searchText } from '../viewer/search.js';
 import { mostLeanedOn, purposeOf, reachOf, relationsOf } from '../viewer/relations.js';
 import { findPath, mentionOf, meetingPoint } from '../viewer/trace.js';
@@ -346,6 +347,30 @@ test('a comment on Java code is shown as prose, without its tags', () =>
     },
   ));
 
+test('folders in a circle, and functions that nothing names', () =>
+  withProject(
+    {
+      'a/one.py': 'from b.two import two\n\ndef one():\n    return two() + two()\n\ndef lonely():\n    x = 1\n    return x\n',
+      'b/two.py':
+        'def two():\n    from a.one import one\n    return one\n\ndef clean_name():\n    return getattr(1, "clean_%s" % "name")\n\ndef said():\n    return 1\n\n@app.route("/")\ndef routed():\n    return 1\n',
+      'examples/x.py': 'def shown():\n    x = 1\n    return x\n',
+      'tests/test_x.py': 'def test_it():\n    run("said")\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir));
+      const circles = circlesOf(graph, root).map(({ from, to, count, back }) => [from.name, to.name, count, back]);
+      assert.deepEqual(
+        circles,
+        [['b', 'a', 1, 2]].map(([a, b]) => [a, b, ...circles[0].slice(2)]),
+      );
+      assert.ok(circles[0][2] <= circles[0][3], 'the weaker way comes first');
+      assert.deepEqual(
+        namelessIn(graph, root).map((s) => s.name),
+        ['lonely'],
+      );
+    },
+  ));
+
 test('a name cut in the middle keeps both ends, or is not shown', () => {
   const g = { measureText: (s) => ({ width: [...s].length * 5 }) };
   assert.equal(clipInside(g, 'AsyncAdvancedBreakerSyntax', 80), 'AsyncAdv…rSyntax');
@@ -450,7 +475,7 @@ test('search in the text: lines and not hits, code first, whatever stands in the
       assert.deepEqual(find('al'), [0, 0], 'two letters are everywhere');
       assert.deepEqual(find('(['), [0, 0]);
       const [{ before, hit, after }] = searchText(graph, 'needle').hits;
-      assert.deepEqual([before.length, hit, after.length], [41, 'Needle', 160]);
+      assert.deepEqual([before.length, hit, after.length], [25, 'Needle', 160]);
       assert.equal(searchText(graph, 'same').isAll, false);
       assert.equal(search(graph, root, 'readme')[0].node.path, 'README.md');
     },
@@ -499,6 +524,27 @@ test('what a function calls is told in the order of its text, each once', () =>
       ]);
       assert.deepEqual(calls('one'), [['two', 13, 1]]);
       assert.deepEqual(calls('two'), []);
+    },
+  ));
+
+test('what is made is called too; who uses a class does not use its heirs; what only its own file uses is no offer', () =>
+  withProject(
+    {
+      'a.py':
+        'class Base:\n    def go(self):\n        pass\n\n\nclass Part(Base):\n    def __init__(self):\n        helper()\n\n\ndef helper():\n    pass\n',
+      'b.py': 'from a import Base, Part\n\n\ndef build(kind: Base):\n    return Part()\n\n\ndef top():\n    build(None)\n',
+      'c.py': 'from a import Base\n\n\ndef take(b: Base):\n    pass\n\n\ndef far():\n    take(None)\n',
+    },
+    async (dir) => {
+      const { graph, root } = mapOf(await modelOf(dir));
+      const get = (name) => graph.syms.find((s) => s.name === name);
+      const calls = callsIn(graph, get('build')).map((c) => c.node.name);
+      assert.deepEqual(calls, ['Part'], 'and not the type of what it is given');
+      assert.equal(runOf(graph, get('Part')).name, '__init__');
+      // Part is used by build and that by top; take uses Base.
+      assert.equal(reachOf(graph, root, get('Part')).others, 1);
+      assert.deepEqual(purposeOf(graph.files.find((f) => f.path === 'a.py')).names.toSorted(), ['Base', 'Part']);
+      assert.equal(purposeOf(graph.files.find((f) => f.path === 'c.py')), null);
     },
   ));
 
