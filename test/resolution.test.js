@@ -1917,6 +1917,17 @@ test('Go: one vendor folder for all in a go.work, and a go.mod inside it is none
     },
   ));
 
+test('JavaScript: what a variable of a file is given later says what it is', () =>
+  check(
+    {
+      'use.js':
+        "import { Parser } from 'somewhere';\nimport { Shop } from './shop.js';\nlet parser;\nlet shop;\nlet either;\nexport function start(x) {\n  parser = new Parser();\n  shop = new Shop();\n  either = new Shop();\n  if (x) either = new Parser();\n}\nexport function run() {\n  parser.setLanguage(1);\n  shop.openDoors();\n  either.openDoors();\n}\n",
+      'app.js': 'export class App {\n  setLanguage(x) {\n    return x;\n  }\n}\n',
+      'shop.js': 'export class Shop {\n  openDoors() {}\n}\nexport class Zoo {\n  openDoors() {}\n}\n',
+    },
+    { 'use.js:13 setLanguage': null, 'use.js:14 openDoors': 'shop.js:2', 'use.js:15 openDoors': null },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

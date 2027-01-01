@@ -426,6 +426,19 @@ class JavascriptWalk {
     return true;
   }
 
+  /** let parser; ... parser = new Parser(): a variable of the file that gets what it holds only later. */
+  givenLater(name, value) {
+    const { f } = this.x;
+    if (this.x.typeOf(name) !== undefined || !f.top.has(name)) return;
+    const type = this.valueType(value);
+    const key = `.${name}`;
+    this.later ||= new Map();
+    if (!type || (f.fieldTypes.has(key) && !this.later.has(key))) return;
+    const same = JSON.stringify(type);
+    if (!this.later.has(key)) f.fieldTypes.set(key, type);
+    else if (this.later.get(key) !== same) f.fieldTypes.set(key, '?'); // now this, now that
+    this.later.set(key, same);
+  }
   top(n, ext = n) {
     if (n.t === 'expression_statement' && n.k[0]?.t === 'assignment_expression' && this.assigned(n.k[0])) return undefined;
     switch (n.t) {
@@ -632,6 +645,7 @@ class JavascriptWalk {
           const t = this.cls && field(l, 'object').t === 'this' && this.valueType(field(n, 'right'));
           if (t && !this.x.f.fieldTypes.has(`${this.cls}.${name}`)) this.x.f.fieldTypes.set(`${this.cls}.${name}`, t);
         }
+        if (l.t === 'identifier') this.givenLater(this.x.text(l), field(n, 'right'));
         return each(n, (c) => this.body(c));
       }
       case 'identifier':
