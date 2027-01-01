@@ -3,7 +3,10 @@ import { field, fields, child } from '../parse.js';
 import { SKIP, each } from './walk.js';
 
 const NOTHING = { k: [] };
-const OTHER = { other: true }; /** What the code of one file says, one kind of thing at a time. `x` keeps what it finds. */
+const OTHER = { other: true };
+const INT = { other: true, simple: 'int' };
+
+/** What the code of one file says, one kind of thing at a time. `x` keeps what it finds. */
 class JavaWalk {
   constructor(x) {
     this.x = x;
@@ -73,9 +76,52 @@ class JavaWalk {
       case 'generic_type':
       case 'annotated_type':
         return this.typeOf(n.k.find((c) => /type/.test(c.t) && c.t !== 'type_arguments'));
+      case 'integral_type':
+      case 'floating_point_type':
+      case 'boolean_type':
+        return { other: true, simple: this.x.text(n) };
+      case 'array_type':
+        return { other: true, array: this.x.text(n).replace(/\s|<.*>/g, '') };
       default:
         return OTHER;
     }
+  }
+
+  /** The types of what a call is given, to tell methods of one name apart. */
+  given(list) {
+    return (list || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).map((v) => this.givenType(v));
+  }
+  givenType(v) {
+    const text = this.x.text(v);
+    if (v.t === 'parenthesized_expression') return this.givenType(v.k[0]);
+    if (v.t === 'string_literal' || v.t === 'text_block') return 'String';
+    if (v.t === 'class_literal') return 'Class';
+    if (/_integer_literal$/.test(v.t)) return { other: true, simple: /l$/i.test(text) ? 'long' : 'int' };
+    if (/_floating_point_literal$/.test(v.t)) return { other: true, simple: /f$/i.test(text) ? 'float' : 'double' };
+    if (/^(true|false|instanceof_expression)$/.test(v.t)) return { other: true, simple: 'boolean' };
+    if (v.t === 'character_literal') return { other: true, simple: 'char' };
+    if (/^(lambda_expression|method_reference)$/.test(v.t)) return { other: true, isFunction: true };
+    if (v.t === 'array_creation_expression') {
+      const made = this.x.text(field(v, 'type')).replace(/\s|<.*>/g, '');
+      return { other: true, array: made + '[]'.repeat((/^[^{]*/.exec(text)[0].match(/\[/g) || []).length) };
+    }
+    if (v.t === 'ternary_expression') return this.givenType(field(v, 'consequence')) || this.givenType(field(v, 'alternative'));
+    if (v.t === 'unary_expression' && text[0] === '!') return { other: true, simple: 'boolean' };
+    if (v.t === 'binary_expression') return this.ofOperator(v, text);
+    if (v.t === 'field_access' && /\.\s*length$/.test(text) && this.valueType(field(v, 'object'))?.array) return INT;
+    const type = this.valueType(v);
+    if (v.t !== 'method_invocation') return type;
+    // What these give is the same in every library, unless one of ours says otherwise.
+    const name = this.x.text(field(v, 'name'));
+    if (/^(size|length|hashCode|ordinal|indexOf|lastIndexOf|intValue)$/.test(name)) return { known: type, or: INT };
+    return /^(toString|substring|trim|toLowerCase|toUpperCase)$/.test(name) ? { known: type, or: 'String' } : type;
+  }
+  ofOperator(v, text) {
+    const sides = [this.givenType(field(v, 'left')), this.givenType(field(v, 'right'))];
+    const between = text.slice(field(v, 'left').e - v.s, field(v, 'right').s - v.s);
+    if (/[<>=!]=|&&|\|\||^[^<>]*[<>][^<>]*$/.test(between)) return { other: true, simple: 'boolean' };
+    if (/\+/.test(between) && sides.includes('String')) return 'String';
+    return sides.every((t) => t?.simple === 'int') ? INT : null;
   }
 
   valueType(v) {
@@ -214,7 +260,8 @@ class JavaWalk {
     const s = this.x.def(this.x.text(id), 'method', m, id, owner);
     const list = field(m, 'parameters')?.k || [];
     const open = list.some((p) => p.t === 'spread_parameter');
-    this.x.overload(owner, this.x.text(id), s, open ? list.length - 1 : list.length, open ? Infinity : list.length);
+    const one = this.x.overload(owner, this.x.text(id), s, open ? list.length - 1 : list.length, open ? Infinity : list.length);
+    one.types = [];
     this.x.within(s, () =>
       this.x.scoped(() => {
         this.typeParams(m);
@@ -226,7 +273,9 @@ class JavaWalk {
           this.body(child(p, 'modifiers'));
           this.body(ty);
           const name = field(p, 'name') || field(child(p, 'variable_declarator') || NOTHING, 'name');
-          if (name) this.x.scope.set(this.x.text(name), spread ? OTHER : this.typeOf(ty));
+          const type = field(p, 'dimensions') ? { other: true, array: `${this.x.text(ty)}[]` } : this.typeOf(ty);
+          one.types.push(type);
+          if (name) this.x.scope.set(this.x.text(name), spread ? OTHER : type);
         }
         this.body(child(m, 'throws'));
         this.body(field(m, 'body'));
@@ -347,8 +396,8 @@ class JavaWalk {
         });
       case 'explicit_constructor_invocation': {
         const at = field(n, 'constructor');
-        const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !/comment/.test(c.t)).length;
-        if (at && !field(n, 'object')) this.x.want(at, { made: this.valueType(at) }, this.x.text(at), args);
+        const args = this.given(field(n, 'arguments'));
+        if (at && !field(n, 'object')) this.x.want(at, { made: this.valueType(at) }, this.x.text(at), args.length, args);
         return this.body(field(n, 'arguments'));
       }
       case 'switch_label':
@@ -414,16 +463,16 @@ class JavaWalk {
   invocation(n) {
     const o = field(n, 'object');
     const m = field(n, 'name');
-    const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).length;
+    const args = this.given(field(n, 'arguments'));
     const call = `${this.x.text(m)}()`;
     this.body(field(n, 'type_arguments')); // Collections.<Foo>emptyList()
     if (!o && this.x.typeOf(call) !== undefined) return this.body(field(n, 'arguments')); // of an anonymous class
     const base = this.x.typeOf('super');
-    if (!o) this.x.want(m, { types: base ? [base, ...this.within] : this.within }, call, args);
+    if (!o) this.x.want(m, { types: base ? [base, ...this.within] : this.within }, call, args.length, args);
     else {
       this.body(o);
       const t = this.valueType(o);
-      this.x.want(m, t ? { type: t } : { any: true }, call, args);
+      this.x.want(m, t ? { type: t } : { any: true }, call, args.length, args);
     }
     return this.body(field(n, 'arguments'));
   }

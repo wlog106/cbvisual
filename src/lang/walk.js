@@ -40,3 +40,5 @@ export function common(a, b) {
   while (i < x.length && x[i] === y[i]) i++;
   return i;
 }
+/** What a class goes by in the tables of its file. */
+export const keyOf = (sym) => sym.key || sym.name;

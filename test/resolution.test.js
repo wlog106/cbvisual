@@ -1242,6 +1242,65 @@ test('java: a class that the class around it inherits, and names with a dollar',
     { 'm/Mine.java:5 size': 'm/Base.java:4', 'n/Use.java:4 $Types': 'm/$Types.java:2', 'n/Use.java:4 copy': 'm/$Types.java:3' },
   ));
 
+test('java: of methods with one name and as many parameters, the one whose types fit', () =>
+  check(
+    {
+      'Out.java': [
+        'class Out {',
+        '  void put(String s) {}',
+        '  void put(int n) {}',
+        '  void put(double d) {}',
+        '  void put(Item i) {}',
+        '  void put(Object o) {}',
+        '  void all(Item one) {}',
+        '  void all(Item... many) {}',
+        '  void some(java.util.List<Item> a) {}',
+        '  void some(java.util.Set<Item> a) {}',
+        '}',
+      ].join('\n'),
+      'Item.java': 'class Item {}\nclass Small extends Item {}\n',
+      'Base.java': 'class Base {\n  void drop(Object o) {}\n}\nclass Sub extends Base {\n  void drop(int i) {}\n}\n',
+      'Use.java': [
+        'class Use {',
+        '  <T> void go(Out out, String name, int[] list, Small small, Item[] items, Object any, Sub sub, T key, java.util.List<Item> l) {',
+        '    out.put(name);',
+        '    out.put("a" + 1);',
+        '    out.put(list.length);',
+        '    out.put(1.5f);',
+        '    out.put(small);',
+        '    out.put(list);',
+        '    out.put(any);',
+        '    out.all(small);',
+        '    out.all(items);',
+        '    out.all(small, small);',
+        '    out.some(l);',
+        '    sub.drop(1);',
+        '    sub.drop(name);',
+        '    sub.drop(key);',
+        '    out.put(key == null);',
+        '  }',
+        '}',
+      ].join('\n'),
+    },
+    {
+      'Use.java:3 put': 'Out.java:2',
+      'Use.java:4 put': 'Out.java:2',
+      'Use.java:5 put': 'Out.java:3',
+      'Use.java:6 put': 'Out.java:4',
+      'Use.java:7 put': 'Out.java:5',
+      'Use.java:8 put': 'Out.java:6',
+      'Use.java:9 put': 'Out.java:6',
+      'Use.java:10 all': 'Out.java:7',
+      'Use.java:11 all': 'Out.java:8',
+      'Use.java:12 all': 'Out.java:8',
+      'Use.java:13 some': null, // what a library's classes extend is not known here
+      'Use.java:14 drop': 'Base.java:5',
+      'Use.java:15 drop': 'Base.java:2',
+      'Use.java:16 drop': null,
+      'Use.java:17 put': 'Out.java:6',
+    },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

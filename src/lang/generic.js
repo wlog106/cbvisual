@@ -174,14 +174,16 @@ class Ctx {
   }
   /** q: undefined for a bare name, {type}, {ns}, {any: true} for a member access,
    * {types} for a name that one of several classes may own, {tag: true} for a type. */
-  want(node, q, name = this.text(node), args = undefined) {
-    this.f.wants.push({ node, name, q, from: this.from, args, space: this.space });
+  want(node, q, name = this.text(node), args = undefined, given = undefined) {
+    this.f.wants.push({ node, name, q, from: this.from, args, space: this.space, types: given });
   }
   /** Remember how many arguments a method or function takes, to tell overloads apart. */
   overload(owner, name, id, least, most) {
     const key = `${owner || ''}.${name}`;
     if (!this.f.overloads.has(key)) this.f.overloads.set(key, []);
-    this.f.overloads.get(key).push({ id, least, most });
+    const one = { id, least, most };
+    this.f.overloads.get(key).push(one);
+    return one;
   }
   within(sym, fn) {
     const o = this.from;

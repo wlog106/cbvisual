@@ -21,6 +21,7 @@ What one notices when using it. Every commit says more.
 - TypeScript projects get the arrows that their `tsconfig.json` has names for (`@/x`, `src/x`).
 - TypeScript: what stands in a decorator is used; `abstract` methods are there to be called; `Logger.log` is not the `log` of a
   logger.
+- Java: of several methods with one name, the types of what is given decide which one is meant.
 - zsh files show all of their functions.
 - Folders are called by what they are, `servlet` and not `servlet/src/com/google/inject/servlet`, and what everything
   uses no longer takes all the arrows.

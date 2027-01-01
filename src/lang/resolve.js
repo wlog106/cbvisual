@@ -4,7 +4,8 @@ import { isComponent } from './component.js';
 import { BUILTIN, COMMON } from './names.js';
 import { externalName, nearestSym } from './locate.js';
 import { NamesInC, isType } from './resolve-c.js';
-import { FAMILY, found } from './walk.js';
+import { byTypes } from './resolve-java.js';
+import { FAMILY, found, keyOf } from './walk.js';
 
 const GLOBAL = new Set(
   'Object Array Math JSON Number String Promise Reflect Symbol Date console process window document globalThis self module exports Buffer Error Intl'.split(
@@ -20,8 +21,6 @@ const above = (file, type) => {
   const bases = file.bases?.get(type) || [];
   return same ? [same, ...bases] : bases;
 };
-/** What a class goes by in the tables of its file. */
-const keyOf = (sym) => sym.key || sym.name;
 
 /** What `mod tests { }` defines is not known to the rest of a file in Rust, unless that says `use tests::...`. */
 const isInSight = (f, name, id) => {
@@ -201,7 +200,7 @@ export class World extends NamesInC {
       const { file, recv, name } = this.table.syms[id];
       return want.name.endsWith('()') && file.overloads.get(`${recv}.${name}`)?.length > 1 ? null : id;
     }
-    return this.fitting(want, id, new Set());
+    return this.fitting(want, id, new Set(), f);
   }
 
   /** impl Slim<1> and impl Slim<2> may have a method of the same name each. Which one is meant? */
@@ -214,7 +213,7 @@ export class World extends NamesInC {
   }
 
   /** Of several overloads, the one that takes this many arguments; if that is not clear, none. */
-  fitting(want, id, seen) {
+  fitting(want, id, seen, f) {
     const { syms } = this.table;
     const s = syms[id];
     const key = `${s.recv || ''}.${s.name}`;
@@ -226,12 +225,17 @@ export class World extends NamesInC {
     // Defaults stand in the declaration, which C++ keeps apart from the body.
     const said = this.announced.get(key) || [];
     const least = (o) => Math.min(o.least, ...said.filter((d) => d.most === o.most).map((d) => d.least));
-    const fit = (live.length ? live : all).filter((o) => least(o) <= want.args && want.args <= o.most);
+    let fit = (live.length ? live : all).filter((o) => least(o) <= want.args && want.args <= o.most);
+    if (fit.length && want.types) {
+      const one = byTypes(this, f, fit, want.types);
+      if (one !== undefined) return one && (one.isSure || !this.otherAbove(s, want, one) ? one.id : null);
+      fit = [];
+    }
     if (fit.length === 1) return fit[0].id;
     if (!fit.length) {
       for (const b of s.file.bases.get(s.recv) || []) {
         const r = this.memberOf(s.file, b, want.name);
-        if (found(r)) return this.fitting(want, r, seen);
+        if (found(r)) return this.fitting(want, r, seen, f);
       }
       return null;
     }
@@ -239,6 +243,18 @@ export class World extends NamesInC {
     const bodies = fit.filter((o) => syms[o.id].kind !== 'proto');
     if (bodies.length === 1 && fit.length === 2) return bodies[0].id; // declared in the class, written below it
     return s.recv === s.name ? this.bareC(s.file, s.name, true) : null; // some constructor of the class
+  }
+
+  /** Does a base have a method of this name that takes as many, but something else? */
+  otherAbove(s, want, one) {
+    return (s.file.bases.get(s.recv) || []).some((b) => {
+      const r = this.memberOf(s.file, b, want.name);
+      if (!found(r)) return false;
+      const t = this.table.syms[r];
+      const all = t.file.overloads.get(`${t.recv}.${t.name}`) || [];
+      const isSame = (o) => JSON.stringify(o.types) === JSON.stringify(one.types);
+      return all.some((o) => o.least <= want.args && want.args <= o.most && !isSame(o)) && !all.some(isSame);
+    });
   }
 
   /**
