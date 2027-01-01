@@ -17,10 +17,11 @@ import { Journey } from './journey.js';
 import { Keys } from './keys.js';
 import { Minimap } from './minimap.js';
 import { savePicture } from './picture.js';
-import { Tour } from './tour.js';
+import { FEW_FILES, Tour } from './tour.js';
 
 const NARROW = 860; // below this the panel is a sheet at the bottom; the same number is in style.css
 const PANEL = 352;
+const BESIDE = 312; // the card of the tour on a phone held sideways, and the gap beside it; also in style.css
 const RETRY_MS = 1000;
 const SIDEWAYS = 480; // a phone held sideways: the bars share one row, the sheet comes from the right; also in style.css
 
@@ -71,6 +72,7 @@ class App {
     this.view.resize();
     this.applyMode();
     this.applyLanguage();
+    this.welcome(innerWidth <= NARROW && this.root.count >= FEW_FILES);
     this.view.cam.set(this.view.cam.fit(this.root));
     this.journey.arrive();
     this.view.cam.land();
@@ -119,7 +121,8 @@ class App {
   setInset() {
     const sheet = innerWidth <= NARROW;
     this.covered = sheet || this.folded ? 0 : PANEL;
-    const above = this.tour?.isOn ? $('tour') : this.view.heat ? $('legend') : null;
+    const isBeside = this.tour?.isOn && sheet && innerHeight <= SIDEWAYS; // the card, as there is no height to spare
+    const above = isBeside ? null : this.tour?.isOn ? $('tour') : this.view.heat ? $('legend') : null;
     const legend = above && (!sheet || this.folded) ? above.offsetHeight + 14 : 0;
     if (sheet) {
       const isShort = innerHeight <= SIDEWAYS;
@@ -127,6 +130,7 @@ class App {
       const foot = 64 + legend;
       this.view.cam.inset = { l: 0, r: 0, t: top, b: this.folded ? foot : innerHeight * 0.42 };
       if (isShort && !this.folded) this.view.cam.inset = { l: 0, r: innerWidth * 0.46, t: top, b: 8 };
+      else if (isBeside) this.view.cam.inset = { l: BESIDE, r: 0, t: top, b: 8 };
     } else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 + legend };
   }
 
@@ -240,9 +244,16 @@ class App {
     view.tie = pair && !('steps' in pair) ? { a: pair.from, b: pair.to } : null;
     view.selected = node;
     view.hint = view.hover = view.settled = view.over = null;
+    if (node || pair) this.welcome(false);
+    this.tour?.follow();
     this.showCard();
     this.writeAddress();
     view.redraw();
+  }
+  /** On a phone the panel is shut at first, and with it the button for the tour: that is on the map until one goes somewhere. */
+  welcome(on) {
+    const wasOn = !$('welcome').hidden;
+    if (on !== wasOn) $('welcome').hidden = !on;
   }
   showCard() {
     clearTimeout(this.cardTimer);
@@ -474,6 +485,7 @@ class App {
     this.finder.label();
     this.keys.label();
     this.tour.write();
+    $('welcome').textContent = words.tourStart;
     this.map.setAttribute('aria-label', [words.map, words.mapKeys].join(words.stop));
     $('mini').title = words.mini;
     $('hits').setAttribute('aria-label', words.hits);
@@ -812,6 +824,7 @@ class App {
     click('zout', () => this.zoom(1 / 1.8));
     click('home', () => this.home());
     click('picture', () => savePicture(this));
+    click('welcome', () => this.tour.start());
     click('fold', () => this.fold(!this.folded));
     click('peek', () => this.fold(false));
     $('layers').addEventListener('scroll', () => this.showOverflow(), { passive: true });

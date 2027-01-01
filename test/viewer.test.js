@@ -730,6 +730,7 @@ const PROGRAM = {
   'src/disk.c': '#include "disk.h"\nint writeOut(int id) {\n  return id;\n}\n',
   'src/disk.h': 'int writeOut(int id);\n',
   'src/log.c': '#include "store.h"\nint logIt(struct client *c) {\n  return keepIt(c) + writeOut(1);\n}\n',
+  'src/bill.c': '#include "store.h"\nint billIt(struct client *c) {\n  return keepIt(c);\n}\n',
 };
 const programOf = (files) => withProject(files, async (dir) => mapOf(await modelOf(dir, 'shop')));
 
@@ -740,6 +741,8 @@ test('the tour goes from where the program starts to what it turns on, and its w
   const at = (key) => stops.find((s) => s.key === key);
   assert.equal(at('start').node.file.path, 'src/server.c');
   assert.equal(at('way').pair.to.name, 'keepIt');
+  assert.deepEqual(at('way').facts.slice(2), [3, 3], 'as many numbers as on the map, and the files that use it');
+  assert.ok(stops.every((s) => s.key !== 'large' || s.node !== at('type').node.file));
   assert.equal(at('type').node.name, 'client');
   assert.equal(stops[0].key, 'whole');
   assert.equal(stops.at(-1).key, 'end');
@@ -778,6 +781,44 @@ test('the tour of a library begins at what its tests use, and a map with nothing
     stopsOf(none.graph, none.root).map((s) => s.key),
     ['whole', 'end'],
   );
+});
+
+test('a repository of several libraries: first the one that is used the most, and not the outermost wrapper', async () => {
+  const files = { 'package.json': '{}' };
+  const pack = (name, src) =>
+    Object.assign(files, {
+      [`packs/${name}/package.json`]: `{"name": "${name}", "main": "src/index.js"}`,
+      [`packs/${name}/src/index.js`]: src,
+    });
+  pack('core', "export { Shop } from './shop.js';\n");
+  files['packs/core/src/shop.js'] = "import { a } from './a.js';\nexport class Shop {\n  sell() {\n    return a();\n  }\n}\n";
+  files['packs/core/src/a.js'] = 'export const a = () => 1;\n';
+  pack(
+    'tools',
+    "import { Shop } from '../../core/src/index.js';\nimport { a } from '../../core/src/a.js';\nexport const t = () => [new Shop(), a()];\n",
+  );
+  for (const name of ['red', 'blue'])
+    pack(name, `import { Shop } from '../../core/src/index.js';\nexport const ${name} = () => new Shop();\n`);
+  for (const i of [1, 2, 3])
+    files[`packs/core/test/${i}.test.js`] = `import { Shop } from '../src/shop.js';\ntest('${i}', () => new Shop().sell());\n`;
+  const { graph, root } = await programOf(files);
+  assert.equal(entryPoints(graph)[0].path, 'packs/core/src/index.js');
+  const second = stopsOf(graph, root)[1];
+  assert.deepEqual([second.key, second.node.path], ['door', 'packs/core/src/shop.js']);
+});
+
+test('what most of it stands on, when nearly all of it lies in one folder', async () => {
+  const files = {
+    'src/all.h': 'struct all {\n  int id;\n};\n',
+    'src/module.h': 'int module(int a);\n',
+    'src/module.c': '#include "module.h"\nint module(int a) {\n  return a;\n}\n',
+  };
+  for (let i = 0; i < 9; i++) files[`src/f${i}.c`] = `#include "all.h"\nint f${i}(struct all *a) {\n  return a->id;\n}\n`;
+  for (let i = 0; i < 7; i++) files[`mod${i}/m.c`] = `int g${i}(int a) {\n  return a;\n}\n`;
+  for (let i = 0; i < 3; i++) files[`mod${i}/m.c`] = `#include "../src/module.h"\nint g${i}(int a) {\n  return module(a);\n}\n`;
+  const { graph } = await programOf(files);
+  const { areas, byFile } = mostLeanedOn(graph);
+  assert.deepEqual([areas[0][0].path, areas[0][1], byFile], ['src/all.h', 9, true]);
 });
 
 test('no arrow from afar between a file and its own header', async () => {

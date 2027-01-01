@@ -97,8 +97,9 @@ export class Keys {
 
   /** For those who hear the map: what is selected, how large it is and what it is tied to. */
   say() {
-    const { view, pair, words } = this.app;
-    const text = view.selected ? this.about(view.selected) : pair ? this.aboutPair(pair, words) : '';
+    const { view, pair, words, tour } = this.app;
+    const isTold = tour?.isOn && !tour.isAway; // the card says it
+    const text = isTold ? '' : view.selected ? this.about(view.selected) : pair ? this.aboutPair(pair, words) : '';
     // A live map draws everything anew at every change. Only news is worth hearing.
     if ($('say').textContent !== text) $('say').textContent = text;
   }

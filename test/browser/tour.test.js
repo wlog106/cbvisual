@@ -20,7 +20,7 @@ const look = (page) =>
     return {
       key: tour.stops[tour.at]?.key,
       card: rect(document.getElementById('tour')),
-      others: ['bar', 'find', 'info', 'layers', 'legend', 'meaning', 'zoom', 'mini', 'peek']
+      others: ['bar', 'find', 'info', 'layers', 'legend', 'meaning', 'zoom', 'mini', 'peek', 'welcome']
         .map((id) => document.getElementById(id))
         .filter((e) => e.checkVisibility({ visibilityProperty: true }))
         .map(rect),
@@ -48,8 +48,17 @@ for (const [size, [width, height]] of Object.entries(SIZES))
           const where = `${language} ${key}`;
           assert.ok(card.x >= 0 && card.y >= 0 && card.r <= width && card.b <= height, `${where}: the card leaves the screen`);
           for (const o of others) assert.ok(!overlap(card, o), `${where}: the card covers ${o.name}`);
-          const free = { x: 0, y: inset.t, r: width - inset.r, b: card.y };
+          // Beside the card on a phone held sideways, above it elsewhere.
+          const free =
+            size === 'side'
+              ? { x: card.r, y: inset.t, r: width, b: height }
+              : { x: 0, y: inset.t, r: width - inset.r, b: card.y };
           for (const a of about) assert.ok(overlap(a, free), `${where}: nothing to be seen of what it is about`);
+          if (about.length === 1) {
+            const [a] = about;
+            const seen = [Math.min(a.r, free.r) - Math.max(a.x, free.x), Math.min(a.b, free.b) - Math.max(a.y, free.y)];
+            assert.ok(Math.max(...seen) > 110, `${where}: only ${seen.map(Math.round)} to be seen of it`);
+          }
           await page.click('#tour .next');
         }
         assert.equal(await page.isVisible('#tour'), false, 'after the last one it is over');
@@ -67,9 +76,9 @@ test('begun from the panel, left with Escape, and undone with one step back', ()
     assert.equal(await page.evaluate(() => document.activeElement.className), 'next');
     for (let i = 0; i < 3; i++) await page.keyboard.press('Enter');
     await page.keyboard.press('ArrowLeft');
-    assert.match(await page.innerText('#tour h2'), /3 of \d/);
+    assert.match(await page.innerText('#tour h2'), /3 \/ \d/);
     await page.keyboard.press('ArrowRight');
-    assert.match(await page.innerText('#tour h2'), /4 of \d/);
+    assert.match(await page.innerText('#tour h2'), /4 \/ \d/);
     await page.keyboard.press('Escape');
     assert.equal(await page.isVisible('#tour'), false);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'map');
@@ -86,7 +95,7 @@ test('the tour goes on after a change of language, of what is shown and of the w
     assert.equal(await page.isVisible('#only'), false, 'it shows everything');
     await page.click('#tour .next');
     await page.evaluate(() => cbv.setLanguage('zh'));
-    assert.match(await page.innerText('#tour'), /第 2 個/);
+    assert.match(await page.innerText('#tour'), /從哪裡開始\s+2 \/ \d/);
     await page.evaluate(() => cbv.setClass(1, true));
     await page.setViewportSize({ width: 390, height: 844 });
     await page.settle();
@@ -99,6 +108,36 @@ test('the tour goes on after a change of language, of what is shown and of the w
     }
     assert.equal(await page.isVisible('#tour'), false);
   }));
+
+test('who goes elsewhere in the middle of it can go back to the stop', () =>
+  open({}, async (page) => {
+    await page.keyboard.press('t');
+    for (let i = 0; i < 2; i++) await page.click('#tour .next');
+    const isAway = () => page.evaluate(() => document.getElementById('tour').classList.contains('away'));
+    assert.equal(await isAway(), false);
+    await page.evaluate(() => cbv.go(cbv.findFolder('tools')));
+    assert.equal(await isAway(), true);
+    await page.click('#tour .before');
+    assert.equal(await isAway(), false);
+    assert.match(await page.innerText('#tour h2'), /3 \/ \d/);
+    assert.ok(await page.evaluate(() => cbv.pair?.steps.length > 1), 'the path is there again');
+    await page.evaluate(() => cbv.home());
+    assert.equal(await isAway(), true);
+    await page.click('#tour .next');
+    assert.equal(await isAway(), false);
+  }));
+
+for (const size of ['phone', 'side'])
+  test(`${size}: the tour is offered on the map, until one goes somewhere`, () =>
+    open({ size, hasTouch: true, isMobile: true }, async (page) => {
+      await page.tap('#welcome');
+      assert.equal(await page.isVisible('#welcome'), false);
+      const count = await page.evaluate(() => cbv.tour.stops.length);
+      for (let i = 1; i < count; i++) await page.tap('#tour .next');
+      assert.match(await page.innerText('#tour p'), /^Double-tap/);
+      await page.tap('#tour .next');
+      assert.equal(await page.isVisible('#welcome'), false);
+    }));
 
 for (const colorScheme of ['light', 'dark'])
   test(`${colorScheme}: no accessibility violations on the way`, () =>

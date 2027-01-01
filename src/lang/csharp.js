@@ -31,7 +31,7 @@ import {
   staticOf,
   typeOf,
 } from './csharp-names.js';
-import { Declarer, isBlock } from './csharp-declare.js';
+import { Declarer, RUNS, isBlock } from './csharp-declare.js';
 import { Caller, asRead, isNeverDone, returnsValue } from './csharp-calls.js';
 
 const NOTHING = { k: [] };
@@ -149,7 +149,7 @@ export class Reader extends Caller {
   }
   other(n) {
     if (n.t === 'global_statement') {
-      this.f.entry = true;
+      this.f.entry = RUNS;
       this.scope ||= { up: null, v: new Map() }; // a program without a class around it
       this.go(n);
     } else if (n.t === 'attribute_list' || n.t === 'global_attribute') this.go(n);

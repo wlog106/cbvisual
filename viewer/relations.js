@@ -149,15 +149,18 @@ export function purposeOf(n) {
  * @returns {{ areas: [node, count][], byFile: boolean }}
  */
 export function mostLeanedOn(graph) {
-  const byFile = new Set(graph.files.filter((f) => f.cls === CODE).map((f) => f.dir)).size < 6;
-  const users = new Map();
+  const users = new Map(); // area -> files that use it
   for (const [a, b] of graph.fileEdges) {
     if (!b.region || b.region === a.region || a.cls !== CODE) continue;
     if (!users.has(b.region)) users.set(b.region, new Set());
-    users.get(b.region).add(byFile ? a : a.dir);
+    users.get(b.region).add(a);
   }
-  const areas = [...users].map(([r, s]) => [r, s.size]).sort((a, b) => b[1] - a[1] || b[0].weight - a[0].weight);
-  return { areas, byFile };
+  const ranked = (size) =>
+    [...users].map(([r, files]) => [r, size(files)]).sort((a, b) => b[1] - a[1] || b[0].weight - a[0].weight);
+  const byFolder = ranked((files) => new Set([...files].map((f) => f.dir)).size);
+  const isFew = new Set(graph.files.filter((f) => f.cls === CODE).map((f) => f.dir)).size < 6;
+  const byFile = isFew || (byFolder[0]?.[1] ?? 0) < 5;
+  return { areas: byFile ? ranked((files) => files.size) : byFolder, byFile };
 }
 
 /**
@@ -201,7 +204,8 @@ export function importersOf(n, name) {
 const WAYS = 40; // programs whose way through the code is looked at; a repository can have hundreds
 /**
  * Where a program starts: what the repository itself says, and every main function. Those from which the most code is
- * reached come first: beside the program there is often a file that can be run to try it out.
+ * reached come first: beside the program there is often a file that can be run to try it out. Then what a library gives to
+ * those who import it, the most used first: the one that reaches the most would be the outermost of its wrappers.
  */
 export function entryPoints(graph) {
   if (graph.entries) return graph.entries;
@@ -209,20 +213,25 @@ export function entryPoints(graph) {
   const mains = graph.syms.filter((s) => s.name === 'main' && s.kind === 'func' && s.file.cls === CODE && s.file.lang !== 'bash');
   const named = graph.files.filter((f) => f.entry && f.cls === CODE);
   const said = new Set(named);
-  const all = [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => isAside(a) - isAside(b) || size(b) - size(a));
-  const reach = new Map(all.slice(0, WAYS).map((n) => [n, filesFrom(n)]));
-  return (graph.entries = all.sort(
-    (a, b) => isAside(a) - isAside(b) || isSaid(b) - isSaid(a) || (reach.get(b) ?? 0) - (reach.get(a) ?? 0) || size(b) - size(a),
+  const all = [...named, ...mains.filter((s) => !said.has(s.file))];
+  const bySize = all.toSorted((a, b) => isAside(a) - isAside(b) || size(b) - size(a));
+  const reach = new Map(bySize.slice(0, WAYS).map((n) => [n, filesFrom(n)]));
+  const users = new Map();
+  for (const [, b] of graph.fileEdges) users.set(b, (users.get(b) || 0) + 1);
+  const level = (n) => n.entry || RUNS; // a main function
+  const score = (n) => (level(n) === LIBRARY ? users : reach).get(n) ?? 0;
+  return (graph.entries = bySize.sort(
+    (a, b) => isAside(a) - isAside(b) || level(b) - level(a) || score(b) - score(a) || size(b) - size(a),
   ));
 }
-const SAID = 2;
-const isSaid = (n) => fileOf(n).entry === SAID;
-const EXAMPLE = /(^|\/)(examples?|samples?|demos?|bench(marks?)?|docs?|perf[\w-]*)\//i;
-const TOOLING = /(^|\/)(x?tasks?|tools?|scripts?|build|ci|hack|extra)\//i;
+const [LIBRARY, RUNS] = [1, 2];
+export const SAID = 3;
+const EXAMPLE = /(^|\/)([\w.-]*[-_.])?(examples?|samples?|demos?|bench(marks?)?|docs?|perf([-_][\w-]*)?)\//i;
+const TOOLING = /^x?tasks?\/|(^|\/)(tools?|scripts?|build|ci|hack|extra)\//i;
 /** Is it a tool or an example, and not what the project is for? */
 export function isAside(n) {
   const path = n.type === 'dir' ? `${n.path}/` : fileOf(n).path;
-  return EXAMPLE.test(path) || (!isSaid(n) && TOOLING.test(path));
+  return EXAMPLE.test(path) || (fileOf(n).entry !== SAID && TOOLING.test(path));
 }
 /** How many files of code are reached from a file or function, through whatever is used on the way. */
 export function filesFrom(n) {

@@ -13,8 +13,12 @@ const DECLARATION =
   /^(export\s+)?(default\s+)?(async\s+)?(function|class|interface|type|const|let|var|enum|struct|union|static|public|pub|fn|impl|trait|template|typedef|inline|void|int|bool|char)\b/;
 // Ends of words that end no sentence: e.g. and U.S.
 const SHORT_FORM = /(^|[\s(])(e\.g|i\.e|cf|vs|approx|incl|resp|dr|mr|mrs|ms|st|[A-Z](\.[A-Z])*)\.$/i;
-const PLEA =
-  /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge|\bappreciate\b|\b(bugs?|comments|questions)( reports?)? to\b/i;
+const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge|\bappreciate\b/i;
+const REPORT =
+  /^(please )?(send|e?-?mail|report|direct|address|submit)\b[^.]{0,30}\b(bugs?|comments|questions|patches)\b[^.]{0,30}\bto\b/i;
+const ABOUT_ITSELF =
+  /^this (document|read ?me|page|guide|file) (is|was|serves|describes|explains|contains|reflects|covers|lists|provides|shows)\b/i;
+const NO_SUMMARY = /^\W*status\b|no longer|unmaintained|deprecated|looking for|hiring|^["“]/i; // what else is quoted at the top
 const TAG =
   /<\/?(p|a|b|i|u|em|code|pre|tt|strong|ul|ol|li|dl|dt|dd|br|hr|h\d|div|span|table|tr|td|th|blockquote|sup|sub|img)\b[^<>]*>/gi;
 const ENTITY = { nbsp: ' ', lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
@@ -168,6 +172,7 @@ function comment(raw, isLinked = false) {
   if (lines.some((l) => DIRECTIVE.test(l)) || lines.filter((l) => CODE_LINE.test(l)).length * 2 > lines.length) return '';
   for (const p of lines.join('\n').split(/\n\s*\n/)) {
     const text = plain(p).replace(/^[-=*#~_\\\s]+|[-=*#~_\\\s]+$/g, '');
+    if (REPORT.test(text)) continue;
     if (/\p{L}{3}/u.test(text) && !EMPTY_WORDS.test(text) && !CODE_LINE.test(text)) return sentence(text);
   }
   return '';
@@ -184,12 +189,13 @@ function markdown(src) {
     .replace(/```[\s\S]*?(```|$)/g, '')
     .replace(/^::: *(warning|danger|caution|attention)[\s\S]*?(^:::[ \t]*$|$(?![\s\S]))/gim, '\n')
     .replace(/^:::.*$/gm, '\n') // ::: tip
+    .replace(/^ {0,3}>[^\w\n]*(note|warning|caution|important|tip|attention|deprecated)\b.*(\n {0,3}>.*)*/gim, '') // > [!NOTE]
+    .replace(/^ {0,3}>[ \t]*$/gm, '') // between two paragraphs of a quotation
     .replace(/^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm, ''); // [logo]: https://x
   for (const p of text.split(/\n\s*\n/)) {
-    // Many a README begins with what the project is, as a quotation. > [!NOTE] is something else.
-    const words = plain(
-      /^\s*>(?!\W*(note|warning|caution|important|tip|attention|deprecated)\b)/i.test(p) ? p.replace(/^\s*>[ \t]?/gm, '') : p,
-    )
+    // Many a README begins with what the project is, as a quotation.
+    const isQuoted = /^\s*>/.test(p);
+    const words = plain(isQuoted ? p.replace(/^[ \t]*>[ \t]?/gm, '') : p)
       .replace(/^#{1,6}[^\n]*\n?/gm, '')
       .replace(/^[^\n]+\n(={3,}|-{3,})[ \t]*(\n|$)/gm, '') // a title with a line under it
       .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
@@ -199,7 +205,7 @@ function markdown(src) {
       .replace(/[*_`]/g, '')
       .trim();
     if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
-    if (/^this (document|read ?me|page|guide|file)\b/i.test(words)) continue; // about itself, and not about the project
+    if (ABOUT_ITSELF.test(words) || (isQuoted && NO_SUMMARY.test(words))) continue;
     if (/^([\p{L} ]+:\s*)?https?:\S+$/u.test(words)) continue; // an address says nothing by itself
     if (ALPHABETS.filter((a) => a.test(words)).length > 2) continue; // names of languages: Deutsch 中文 Русский
     if (
@@ -207,6 +213,7 @@ function markdown(src) {
       /^[|>$\-=[+\d]/.test(words) ||
       sentence(words).endsWith(':') ||
       PLEA.test(words) ||
+      REPORT.test(words) ||
       LEGAL.test(words)
     )
       continue;

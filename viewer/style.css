@@ -787,11 +787,19 @@ body.folded #tour {
   font-size: 14px;
   font-weight: 400;
   color: var(--mute);
+  white-space: nowrap;
 }
 #tour p {
   margin: 4px 0 0;
   min-height: 3lh; /* so that the buttons stay where they are, for most of it */
   overflow-wrap: anywhere;
+}
+#tour.away p {
+  color: var(--mute);
+}
+/* Only where the panel is shut at first. */
+#welcome {
+  display: none;
 }
 #tour .close {
   position: absolute;
@@ -1110,6 +1118,18 @@ kbd {
   body.touring:not(.folded) #tour {
     display: none;
   }
+  body.folded:not(.touring, .peeking) #welcome:not([hidden]) {
+    display: block;
+    position: fixed;
+    left: var(--gap);
+    bottom: calc(44px + 2 * var(--gap));
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 6px;
+    background: var(--ink);
+    color: var(--panel);
+    font-weight: 700;
+  }
   body.folded #tour {
     bottom: var(--gap);
     width: auto;
@@ -1216,6 +1236,18 @@ kbd {
   }
   #notes {
     top: 66px;
+  }
+  /* The width is BESIDE in main.js. */
+  body.folded #tour {
+    top: 66px;
+    right: auto;
+    bottom: auto;
+    width: 288px;
+    max-height: calc(100% - 66px - var(--gap));
+    overflow-y: auto;
+  }
+  #tour p {
+    min-height: 0;
   }
   body:not(.folded) #info {
     left: auto;

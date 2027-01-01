@@ -240,8 +240,8 @@ export class Places {
       }
     } else if (P.get(join(own, `${seg[0]}.rs`)) || P.get(join(own, seg[0], 'mod.rs'))) base = own;
     else {
-      const lib = this.crates().get(seg[0]);
-      if (lib === undefined) return null;
+      const lib = this.crateFor(f, seg[0]);
+      if (!lib) return null;
       ({ base, root } = lib);
       seg = seg.slice(1);
     }
@@ -256,16 +256,43 @@ export class Places {
     }
     return null;
   }
+  /** Which crate a name means to a file: several may be called so, like a library and what makes it known to Python. */
+  crateFor(f, name) {
+    const all = this.crates().get(name);
+    if (!all) return null;
+    const own = this.manifestOf(f);
+    const paths = own ? [...own.src.matchAll(/\bpath[ \t]*=[ \t]*["']([^"']+)["']/g)].map((m) => join(own.dir || '.', m[1])) : [];
+    if (/^(std|core|alloc)$/.test(name) && !new RegExp(`^[ \\t]*(\\[dependencies\\.)?${name}\\b`, 'm').test(own?.src))
+      return null;
+    const pick = [(c) => paths.includes(c.manifest.dir || '.'), (c) => c.manifest === own, (c) => c.isPackage, () => true].find(
+      (is) => all.some(is),
+    );
+    const manifest = nearest(
+      f,
+      all.filter(pick).map((c) => c.manifest),
+    );
+    return all.find((c) => c.manifest === manifest);
+  }
+  /** The Cargo.toml that a file belongs to. */
+  manifestOf(f) {
+    this._cargo ||= new Map(this.table.manifests.filter((m) => m.path.endsWith('Cargo.toml')).map((m) => [m.dir, m]));
+    for (let d = f.dir; ; d = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '') {
+      if (this._cargo.has(d) || !d) return this._cargo.get(d) || null;
+    }
+  }
+  /** name -> the crates that are called so */
   crates() {
     if (this._crates) return this._crates;
     this._crates = new Map();
     for (const f of this.table.manifests) {
       if (!f.path.endsWith('Cargo.toml')) continue;
       const [pack, lib] = ['package', 'lib'].map((name) => tableIn(f.src, name));
-      const name = lib('name') || pack('name');
+      const name = (lib('name') || pack('name') || '').replace(/-/g, '_');
       if (!name) continue;
       const root = join(f.dir || '.', lib('path') || 'src/lib.rs');
-      this._crates.set(name.replace(/-/g, '_'), { base: root.replace(/\/?[^/]*$/, ''), root });
+      const isPackage = pack('name')?.replace(/-/g, '_') === name;
+      if (!this._crates.has(name)) this._crates.set(name, []);
+      this._crates.get(name).push({ base: root.replace(/\/?[^/]*$/, ''), root, manifest: f, isPackage });
     }
     return this._crates;
   }
@@ -274,8 +301,11 @@ export class Places {
 /** What the table [name] of a TOML file gives for a key, if that is a text. Lists in it may have brackets too. */
 function tableIn(src, name) {
   const body =
-    new RegExp(`^\\[${name}\\][^\\n]*\\n([\\s\\S]*?)(?=^\\s*\\[[^\\n]*\\]\\s*$|$(?![\\s\\S]))`, 'm').exec(src)?.[1] || '';
-  return (key) => new RegExp(`^\\s*${key}\\s*=\\s*["']([^"']+)["']`, 'm').exec(body)?.[1];
+    new RegExp(
+      `^[ \\t]*\\[[ \\t]*${name}[ \\t]*\\][^\\n]*\\n([\\s\\S]*?)(?=^[ \\t]*\\[[^\\n]*\\][ \\t]*(?:#[^\\n]*)?\\r?$|$(?![\\s\\S]))`,
+      'm',
+    ).exec(src)?.[1] || '';
+  return (key) => new RegExp(`^[ \\t]*${key}[ \\t]*=[ \\t]*["']([^"']+)["']`, 'm').exec(body)?.[1];
 }
 
 /** What an import is called that leads out of this repository. */

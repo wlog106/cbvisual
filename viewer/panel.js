@@ -19,11 +19,11 @@ import {
 } from './relations.js';
 import { LANG_NAMES } from './strings.js';
 import { isFunction, isTypeSymbol, signOf, titleOf } from './symbols.js';
+import { FEW_FILES } from './tour.js';
 import { findPath, meetingPoint, mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
 const LONG = 200; // and how many more each time after that
-const FEW_FILES = 4; // fewer need nobody to show one around
 const MANY_ARROWS = 40; // more on the map at once cannot be told apart
 
 export class Panel {

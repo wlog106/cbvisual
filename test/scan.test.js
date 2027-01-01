@@ -550,6 +550,15 @@ test('where programs start', async () => {
     ['lib.js', 'server/main.js'],
     'what the scripts run, when they are about starting',
   );
+  const started = (start) =>
+    entries({
+      'package.json': JSON.stringify({ scripts: { start } }),
+      ...Object.fromEntries(['hook.js', 'server.js', 'scripts/dev.js', 'src/a.ts'].map((f) => [f, 'a();\n'])),
+    });
+  assert.deepEqual(await started('node -r ./hook.js --inspect server.js'), ['server.js'], 'not the value of an option');
+  assert.deepEqual(await started('tsc && nodemon -w hook.js --exec "ts-node src/a.ts"'), ['src/a.ts']);
+  assert.deepEqual(await started('node scripts/dev.js'), [], 'what builds it');
+  assert.deepEqual(await entries({ 'src/form.rs': '#![allow(deprecated)]\nfn f() {}\n' }), [], 'no #! line');
 });
 
 test('a README: the quotation at its top says what the project is, and a note about the README nothing', () => {
@@ -565,6 +574,16 @@ test('a README: the quotation at its top says what the project is, and a note ab
     about('Please send bug reports to David M. Gay.\n\nIt is a fast cache for everybody.\n'),
     'It is a fast cache for everybody.',
   );
+  for (const good of ['A bot that posts comments to pull requests.', 'This page builder lets you build pages.'])
+    assert.equal(about(`# a\n\n${good}\n\nRun the installer that we have.\n`), good);
+  for (const other of [
+    'This project is no longer maintained.',
+    'Looking for the docs of version 1?',
+    '"It is simple" - Leonardo',
+    'Status: beta, and so on',
+  ])
+    assert.equal(about(`# a\n\n> ${other}\n\nA small framework for the web.\n`), 'A small framework for the web.');
+  assert.equal(about('# a\n\n> It sells what there is\n>\n> And more than that\n'), 'It sells what there is');
 });
 
 test('input that once took minutes, or for ever', async () => {
@@ -577,6 +596,8 @@ test('input that once took minutes, or for ever', async () => {
     'A.java': many(40, (i) => `interface C${i} extends ${all(40, (j) => `C${j}`)} { default void m${i}() { this.q(); } }`),
     'a.py': many(30, (i) => `class C${i}(${all(30, (j) => `C${j}`)}):\n  def m(self): self.zz()`),
     'a.cpp': many(40, (i) => `class C${i} : ${all(40, (j) => `public C${j}`)} { void m${i}() { this->q(); } };`),
+    'box/Cargo.toml': `[package]\n${'\n'.repeat(150_000)}`,
+    'package.json': `{"scripts": {"start": "${'-node '.repeat(30_000)}"}}`,
     'words.c': many(3000, () => `ABCD ${'abc '.repeat(100)}`),
   };
   for (let i = 0; i < 80; i++) files[`js/m${i}.js`] = `${many(80, (j) => `export * from './m${j}.js';`)}\nfoo();\n`;

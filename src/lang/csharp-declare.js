@@ -1,8 +1,11 @@
 // The first pass over C#: every type, what it holds, and what it builds on. Bodies are left for the second.
+import { RUNS } from '../entries.js';
 import { child, countErrors, field } from '../parse.js';
 import { SKIP, found } from './walk.js';
 import { selfOf, typeOf } from './csharp-names.js';
 import { simple } from './csharp-types.js';
+
+export { RUNS };
 
 const NOTHING = { k: [] };
 const TYPE = /^(class|struct|record|interface|enum|delegate)_declaration$/;
@@ -282,7 +285,7 @@ export class Declarer extends Walker {
       const sign = this.signature(m, ctx);
       const isExplicit = child(m, 'explicit_interface_specifier'); // known only by the interface
       const made = { name: isExplicit ? `${this.text(isExplicit)}${this.text(id)}` : this.text(id), kind: 'method', sym: def('method'), ...sign };
-      if (isStat && made.name === 'Main' && isEntry(this.text(field(m, 'returns') || field(m, 'type')), this.text(field(m, 'parameters')))) f.entry = true;
+      if (isStat && made.name === 'Main' && isEntry(this.text(field(m, 'returns') || field(m, 'type')), this.text(field(m, 'parameters')))) f.entry = RUNS;
       const isPromise = mods.has('partial') && !field(m, 'body'); // and another part of the class keeps it
       this.add({ ...made, at: id.s, isStatic: isStat, isPromise, isOverride: mods.has('override'), isExtension: Boolean(sign.params[0]?.isThis), priority: this.priorityOf(m) }); // prettier-ignore
     } else if (m.t === 'constructor_declaration') {

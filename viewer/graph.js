@@ -23,7 +23,7 @@ export class Graph {
         lang: model.langs[f.l],
         cls: f.c,
         doc: f.d || '',
-        entry: f.e || 0, // does a program start here? 2: the project says so, 1: the file looks like it
+        entry: f.e || 0, // 3: the project says that it starts here, 2: the file can be run, 1: what those get who import it
         ext: f.x || {},
         history: f.h || null, // [days since its last change, or -1 if that is not known; commits]
         src: f.s,

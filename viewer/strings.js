@@ -166,12 +166,13 @@ export const EN = {
   tourStart: 'Show me around',
   tourNext: 'Next',
   tourBack: 'Previous',
+  tourAgain: 'Show it again',
   tourEnd: 'End the tour',
   stops: {
     whole: {
       title: 'The whole',
       text: (files, names) =>
-        `${some(files, 'file', 'files')} on one map, and the more code, the larger the box. ${names.length > 1 ? `The largest parts are ${listOf(names, 'and')}. ` : ''}Arrows point from what uses something to what it uses.`,
+        `${some(files, 'file', 'files')} on one map. ${names.length > 1 ? `The parts with the most code are ${listOf(names, 'and')}. ` : ''}An arrow points from the code that uses something to the code it uses.`,
     },
     start: {
       title: 'Where it starts',
@@ -185,8 +186,8 @@ export const EN = {
     },
     way: {
       title: 'From there, deeper in',
-      text: (from, to, n) =>
-        `${from} reaches ${to} in ${some(n, 'step', 'steps')}, and so do many other parts of the code. The numbers on the map show the way.`,
+      text: (from, to, n, users) =>
+        `One way from ${from} to ${to}: follow the numbers 1 to ${num(n)}. ${some(users, 'file uses', 'files use')} ${to}.`,
     },
     leaned: {
       title: 'What much of it stands on',
@@ -198,14 +199,14 @@ export const EN = {
       text: (name, n) => `${some(n, 'file works', 'files work')} with ${name}. Once you know it, the rest is easier to read.`,
     },
     large: {
-      title: 'The largest part left',
-      text: (name, percent, why) =>
-        `${name} has ${percent} % of the lines.${why ? ` ${why.doc || `Others use its ${listOf(why.names, 'and')}.`}` : ''}`,
+      title: 'Another large part',
+      text: (name, percent, offers) =>
+        `${name} has ${percent} % of the lines.${offers.length ? ` Others use its ${listOf(offers, 'and')}.` : ''}`,
     },
     end: {
       title: 'Now it is your turn',
-      text: () =>
-        'Double-click a box to go in. Click it, or an arrow, to see what is behind it. Search finds every name and every word.',
+      text: (isTouch) =>
+        `${isTouch ? 'Double-tap a box to go in. Tap it, or an arrow,' : 'Double-click a box to go in. Click it, or an arrow,'} to see what is behind it. Search finds every name and every word.`,
     },
   },
   goTo: 'Go to definition',
@@ -399,12 +400,13 @@ export const ZH = {
   tourStart: '帶我逛一圈',
   tourNext: '下一站',
   tourBack: '上一站',
+  tourAgain: '再看一次',
   tourEnd: '結束導覽',
   stops: {
     whole: {
       title: '整個專案',
       text: (files, names) =>
-        `${num(files)} 個檔案都在這張圖上，面積越大程式碼越多。${names.length > 1 ? `最大的部分是 ${listOf(names, '和')}。` : ''}箭頭從使用方指向被使用的程式碼。`,
+        `${num(files)} 個檔案都在這張圖上。${names.length > 1 ? `程式碼最多的是 ${listOf(names, '和')}。` : ''}箭頭從使用的一方指向被使用的一方。`,
     },
     start: {
       title: '從哪裡開始',
@@ -417,11 +419,12 @@ export const ZH = {
         `這裡沒有自己會執行的程式。測試和範例最常用到的檔案是 ${path}。${uses.length ? `它建立在 ${listOf(uses, '和')} 之上。` : ''}`,
     },
     way: {
-      title: '從那裡走進深處',
-      text: (from, to, n) => `從 ${from} 走 ${num(n)} 步會到 ${to}，很多地方都會用到它。地圖上的數字就是順序。`,
+      title: '從那裡往裡面走',
+      text: (from, to, n, users) =>
+        `這是從 ${from} 到 ${to} 的一條路，照著數字 1 到 ${num(n)} 走。有 ${num(users)} 個檔案用到 ${to}。`,
     },
     leaned: {
-      title: '最多人依靠的部分',
+      title: '大家都依賴的部分',
       text: (name, n, byFile) => `有 ${num(n)} 個${byFile ? '檔案' : '資料夾'}用到 ${name}。改動這裡，影響會傳得很遠。`,
     },
     type: {
@@ -429,13 +432,14 @@ export const ZH = {
       text: (name, n) => `有 ${num(n)} 個檔案在處理 ${name}。認識了它，其他程式碼會好讀很多。`,
     },
     large: {
-      title: '剩下最大的一塊',
-      text: (name, percent, why) =>
-        `${name} 佔了 ${percent}% 的行數。${why ? why.doc || `其他地方會用到它的 ${listOf(why.names, '和')}。` : ''}`,
+      title: '另一個大區塊',
+      text: (name, percent, offers) =>
+        `${name} 佔了 ${percent}% 的行數。${offers.length ? `其他地方會用到它的 ${listOf(offers, '和')}。` : ''}`,
     },
     end: {
       title: '換你了',
-      text: () => '點兩下方塊就飛進去。點一下方塊或箭頭，看它背後的關聯。搜尋可以找到每個名稱和每個字。',
+      text: (isTouch) =>
+        `${isTouch ? '點兩下方塊就能進去，點一下' : '在方塊上按兩下就能進去，按一下'}方塊或箭頭可以看它背後的關聯。搜尋可以找到每個名稱和每個字。`,
     },
   },
   goTo: '跳到定義',

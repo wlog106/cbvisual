@@ -60,7 +60,7 @@ export function buildModel({ root, table, skipped, isHidden }, { name, changes =
         l: langId.get(f.lang || ''),
         c: f.cls,
         d: f.doc || undefined,
-        e: Number(f.entry) || undefined,
+        e: f.entry || undefined,
         x: f.external.size ? Object.fromEntries(f.external) : undefined,
         h: history?.files.get(f.path),
         r: refs,

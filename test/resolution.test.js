@@ -3206,6 +3206,49 @@ test('Rust: a crate is known by its name, whatever stands before that, and where
     },
   ));
 
+test('Rust: a library, and the crate of the same name that makes it known to Python', () =>
+  check(
+    {
+      'core/Cargo.toml': '[package]\nname = "tokens"\n',
+      'core/src/lib.rs': 'pub mod model;\npub fn run() {}\n',
+      'core/src/model.rs': 'pub struct Model;\n',
+      'python/Cargo.toml':
+        '[package]\nname = "tokens-python"\n\n[lib]\nname = "tokens"\n\n[dependencies]\ntokens = { path = "../core" }\n',
+      'python/src/lib.rs': 'pub mod model;\nfn f() {\n    tokens::run();\n}\n',
+      'python/src/model.rs': 'pub struct Model;\n',
+      'python/tests/all.rs': 'use tokens::run;\nfn t() {\n    run();\n}\n',
+      'cli/Cargo.toml': '[package]\nname = "cli"\n\n[dependencies]\ntokens.workspace = true\n',
+      'cli/src/main.rs': 'use tokens::{model::Model, run};\nfn main() {\n    run();\n    let m: Model;\n}\n',
+    },
+    {
+      'python/src/lib.rs:3 run': 'core/src/lib.rs:2',
+      'python/tests/all.rs:3 run': 'core/src/lib.rs:2',
+      'cli/src/main.rs:3 run': 'core/src/lib.rs:2',
+      'cli/src/main.rs:4 Model': 'core/src/model.rs:1',
+    },
+  ));
+
+test('Rust: what comes after the head of a table in Cargo.toml, and a crate that is called core', () =>
+  check(
+    {
+      'Cargo.toml':
+        '  [ package ] # it\r\nname = "tokens"\r\n\r\n[lib]\r\nbench = false\r\n\r\n[[bin]] # the program\r\nname = "tool"\r\npath = "src/main.rs"\r\n',
+      'src/lib.rs': 'pub fn run() {}\n',
+      'src/main.rs': 'use tokens::run;\nfn main() {\n    run();\n}\n',
+      'base/Cargo.toml': '[package]\nname = "core"\n',
+      'base/src/lib.rs': 'pub fn swap() {}\n',
+      'with/Cargo.toml': '[package]\nname = "with"\n[dependencies]\ncore = { path = "../base" }\n',
+      'with/src/lib.rs': 'use core::swap;\nfn f() {\n    swap();\n}\n',
+      'sans/Cargo.toml': '[package]\nname = "sans"\n',
+      'sans/src/lib.rs': 'use core::swap;\nfn f() {\n    swap();\n}\n',
+    },
+    {
+      'src/main.rs:3 run': 'src/lib.rs:1',
+      'with/src/lib.rs:3 swap': 'base/src/lib.rs:1',
+      'sans/src/lib.rs:3 swap': null,
+    },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);
