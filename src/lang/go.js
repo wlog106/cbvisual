@@ -60,6 +60,27 @@ class GoAnalysis {
     const home = moduleOf(f.dir, this.modules)?.dir;
     return resolveImport(im.path, this.modules) ?? `${home ? `${home}/` : ''}vendor/${im.path}`;
   }
+  /**
+   * Without a go.mod, as before there were modules, or with one under another name: the path before which nearly
+   * everything that is imported names a folder here.
+   */
+  guessModule() {
+    const votes = new Map(); // github.com/docker/docker -> [folders that are here, folders that are not]
+    for (const f of this.files) {
+      if (/(^|\/)vendor\//.test(f.path)) continue;
+      for (const im of f.go.rawImports) {
+        const parts = im.path.split('/');
+        if (!parts[0].includes('.') || this.dirPkg.has(`vendor/${im.path}`)) continue;
+        for (let n = 2; n < parts.length && n < 5; n++) {
+          const path = parts.slice(0, n).join('/');
+          if (!votes.has(path)) votes.set(path, [0, 0]);
+          votes.get(path)[this.dirPkg.has(parts.slice(n).join('/')) ? 0 : 1]++;
+        }
+      }
+    }
+    const [best] = [...votes].filter(([, [yes, no]]) => yes > 1 && yes > 9 * no).sort((a, b) => b[1][0] - a[1][0]);
+    return best ? [{ dir: '', path: best[0] }] : [];
+  }
   readImport(f, im) {
     const target = this.dirPkg.get(this.dirOf(f, im));
     const alias = im.alias || target?.name || guessName(im.path);
@@ -195,6 +216,7 @@ class GoAnalysis {
         }
       }
     }
+    if (!this.modules.length) this.modules = this.guessModule();
     for (const f of this.files) {
       for (const im of f.go.rawImports) this.readImport(f, im);
     }

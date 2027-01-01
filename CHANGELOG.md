@@ -12,6 +12,7 @@ What one notices when using it. Every commit says more.
 - A function that goes on in the next column says at which line; Page Down reads on there.
 - A path has an address of its own, to send to somebody.
 - **Third-party code** (`vendor` and the like) is a kind of its own, and off at first. Go's imports lead there.
+- Go projects without a `go.mod` get the arrows between their packages, and very large ones are read in two thirds of the time.
 - **Worth a look**: folders that use each other, and functions whose name stands nowhere else.
 - **Save a picture** of what is on the map (`p`).
 - A small key explains the arrows and frames that are on the map. Colours by last change and by number of commits.

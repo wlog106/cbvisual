@@ -1867,6 +1867,17 @@ test('Go: an import leads to the copy that is kept in vendor', () =>
     },
   ));
 
+test('Go: without a go.mod, the path of the project is what its own imports begin with', () =>
+  check(
+    {
+      'cmd/main.go':
+        'package main\n\nimport (\n\t"github.com/x/old/util"\n\t"github.com/x/old/api/types"\n\t"github.com/y/other/util"\n)\n\nfunc main() {\n\tutil.Go()\n}\n\nvar t types.T\n',
+      'util/u.go': 'package util\n\nfunc Go() {}\n',
+      'api/types/t.go': 'package types\n\ntype T struct{}\n',
+    },
+    { 'cmd/main.go:13 T': 'api/types/t.go:3' },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);
