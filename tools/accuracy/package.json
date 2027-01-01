@@ -7,6 +7,6 @@
     "@vue/compiler-dom": "3.5.49",
     "pyright": "1.1.414",
     "svelte": "5.64.0",
-    "typescript": "5.9.3"
+    "typescript": "7.1.2"
   }
 }
