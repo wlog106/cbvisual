@@ -75,8 +75,6 @@ export default [
   // These grew before there was a limit. Their numbers may only go down: split one, and lower them.
   ...Object.entries({
     'c.js': { paths: 92 },
-    'csharp-calls.js': { paths: 112 },
-    'csharp-types.js': { paths: 84 },
     'csharp.js': { file: 1225 },
     'go.js': { paths: 74 },
     'java.js': { paths: 71 },

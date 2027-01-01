@@ -10,6 +10,14 @@ import { Walker } from './csharp-declare.js';
 /** What is read of a chain with `?.` in it may be null. */
 export const asRead = (n, type) => (n.isMaybe && type.x !== 'void' ? maybe(type) : type);
 
+/** $"{a}" is made for what takes it apart, then it is a string, and then something to be formatted later. */
+function closerToPattern(x, y) {
+  const [p, q] = [x, y].map((t) => Boolean(t.d?.isPattern) || /InterpolatedStringHandler$/.test(t.x || ''));
+  if (p !== q) return p ? 1 : -1;
+  const [first, second] = [x, y].map((t) => /^I?Formattable(String)?$/.test(t.x || ''));
+  return first !== second && (first ? y : x).x === 'string' ? (first ? -1 : 1) : 0;
+}
+
 /** The part of the second pass that has to do with calls. */
 export class Caller extends Walker {
   invocation_expression(n) {
@@ -343,74 +351,68 @@ export class Caller extends Walker {
   closer(arg, a, b, i) {
     const [x, y] = [a.types[i], b.types[i]];
     if (x && y && same(x, y)) return 0;
-    if (arg.isFunction || arg.group) {
-      if (isOwn(a, i) !== isOwn(b, i)) {
-        // For f<T>(T) it is a Func<int, int>, and that comes before a Delegate, which takes any function.
-        const [own, other] = isOwn(a, i) ? [1, y] : [-1, x];
-        return ANY_FUNCTION.has(other?.x) ? own : -own;
-      }
-      const [p, q] = [parametersOf(x), parametersOf(y)];
-      // Action before Delegate or object, which take any function.
-      if (x && y && Boolean(p) !== Boolean(q) && ANY_FUNCTION.has((p ? y : x).x)) return p ? 1 : -1;
-      if (
-        !p ||
-        !q ||
-        p.length !== q.length ||
-        !p.every((t, k) => (t || a.raw[i]) && (t === q[k] || (t && q[k] && same(t, q[k]))))
-      )
-        return null;
-      let [r, t] = [resultOf(x), resultOf(y)];
-      // Func<int> before Action, when it can be both.
-      const [m, n] = [resultOf(a.raw[i]), resultOf(b.raw[i])];
-      const [isVoid, isOther] = [m?.x === 'void', n?.x === 'void'];
-      if (isVoid !== isOther && m && n) {
-        // What is called may give nothing, or something else than is asked for.
-        const isCall = arg.isFunction && /^(invocation|conditional_access|await)/.test(bodyOf(arg.node)?.t);
-        const known = isCall ? this.returnsFor(arg, a, i, true) : null;
-        const result = isVoid ? t : r;
-        const isSure = !isCall || (known && (!result || known.x === 'void' || this.isAsync(arg.node) || conversion(known, result, this))); // prettier-ignore
-        return isSure ? (isVoid ? -1 : 1) : null;
-      }
-      if (isVoid || (r && t && same(r, t))) return 0;
-      const gives = arg.isFunction ? this.returnsFor(arg, a, i, true) : null;
-      if (!gives || !r || !t) return null;
-      if (this.isAsync(arg.node)) [r, t] = [withoutTask(r), withoutTask(t)];
-      if (r && same(gives, r)) return 1;
-      if (t && same(gives, t)) return -1;
-      const [there, back] = [conversion(r, t, this), conversion(t, r, this)];
-      return there === null || back === null ? null : there && !back ? 1 : back && !there ? -1 : 0;
-    }
+    if (arg.isFunction || arg.group) return this.closerToFunction(arg, a, b, i);
     if ((arg.isList || arg.isAny) && x && y) {
       if (arg.isList && spanned(x) !== spanned(y)) return spanned(x) > spanned(y) ? 1 : -1;
-      const [there, back] = [conversion(x, y, this), conversion(y, x, this)];
-      return there === null || back === null ? null : there && !back ? 1 : back && !there ? -1 : 0;
+      return this.narrowerOf(x, y);
     }
-    if (!arg.type) {
-      // f<T>(T) is made for it, whatever it is, and f(object) is not, unless it is no more than an object.
-      if (isOwn(a, i) && !x && y?.x === 'object') return 1;
-      return isOwn(b, i) && !y && x?.x === 'object' ? -1 : null;
-    }
-    // Nothing suits a number better than a number, whatever the other method takes.
-    if (x && y && !arg.type.isPattern && isWhole(arg.type) && isWhole(x) && isWhole(y)) {
-      if (same(arg.type, x)) return 1;
-      if (same(arg.type, y)) return -1;
-    }
-    if (!x || !y || a.scores[i] === null || b.scores[i] === null) return null;
-    if (arg.type.isPattern) {
-      const [p, q] = [x, y].map((t) => Boolean(t.d?.isPattern) || /InterpolatedStringHandler$/.test(t.x || ''));
-      if (p !== q) return p ? 1 : -1;
-      // It is a string first.
-      const [first, second] = [x, y].map((t) => /^I?Formattable(String)?$/.test(t.x || ''));
-      if (first !== second && (first ? y : x).x === 'string') return first ? -1 : 1;
-    }
-    if (same(arg.type, x)) return 1;
-    if (same(arg.type, y)) return -1;
+    if (arg.type) return this.closerToType(arg.type, a, b, i);
+    // f<T>(T) is made for it, whatever it is, and f(object) is not, unless it is no more than an object.
+    if (isOwn(a, i) && !x && y?.x === 'object') return 1;
+    return isOwn(b, i) && !y && x?.x === 'object' ? -1 : null;
+  }
+  /** 1 when the first of two types can be given for the second and not the other way round, -1 when it is the second. */
+  narrowerOf(x, y) {
     const [there, back] = [conversion(x, y, this), conversion(y, x, this)];
-    if (there === null || back === null) return null;
+    return there === null || back === null ? null : there && !back ? 1 : back && !there ? -1 : 0;
+  }
+  closerToFunction(arg, a, b, i) {
+    const [x, y] = [a.types[i], b.types[i]];
+    if (isOwn(a, i) !== isOwn(b, i)) {
+      // For f<T>(T) it is a Func<int, int>, and that comes before a Delegate, which takes any function.
+      const [own, other] = isOwn(a, i) ? [1, y] : [-1, x];
+      return ANY_FUNCTION.has(other?.x) ? own : -own;
+    }
+    const [p, q] = [parametersOf(x), parametersOf(y)];
+    // Action before Delegate or object, which take any function.
+    if (x && y && Boolean(p) !== Boolean(q) && ANY_FUNCTION.has((p ? y : x).x)) return p ? 1 : -1;
+    const isAlike = (t, k) => (t || a.raw[i]) && (t === q[k] || (t && q[k] && same(t, q[k])));
+    return p && q && p.length === q.length && p.every(isAlike) ? this.closerToResult(arg, a, b, i) : null;
+  }
+  /** Two methods take a function of the same parameters: which one wants what it returns? */
+  closerToResult(arg, a, b, i) {
+    let [r, t] = [a, b].map((one) => resultOf(one.types[i]));
+    // Func<int> before Action, when it can be both.
+    const [m, n] = [a, b].map((one) => resultOf(one.raw[i]));
+    const [isVoid, isOther] = [m?.x === 'void', n?.x === 'void'];
+    if (isVoid !== isOther && m && n) return this.isSureOf(arg, a, i, isVoid ? t : r) ? (isVoid ? -1 : 1) : null;
+    if (isVoid || (r && t && same(r, t))) return 0;
+    const gives = arg.isFunction ? this.returnsFor(arg, a, i, true) : null;
+    if (!gives || !r || !t) return null;
+    if (this.isAsync(arg.node)) [r, t] = [withoutTask(r), withoutTask(t)];
+    if (r && same(gives, r)) return 1;
+    if (t && same(gives, t)) return -1;
+    return this.narrowerOf(r, t);
+  }
+  /** What is called in () => f() may give nothing, or something else than is asked for. */
+  isSureOf(arg, x, i, result) {
+    if (!arg.isFunction || !/^(invocation|conditional_access|await)/.test(bodyOf(arg.node)?.t)) return true;
+    const known = this.returnsFor(arg, x, i, true);
+    return known && (!result || known.x === 'void' || this.isAsync(arg.node) || conversion(known, result, this));
+  }
+  closerToType(type, a, b, i) {
+    const [x, y] = [a.types[i], b.types[i]];
+    const exact = () => (same(type, x) ? 1 : same(type, y) ? -1 : 0);
+    // Nothing suits a number better than a number, whatever the other method takes.
+    if (x && y && !type.isPattern && isWhole(type) && isWhole(x) && isWhole(y) && exact()) return exact();
+    if (!x || !y || a.scores[i] === null || b.scores[i] === null) return null;
+    const found = (type.isPattern && closerToPattern(x, y)) || exact();
+    if (found) return found;
+    const c = this.narrowerOf(x, y);
+    if (c !== 0) return c;
     // sbyte before byte, int before uint, as the language has it for numbers that are not converted to each other.
-    if (!there && !back && SIGNED.get(x.x)?.includes(y.x)) return 1;
-    if (!there && !back && SIGNED.get(y.x)?.includes(x.x)) return -1;
-    return there && !back ? 1 : back && !there ? -1 : 0;
+    if (conversion(x, y, this)) return 0;
+    return SIGNED.get(x.x)?.includes(y.x) ? 1 : SIGNED.get(y.x)?.includes(x.x) ? -1 : 0;
   }
   /**
    * What a function returns when it is given what a method would give it: 0 if that does not suit the method, null if it

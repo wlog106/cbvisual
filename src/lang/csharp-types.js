@@ -138,15 +138,7 @@ export function conversion(from, to, place, isPlain = false) {
   if (from.fn) return null;
   if (isPointer(from) || isPointer(to)) return ofPointers(from, to);
   if (to.x === 'object') return from.x === 'object' ? 3 : isOnStack(from) ? 0 : 1;
-  if (from.x === 'null') {
-    if (to.maybe || (to.p ? null : isReference(to))) return 2;
-    // Memory<int> can be made from an int[], and so from null.
-    return (defOf(to)?.implicit || []).some((op) => op.takes() && !op.takes().p && isReference(op.takes()))
-      ? 2
-      : defOf(to)
-        ? 0
-        : null;
-  }
+  if (from.x === 'null') return ofNull(to);
   if (to.maybe) {
     const c = conversion(surely(from), surely(to), place);
     return c && (from.maybe && c === 3 ? 3 : 2);
@@ -165,15 +157,13 @@ export function conversion(from, to, place, isPlain = false) {
   if (from.isPattern && to.d?.isPattern) return 2;
   const [source, target] = [defOf(from), defOf(to)];
   if (!isPlain && converted(from, to, source, target, place)) return 2;
-  if (isNumber(from) && isNumber(to)) {
-    const range = from.value === undefined ? null : RANGE.get(to.x);
-    // Only what is an int by itself, or a long where a ulong is wanted: 5U is no int.
-    if (range && (from.x === 'int' || (from.x === 'long' && to.x === 'ulong')))
-      return from.value >= range[0] && from.value <= range[1] ? 2 : 0; // f(1) may take a byte
-    if (from.isConst && RANGE.has(to.x) && !WIDER.get(from.x).has(to.x)) return null;
-    return WIDER.get(from.x).has(to.x) ? 2 : 0;
-  }
+  if (isNumber(from) && isNumber(to)) return ofNumbers(from, to);
   if (from.value === 0 && target?.kind === 'enum') return 2;
+  return byWhatIsAbove(from, to, place, isAlike);
+}
+/** By the classes and interfaces that a type has above it. */
+function byWhatIsAbove(from, to, place, isAlike) {
+  const [source, target] = [defOf(from), defOf(to)];
   const above = place.program.above(from).slice(1);
   const alike = above.find(isAlike);
   if (alike) {
@@ -192,6 +182,20 @@ export function conversion(from, to, place, isPlain = false) {
   // An interface is no class; what holds a value is nothing else.
   if (isInterface(from) && !isInterface(to)) return 0;
   return PLAIN.has(to.x) || /^(struct|enum|delegate)$/.test(target?.kind) || to.x === '[]' ? 0 : null;
+}
+function ofNull(to) {
+  if (to.maybe || (to.p ? null : isReference(to))) return 2;
+  // Memory<int> can be made from an int[], and so from null.
+  const isMade = (defOf(to)?.implicit || []).some((op) => op.takes() && !op.takes().p && isReference(op.takes()));
+  return isMade ? 2 : defOf(to) ? 0 : null;
+}
+function ofNumbers(from, to) {
+  const range = from.value === undefined ? null : RANGE.get(to.x);
+  // Only what is an int by itself, or a long where a ulong is wanted: 5U is no int.
+  if (range && (from.x === 'int' || (from.x === 'long' && to.x === 'ulong')))
+    return from.value >= range[0] && from.value <= range[1] ? 2 : 0; // f(1) may take a byte
+  if (from.isConst && RANGE.has(to.x) && !WIDER.get(from.x).has(to.x)) return null;
+  return WIDER.get(from.x).has(to.x) ? 2 : 0;
 }
 function ofParameter(from, to, place) {
   if (from.p && from.p === to.p) return 3;
