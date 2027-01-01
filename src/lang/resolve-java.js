@@ -149,10 +149,16 @@ export function overloadsOf(world, cls, name, count, all = [], seen = new Set())
   seen.add(cls.id);
   const below = [...all];
   const kinds = (o) => (o.kinds ||= (o.types || []).map((t) => kindOf(world, world.table.syms[o.id].file, t)));
-  const key = (o) => (kinds(o).includes(null) ? JSON.stringify(o.types) : JSON.stringify(kinds(o)));
+  const key = (o) =>
+    JSON.stringify(
+      kinds(o).map((k, i) => k ?? o.types?.[i]),
+      (part, v) => (part === 'of' ? undefined : v),
+    ); // wherever it is written
+  // Of one class no method replaces another, however alike what is known of them may be.
+  const isOfThis = ({ id }) => world.table.syms[id].file === cls.file && world.table.syms[id].recv === keyOf(cls);
   for (const o of cls.file.overloads.get(`${keyOf(cls)}.${name}`) || []) {
     if (count < o.least || count > o.most || (o.isPrivate && seen.size > 1)) continue;
-    if (!below.some((a) => a.most === o.most && key(a) === key(o))) all.push(o);
+    if (!below.some((a) => a.id === o.id || (!isOfThis(a) && a.most === o.most && key(a) === key(o)))) all.push(o);
   }
   if (name === cls.name) return all; // constructors
   for (const b of cls.file.bases.get(keyOf(cls)) || []) {

@@ -5,6 +5,9 @@ import { field } from '../parse.js';
 
 const OF_THIS = /^(methods|computed|actions|getters)$/;
 const APART = /^(watch|filters|mutations)$/; // groups that are not reached through `this`
+/** What Vue calls by itself, and what it reads. */
+const HOOK =
+  /^(data|state|props|watch|render|(before)?(create|mount|update|destroy|unmount)(d|ed)?|before(Create|Mount|Update|Destroy|Unmount)|activated|deactivated|errorCaptured|serverPrefetch)$/;
 const MAKES = /^(defineComponent|defineNuxtComponent|defineStore|(Vue|app)\.(extend|component|mixin))$/;
 const isWrapped = (n) => /^(as_expression|satisfies_expression|parenthesized_expression)$/.test(n?.t);
 const keyOf = (p) => (p.t === 'pair' ? field(p, 'key') : p.t === 'shorthand_property_identifier' ? p : field(p, 'name'));
@@ -34,12 +37,12 @@ export function readOptions(walk, obj, owner, isComponent) {
     if (isGroup(e)) {
       for (const p of e.v.k)
         if (e.name === 'watch') watcher(walk, p, owner);
-        else member(walk, p, OF_THIS.test(e.name) ? owner : e.name);
+        else if (e.name !== 'filters' || !named(walk, p)) member(walk, p, OF_THIS.test(e.name) ? owner : e.name);
       continue;
     }
     for (const name of heldBy(walk, e)) f.ownFields.add(`${owner}.${name}`);
     if (isBase(e)) bases[e.name] = (e.v.t === 'array' ? e.v.k : [e.v]).filter((b) => b.t === 'identifier').map((b) => x.text(b));
-    if (!isSetup(e) || !setup(walk, e.p)) walk.property(e.p, owner, false);
+    if (!isSetup(e) || !setup(walk, e.p)) walk.property(e.p, owner, !isComponent && !HOOK.test(e.name));
   }
   // Of two mixins the last one counts, and all of them go before what is extended.
   const all = [...bases.mixins.reverse(), ...bases.extends];
@@ -87,7 +90,7 @@ function setup(walk, p) {
   const names = declaredIn(body.k, text);
   let root = p;
   while (root.p) root = root.p;
-  const others = new Set(declaredIn(root.k, text));
+  const others = (walk.declaredAtTop ||= new Set(declaredIn(root.k, text)));
   if (!names.length || names.some((n) => others.has(n) || x.f.top.has(n) || x.f.bind.has(n))) return false;
   x.scoped(() => {
     for (const c of field(p, 'parameters')?.k || []) walk.pattern(c);
@@ -100,6 +103,15 @@ function setup(walk, p) {
       }
     }
   });
+  return true;
+}
+
+/** filters: { short, long: inFull }, where the functions stand somewhere else */
+function named(walk, p) {
+  const v = valueOf(p) || p;
+  if (!/^(shorthand_property_)?identifier$/.test(v.t)) return false;
+  (walk.x.f.filters ||= new Map()).set(walk.plain(keyOf(p)), walk.x.text(v));
+  walk.body(v);
   return true;
 }
 

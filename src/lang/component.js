@@ -132,9 +132,9 @@ function components(sheet, tags, isVue, script) {
   for (const { name, from, nameEnd, to } of tags) {
     const ref = isVue && /\sref\s*=\s*["'](\w+)["']/.exec(sheet.src.slice(nameEnd, to))?.[1];
     if (ref) {
-      const isTwice = sheet.partsAt.has(ref);
+      const isPart = /^[A-Z]|-/.test(name) && !sheet.partsAt.has(ref); // <form> is no Form
       const whole = name.replace(/(^|-)(\w)/g, (_, _dash, letter) => letter.toUpperCase());
-      sheet.partsAt.set(ref, script.has(whole) && !isTwice ? whole : null);
+      sheet.partsAt.set(ref, isPart && script.has(whole) ? whole : null);
     }
     if (/^[A-Z][\w.]*$/.test(name) || (/^[a-z]\w*(\.\w+)+$/.test(name) && !isVue)) {
       sheet.tagsAt.add(from + 1);

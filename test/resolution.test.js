@@ -3002,6 +3002,131 @@ test('JavaScript: what a variable of a file is given later says what it is', () 
     { 'use.js:13 setLanguage': null, 'use.js:14 openDoors': 'shop.js:2', 'use.js:15 openDoors': null },
   ));
 
+test('Java: methods of one class are never written anew by each other, and those of a base are, whatever they take', () =>
+  check(
+    {
+      'A.java':
+        'class A {\n  static <T> T raise(T t) { return t; }\n  static <T extends Throwable> T raise(T t) { return t; }\n  void go(Exception e) { raise(e); }\n}\n',
+      'Base.java': 'class Base<K> {\n  void six(Object o, K k) {}\n}\n',
+      'Sub.java': 'class Sub<K> extends Base<K> {\n  void six(Object o, K k) {}\n  void go(K k) { six(k, k); }\n}\n',
+    },
+    { 'A.java:4 raise': null, 'Sub.java:3 six': 'Sub.java:2' },
+  ));
+
+test('Java: a private field of a base is no field of what extends it', () =>
+  check(
+    {
+      'Base.java':
+        'class Base {\n  private Log log;\n  Log open;\n  static class Log { void info() {} }\n  void own() { log.info(); }\n}\n',
+      'Log2.java': 'class Log2 { void info() {} }\n',
+      'A.java':
+        'class A {\n  Log2 log;\n  Log2 open;\n  class Row extends Base {\n    void x() {\n      log.info();\n      open.info();\n    }\n  }\n  Base b = new Base() {\n    void y() {\n      log.info();\n      open.info();\n    }\n  };\n}\n',
+    },
+    {
+      'Base.java:5 info': 'Base.java:4',
+      'A.java:6 info': 'Log2.java:1',
+      'A.java:7 info': 'Base.java:4',
+      'A.java:12 info': 'Log2.java:1',
+      'A.java:13 info': 'Base.java:4',
+    },
+  ));
+
+test('Java: a class without a name has the classes of its base before those around it, and what it writes anew is not that of the base', () =>
+  check(
+    {
+      'A.java':
+        'class A {\n  interface Call { void stop(); }\n  L l = new L() {\n    public void on(Call c) { c.stop(); }\n  };\n  void go(Call c) { c.stop(); }\n  void run() {\n    new L() {\n      public void on(Call c) {}\n    }.on(null);\n  }\n}\n',
+      'L.java': 'interface L {\n  interface Call { void stop(); }\n  void on(Call c);\n}\n',
+    },
+    { 'A.java:4 stop': 'L.java:2', 'A.java:6 stop': 'A.java:2', 'A.java:10 on': null },
+  ));
+
+test('Java: of two classes of one name, the outermost is the one that other classes mean', () =>
+  check(
+    {
+      'A.java':
+        'class Base {\n  static class K { void a() {} }\n}\nclass K {\n  void b() {}\n}\nclass A {\n  K k;\n  void go() { k.b(); }\n}\n',
+    },
+    { 'A.java:8 K': 'A.java:4', 'A.java:9 b': 'A.java:5' },
+  ));
+
+test('Java: classes without a name, one inside the other, take no longer than they are long', async () => {
+  const depth = 60;
+  const open = 'new L() { public void on(Call c) { c.stop(); use('.repeat(depth);
+  const src = `class A {\n  void use(L l) {}\n  void go() { use(${open}null${'); } }'.repeat(depth)}); }\n}\n`;
+  const start = performance.now();
+  await check(
+    { 'A.java': src, 'L.java': 'interface L {\n  interface Call { void stop(); }\n  void on(Call c);\n}\n' },
+    { 'A.java:3 stop': 'L.java:2' },
+  );
+  assert.ok(performance.now() - start < 10_000);
+});
+
+test('JavaScript: an object that only looks like a component keeps its own functions', () =>
+  check(
+    {
+      'base.js': 'export default {\n  load() {},\n};\n',
+      'w.js':
+        "import base from './base';\nexport const widget = {\n  extends: base,\n  load() {},\n  open() {\n    this.load();\n  },\n};\nexport const grid = {\n  actions: { save() {} },\n  init() {\n    this.fill();\n  },\n  fill() {},\n};\n",
+      'u.js': "import { widget, grid } from './w';\nwidget.load();\nwidget.open();\ngrid.init();\ngrid.fill();\n",
+    },
+    {
+      'w.js:6 load': 'w.js:4',
+      'w.js:12 fill': 'w.js:14',
+      'u.js:2 load': 'w.js:4',
+      'u.js:3 open': 'w.js:5',
+      'u.js:4 init': 'w.js:11',
+      'u.js:5 fill': 'w.js:14',
+    },
+  ));
+
+test('JavaScript: what is exported under the name of another has its own members', () =>
+  check(
+    {
+      's.js':
+        'const store = {\n  go() {},\n};\nconst inner = {\n  go() {},\n  only() {},\n};\nexport { inner as store, store as inner };\n',
+      'u.js': "import { store, inner } from './s';\nstore.go();\ninner.go();\nstore.only();\n",
+    },
+    { 'u.js:2 go': 's.js:5', 'u.js:3 go': 's.js:2', 'u.js:4 only': 's.js:6' },
+  ));
+
+test('Vue: a ref on a plain tag is no component, though there is one of that name', () =>
+  check(
+    {
+      'Form.vue': '<script>\nexport default {\n  methods: {\n    reset() {},\n  },\n};\n</script>\n',
+      'A.vue':
+        '<template>\n  <form ref="plain"></form>\n  <Form ref="real" />\n</template>\n<script>\nimport Form from \'./Form.vue\';\nexport default {\n  components: { Form },\n  methods: {\n    a() {\n      this.$refs.plain.reset();\n      this.$refs.real.reset();\n    },\n  },\n};\n</script>\n',
+    },
+    { 'A.vue:11 reset': null, 'A.vue:12 reset': 'Form.vue:4' },
+  ));
+
+test('Vue: filters that are written somewhere else', () =>
+  check(
+    {
+      'lib.js': 'export function low() {}\nexport function mid() {}\n',
+      'mix.js': 'export default {\n  filters: {\n    mixed() {},\n  },\n};\n',
+      'A.vue':
+        "<template>\n  <p>{{ a | low }}</p>\n  <p>{{ a | middle }}</p>\n  <p>{{ a | high }}</p>\n  <p>{{ a | mixed }}</p>\n  <p>{{ a | own }}</p>\n</template>\n<script>\nimport { low, mid } from './lib';\nimport mix from './mix';\nfunction high() {}\nexport default {\n  mixins: [mix],\n  filters: {\n    low,\n    middle: mid,\n    high,\n    own() {},\n  },\n};\n</script>\n",
+    },
+    {
+      'A.vue:2 low': 'lib.js:1',
+      'A.vue:3 middle': 'lib.js:2',
+      'A.vue:4 high': 'A.vue:11',
+      'A.vue:5 mixed': 'mix.js:3',
+      'A.vue:6 own': 'A.vue:18',
+    },
+  ));
+
+test('Vue: a method that only `this` reaches still makes its name one of several', () =>
+  check(
+    {
+      'calc.js': 'export class Calc {\n  getData() {}\n}\n',
+      'A.vue':
+        "<script>\nexport default {\n  methods: {\n    getData() {},\n    drop(e) {\n      e.dataTransfer.getData('x');\n      this.getData();\n    },\n  },\n};\n</script>\n",
+    },
+    { 'A.vue:6 getData': null, 'A.vue:7 getData': 'A.vue:4' },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

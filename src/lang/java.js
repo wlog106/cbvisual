@@ -27,6 +27,7 @@ class JavaWalk {
     this.calls = new WeakMap();
   }
   run(root) {
+    this.outermost = new Set(root.k.filter((n) => this.isClass(n)).map((n) => this.x.text(field(n, 'name'))));
     for (const n of root.k) {
       if (n.t === 'import_declaration') {
         const p = n.k.find((c) => /identifier$/.test(c.t));
@@ -39,7 +40,9 @@ class JavaWalk {
   }
 
   keyFor(name) {
+    // The plain name is for a class that stands in no other one, wherever in the file that may be.
     let key = name;
+    if (this.outermost.has(name)) this.taken.add(name);
     for (let i = 2; this.taken.has(key); i++) key = `${name}#${i}`;
     this.taken.add(key);
     return key;
@@ -51,17 +54,23 @@ class JavaWalk {
 
   /** A class by its simple name: one written around here, one that a base class has, or one of another file. */
   named(name) {
-    return (
-      this.nested.find((m) => m.has(name))?.get(name) ||
-      (this.within.length ? { near: name, of: [...this.unnamed, ...this.within] } : name)
-    );
+    const own = this.nested.find((m) => m.has(name))?.get(name);
+    if (own) return this.unnamed.length ? { near: name, of: this.unnamed, or: own } : own;
+    return this.within.length ? { near: name, of: this.around() } : name;
+  }
+  /** The classes that one is in: the same list for as long as they are the same, for what is asked of it is kept by it. */
+  around() {
+    const [unnamed, within] = this.asked || [];
+    if (unnamed !== this.unnamed || within !== this.within)
+      this.asked = [this.unnamed, this.within, [...this.unnamed, ...this.within]];
+    return this.asked[2];
   }
 
   /** Draw an arrow for the name of a class. */
   wantClass(n, isSure = true) {
     const t = this.named(this.x.text(n));
     if (typeof t === 'string') this.x.want(n, undefined, t);
-    else this.x.want(n, { types: [...this.unnamed, ...this.within], isClass: isSure });
+    else this.x.want(n, { types: this.around(), isClass: isSure });
   }
   // type parameters live in the same scopes as variables, under <T>
   param(name) {
@@ -155,7 +164,8 @@ class JavaWalk {
   heldNearer(own, name) {
     const inner = this.within.slice(0, this.within.indexOf(own)).filter((c) => this.x.f.bases.get(c)?.length);
     const type = this.x.f.fieldTypes.get(`${own}.${name}`);
-    return [...this.unnamed, ...inner].reduceRight((or, c) => ({ in: c, field: name, or }), type);
+    const inInner = inner.reduceRight((or, c) => ({ in: c, field: name, or }), type);
+    return this.unnamed.reduceRight((or, c) => ({ in: c, field: name, or, isAbove: true }), inInner);
   }
   /** int[] a, and int a[]: the type of what a declarator declares. */
   typeWith(type, d) {
@@ -217,7 +227,7 @@ class JavaWalk {
 
   klass(n) {
     const id = field(n, 'name');
-    const name = this.nested.length ? this.nested[0].get(this.x.text(id)) : this.keyFor(this.x.text(id));
+    const name = this.nested.length ? this.nested[0].get(this.x.text(id)) : this.x.text(id);
     const isInterface = /^(interface|annotation_type)_declaration$/.test(n.t);
     const s = this.x.def(this.x.text(id), isInterface ? 'interface' : 'class', n, id, this.within[0] || null);
     this.x.f.top.set(name, s);
@@ -264,6 +274,8 @@ class JavaWalk {
           if (/^(field|constant)_declaration$/.test(m.t))
             for (const d of fields(m, 'declarator'))
               this.x.f.fieldTypes.set(`${name}.${this.x.text(field(d, 'name'))}`, this.typeWith(field(m, 'type'), d));
+          if (m.t === 'field_declaration' && /\bprivate\b/.test(this.x.text(child(m, 'modifiers'))))
+            for (const d of fields(m, 'declarator')) this.x.f.privates.add(`${name}.${this.x.text(field(d, 'name'))}`);
           if (m.t === 'enum_constant') this.x.f.fieldTypes.set(`${name}.${this.x.text(field(m, 'name'))}`, name);
           if (m.t === 'method_declaration') this.gives(m, name);
         }
@@ -525,6 +537,9 @@ class JavaWalk {
     if (name) this.x.scope.set(this.x.text(name), this.typeOf(field(n, 'right') || n.k.find((c) => /type/.test(c.t))));
     return undefined;
   }
+  declares(body, name) {
+    return Boolean(body?.k.some((m) => m.t === 'method_declaration' && this.x.text(field(m, 'name')) === name));
+  }
   invocation(n) {
     const o = field(n, 'object');
     const m = field(n, 'name');
@@ -532,6 +547,10 @@ class JavaWalk {
     const call = `${this.x.text(m)}()`;
     this.body(field(n, 'type_arguments')); // Collections.<Foo>emptyList()
     if (!o && this.x.typeOf(call) !== undefined) return this.body(field(n, 'arguments')); // of an anonymous class
+    if (o?.t === 'object_creation_expression' && this.declares(child(o, 'class_body'), this.x.text(m))) {
+      this.body(o);
+      return this.body(field(n, 'arguments')); // new Base() { void go() {} }.go()
+    }
     const base = this.x.typeOf('super');
     if (!o) this.x.want(m, { types: base ? [base, ...this.within] : this.within }, call, args.length, args);
     else {

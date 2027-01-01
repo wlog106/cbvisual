@@ -33,7 +33,7 @@ export class World extends NamesInC {
   constructor(table, files) {
     super(table, files);
     this.memo = new Map();
-    this.memoNear = new Map();
+    this.memoNear = new WeakMap();
     this.memoExported = new Map();
   }
 
@@ -42,6 +42,7 @@ export class World extends NamesInC {
     this.survey(this.files);
     this.names = new Map(); // family -> name -> [sym]
     this.memberNames = new Map();
+    this.hidden = new Set(); // members that a name alone never leads to, though there may be no other of it
     const add = (m, fam, name, id) => {
       const k = `${fam} ${name}`;
       if (!m.has(k)) m.set(k, []);
@@ -52,7 +53,10 @@ export class World extends NamesInC {
       for (const [name, id] of f.top) add(this.names, fam, name, id);
       for (const [name, id] of f.types) if (f.top.get(name) !== id) add(this.names, fam, name, id);
       for (const [type, m] of f.members)
-        if (!f.byThisOnly.has(type)) for (const [name, id] of m) add(this.memberNames, fam, name, id);
+        for (const [name, id] of m) {
+          add(this.memberNames, fam, name, id);
+          if (f.byThisOnly.has(type)) this.hidden.add(id);
+        }
     }
     this.announced = new Map(); // "Type.method" -> what declarations say about numbers of arguments
     for (const f of this.files) {
@@ -346,12 +350,24 @@ export class World extends NamesInC {
     if (!b.name) return this.exported(b.file, name) ?? this.ofObject(b.file, name) ?? this.submodule(f, fam, b, name);
     const via = this.exported(b.file, b.name);
     if (via !== null && via < 0) return this.ofFile(this.table.files[~via], name);
-    return this.ofClass(this.memberOf(b.file, b.name, name)) ?? this.memberOf(f, { var: q.ns }, name);
+    // By the name that it has where it is written: const inner = {}; export { inner as store }
+    const s = this.table.syms[via];
+    const own = s?.file.members.has(keyOf(s)) ? this.memberOf(s.file, keyOf(s), name) : this.memberOf(b.file, b.name, name);
+    return this.ofClass(own) ?? this.memberOf(f, { var: q.ns }, name);
   }
   /** What `export default { name() {}, go: run }` has, or a component of Vue that is written so. */
   ofObject(file, name, seen) {
     if (!file.isObject) return null;
     return this.memberOf(file, 'default', name, 1, seen);
+  }
+  /** A filter that a component of Vue 2 has from a mixin. */
+  filterOf(file, name, seen) {
+    for (const b of above(file, 'default')) {
+      const id = this.typeNamed(file, b);
+      const r = Number.isInteger(id) && id < 0 ? this.memberOf(this.table.files[~id], 'filters', name, 1, seen) : null;
+      if (r !== null) return r;
+    }
+    return null;
   }
   ofFile(file, name, seen) {
     return this.ofObject(file, name, seen) ?? this.exported(file, name);
@@ -417,7 +433,7 @@ export class World extends NamesInC {
     if (!BUILTIN[fam] || name.length < 4 || COMMON.has(name) || BUILTIN[fam].has(name)) return null;
     if (this.files.some((g) => FAMILY[g.lang] === fam && g.fields.has(name))) return null;
     const c = this.memberNames.get(`${fam} ${name}`);
-    return c?.length === 1 ? c[0] : null;
+    return c?.length === 1 && !this.hidden.has(c[0]) ? c[0] : null;
   }
 
   /**
@@ -449,18 +465,20 @@ export class World extends NamesInC {
       return own || part ? { f, type: own || { var: part } } : null;
     }
     if (type.in !== undefined) {
-      const known = this.declared(f, type.in, type.field, 'fieldTypes', depth);
+      const known = this.declared(f, type.in, type.field, 'fieldTypes', depth, new Set(type.isAbove ? [-1] : []));
       if (known || FAMILY[f.lang] !== 'java') return known;
       return this.classAt(this.memberOf(f, type.in, type.field, depth)) || (type.or ? { f, type: type.or } : null);
     }
     if (type.near !== undefined) {
-      const key = `${f.id} ${JSON.stringify(type.of)} ${type.near}`;
-      if (!this.memoNear.has(key)) {
-        this.memoNear.set(key, null); // while looking: classes may well extend each other in circles
+      if (!this.memoNear.has(type.of)) this.memoNear.set(type.of, new Map());
+      const memo = this.memoNear.get(type.of);
+      const key = type.near;
+      if (!memo.has(key)) {
+        memo.set(key, null); // while looking: classes may well extend each other in circles
         const hit = type.of.map((c) => this.classAt(this.memberOf(f, c, type.near, depth))).find(Boolean);
-        this.memoNear.set(key, hit || { f, type: type.near });
+        memo.set(key, hit || null);
       }
-      return this.memoNear.get(key);
+      return memo.get(key) || { f, type: type.or || type.near };
     }
     if (type.var !== undefined) {
       const id = this.typeNamed(f, type.var);
@@ -531,7 +549,8 @@ export class World extends NamesInC {
       isStatic ??= this.isClass(owner.var && this.typeNamed(f, owner.var));
       if (isStatic) key = ofClass;
     }
-    const own = s.file[table].get(key) ? { f: s.file, type: s.file[table].get(key) } : null;
+    const isOut = seen.size > 0 && s.file.privates?.has(key); // private, and asked for from a class below
+    const own = s.file[table].get(key) && !isOut ? { f: s.file, type: s.file[table].get(key) } : null;
     // What a base declares says more than what is assigned here.
     if (own && !(table === 'fieldTypes' && s.file.assigned?.has(key))) return own;
     let guess = own && { ...own, isGuess: true };
@@ -577,8 +596,9 @@ export class World extends NamesInC {
     const own = file.members?.get(type)?.get(name);
     if (own !== undefined && this.table.syms[own].kind === 'proto') return this.bodyOf(f, own) ?? own;
     if (own !== undefined) return own;
-    const part = type === 'default' && file.parts?.get(name); // { go: run }
+    const part = type === 'default' ? file.parts?.get(name) : type === 'filters' ? file.filters?.get(name) : null; // { go: run }
     if (part) return this.exported(file, part);
+    if (type === 'filters' && file.byThisOnly?.size) return this.filterOf(file, name, seen);
     if (FAMILY[file.lang] === 'c') {
       // struct Store::Writer { } stands outside the class, often in another file.
       const outside = (this.memberNames.get(`c ${name}`) || []).filter((s) => {
