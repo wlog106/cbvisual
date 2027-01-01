@@ -1,5 +1,6 @@
 // Settles names across files: which file an import means, what it exports, which class has a method.
 // The rule throughout: a missing arrow is better than a wrong one.
+import { isComponent } from './component.js';
 import { BUILTIN, COMMON } from './names.js';
 import { externalName, nearestSym } from './locate.js';
 import { NamesInC, isType } from './resolve-c.js';
@@ -152,6 +153,7 @@ export class World extends NamesInC {
     const key = `${file?.id} ${name}`;
     if (!file?.top || seen.has(key)) return null; // files may well re-export each other in circles
     seen.add(key);
+    if (name === 'default' && isComponent(file)) return ~file.id; // Card.vue is what `import Card` means
     const own = file.top.get(name);
     if (own !== undefined) return own;
     const b = file.bind.get(name);

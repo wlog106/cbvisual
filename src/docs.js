@@ -64,6 +64,8 @@ export function summarise(f) {
   }
   const block = f.lang && f.lang !== 'bash' ? /^(?:\/\/[^\n]*\n)+|^\/\*[\s\S]*?\*\// : /^(?:#[^\n]*\n?)+/;
   let rest = src.replace(/^#![^\n]*\n/, '');
+  if (f.lang === 'vue' || f.lang === 'svelte')
+    rest = rest.replace(/^\s*<!--([\s\S]*?)-->/, '/*$1*/').replace(/^\s*<script[^>]*>/, '');
   // The first comment is often the licence, so look at a few.
   for (let i = 0; i < 3; i++) {
     rest = rest.trimStart();
@@ -170,6 +172,7 @@ function comment(raw, isLinked = false) {
   return '';
 }
 
+const ALPHABETS = [/\p{Script=Latin}/u, /\p{Script=Han}/u, /\p{Script=Cyrillic}/u, /\p{Script=Arabic}/u, /\p{Script=Hangul}/u];
 /** The first paragraph that reads like a description. */
 function markdown(src) {
   const text = src
@@ -189,6 +192,7 @@ function markdown(src) {
       .replace(/[*_`]/g, '')
       .trim();
     if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
+    if (ALPHABETS.filter((a) => a.test(words)).length > 2) continue; // names of languages: Deutsch 中文 Русский
     if (words.length < 20 || /^[|>\-=[+\d]|:$/.test(words) || PLEA.test(words) || LEGAL.test(words)) continue;
     return sentence(words);
   }

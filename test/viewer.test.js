@@ -680,3 +680,29 @@ test('what everything uses does not take all the arrows, unless there are no oth
   spreadOut(links, 2, { fits: (link) => asked.push(link) });
   assert.equal(asked.length, 2, 'no more links are looked at than are needed');
 });
+
+test('a component is coloured as the three languages that it is written in', () => {
+  const src = [
+    '<p class="a">it isn\'t for sale // really</p>',
+    '<script>',
+    "const a = 'b'; // c",
+    '</script>',
+    '{#if a}<Card />{/if}',
+    '<style>',
+    'p { color: red /* for */ }',
+    '</style>',
+  ].join('\n');
+  const lines = tokenize({ src, name: 'A.svelte', lang: 'svelte', syms: [], refAt: [], refLen: [], refTo: [] });
+  const of = (kind) => lines.map((l) => l.filter(([, , c]) => TOKENS[c] === kind).map(([, text]) => text));
+  assert.deepEqual(of('key'), [['p', 'p'], ['script'], ['const'], ['script'], ['if', 'Card', 'if'], ['style'], [], ['style']]);
+  assert.deepEqual(of('str'), [['"a"'], [], ["'b'"], [], [], [], [], []]);
+  assert.deepEqual(of('com'), [[], [], ['// c'], [], [], [], ['/* for */'], []]);
+  for (const [i, l] of lines.entries())
+    assert.equal(
+      l
+        .map(([, text]) => text)
+        .join('')
+        .replace(/\s/g, ''),
+      src.split('\n')[i].replace(/\s/g, ''),
+    );
+});

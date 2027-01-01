@@ -861,6 +861,77 @@ list(); cart(); one();
     },
   ));
 
+test('svelte: the markup uses what the script has, and a loop has names of its own', () =>
+  check(
+    {
+      'src/lib/Card.svelte': '<script>\n  export let title;\n</script>\n\n<h2>{title}</h2>\n',
+      'src/lib/store.ts': 'export const user = 1;\nexport function total(n: number) { return n; }\nexport const item = 2;\n',
+      'src/App.svelte': text`
+<script lang="ts">
+  import Card from '$lib/Card.svelte';
+  import { user, total, item } from '$lib/store';
+  const open = () => $user;
+</script>
+<!-- <Card /> {total(1)} -->
+<Card title="it's {$user}" on:click={open} {...$user} />
+{#each total(2) as item, i (item.id)}
+  <p use:open class:big={i > total(3)}>{item}</p>
+{:else}{item}{/each}
+{item}
+{#await total(4) then { item: user }}{user}{/await}
+<style>
+  p { color: open }
+</style>
+`,
+    },
+    {
+      'src/lib/Card.svelte:5 title': 'src/lib/Card.svelte:2',
+      'src/App.svelte:4 user': 'src/lib/store.ts:1',
+      'src/App.svelte:6 Card': null,
+      'src/App.svelte:6 total': null,
+      'src/App.svelte:7 Card': 'src/lib/Card.svelte',
+      'src/App.svelte:7 user': 'src/lib/store.ts:1',
+      'src/App.svelte:7 open': 'src/App.svelte:4',
+      'src/App.svelte:8 total': 'src/lib/store.ts:2',
+      'src/App.svelte:8 item': null,
+      'src/App.svelte:9 open': 'src/App.svelte:4',
+      'src/App.svelte:9 total': 'src/lib/store.ts:2',
+      'src/App.svelte:9 item': null,
+      'src/App.svelte:11 item': 'src/lib/store.ts:3',
+      'src/App.svelte:12 total': 'src/lib/store.ts:2',
+      'src/App.svelte:12 user': null,
+      'src/App.svelte:14 open': null,
+    },
+  ));
+
+test('vue: the same for a template, which may come first', () =>
+  check(
+    {
+      'src/MyCard.vue': '<template><slot /></template>\n',
+      'src/use.ts': 'export function total(n: number) { return n; }\nexport const row = 2;\n',
+      'src/App.vue': text`
+<template>
+  <my-card v-for="row in total(1)" :key="row.id" @click="total(row); total(2)">{{ row }}</my-card>
+  <MyCard :class="{ big: total(3) }" title="total(4)">{{ row }} don't</MyCard>
+  <MyCard><template #head="{ total }">{{ total }}</template></MyCard>
+</template>
+<script setup lang="ts">
+import MyCard from './MyCard.vue'
+import { total, row } from './use'
+</script>
+`,
+    },
+    {
+      'src/App.vue:2 my-card': 'src/MyCard.vue',
+      'src/App.vue:2 total': 'src/use.ts:1',
+      'src/App.vue:2 row': null,
+      'src/App.vue:3 MyCard': 'src/MyCard.vue',
+      'src/App.vue:3 total': 'src/use.ts:1',
+      'src/App.vue:3 row': 'src/use.ts:2',
+      'src/App.vue:4 total': null,
+    },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

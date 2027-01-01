@@ -22,6 +22,8 @@ const KEYWORDS = {
   javascript: JS_WORDS,
   typescript: JS_WORDS,
   tsx: JS_WORDS,
+  vue: JS_WORDS,
+  svelte: JS_WORDS,
   go: words(`
     break case chan const continue default defer else fallthrough for func go goto if import interface map package range
     return select struct switch type var nil true false iota`),
@@ -80,6 +82,9 @@ const PHP_RULES = rules(
   '\\?(?!>)|[^\\w\\s"\'/$#<?]+|\\/|\\$|#|<',
   '(?<out>(?:(?<![\\s\\S])|\\?>)[\\s\\S]*?(?:<\\?(?:php\\b|=)|(?![\\s\\S])))|',
 );
+// Around the script of a component: only what stands after = in quotes is a text there, and // is part of an address.
+const MARKUP_RULES = rules('<!--[\\s\\S]*?(?:-->|$)', '(?<==)"[^"]*"?|(?<==)\'[^\']*\'?', '[^\\w\\s$"\'<]+|["\'<$]');
+const STYLE_RULES = rules('\\/\\*[\\s\\S]*?(?:\\*\\/|$)', `${DOUBLE}|${SINGLE}`, '[^\\w\\s$"\'/<]+|["\'/<$]');
 const RULES = {
   python: HASH_RULES,
   bash: HASH_RULES,
@@ -100,9 +105,25 @@ function plainLines(src) {
   return src.split('\n').map((l) => (l.trim() ? [[0, expandTabs(l), T.text]] : []));
 }
 
+const INSIDE = /<(script|style)\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/\1\s*>|<!--[\s\S]*?-->/dgi;
+/** Which rules hold from which letter on: [from, rules][]; a component is written in three languages. */
+function zonesOf(f) {
+  if (f.lang !== 'vue' && f.lang !== 'svelte') return [[0, RULES[f.lang] || SLASH_RULES]];
+  const parts = [[0, MARKUP_RULES]];
+  for (const { 1: kind, indices } of f.src.matchAll(INSIDE)) {
+    if (!kind) continue;
+    const [from, to] = indices[2];
+    parts.push([from, kind.toLowerCase() === 'style' ? STYLE_RULES : SLASH_RULES], [to, MARKUP_RULES]);
+  }
+  return parts;
+}
+/** In markup only names of tags are words of the language, and what follows {# in Svelte. */
+const BEFORE_TAG = /(?:<\/?|\{[#:/@])$/;
+
 function codeLines(f) {
-  const keys = KEYWORDS[f.lang];
-  const re = RULES[f.lang] || SLASH_RULES;
+  const known = KEYWORDS[f.lang];
+  const zones = zonesOf(f);
+  let [[, re]] = zones;
   const defs = new Set(f.syms.map((s) => `${s.line}:${s.col}`));
   const lines = [[]];
   let bol = 0; // offset of the start of the current line
@@ -126,7 +147,17 @@ function codeLines(f) {
     }
   }
   re.lastIndex = 0;
-  for (let m = re.exec(f.src); m; m = re.exec(f.src)) {
+  const read = (at) => {
+    while (zones.length > 1 && zones[1][0] <= at) zones.shift();
+    [[, re]] = zones;
+    re.lastIndex = at;
+    return re.exec(f.src);
+  };
+  const isKey = (word, at) => {
+    if (re === MARKUP_RULES) return BEFORE_TAG.test(f.src.slice(Math.max(0, at - 3), at));
+    return re !== STYLE_RULES && Boolean(known?.has(word));
+  };
+  for (let m = read(0); m; m = read(re.lastIndex)) {
     const at = m.index;
     const text = m[0];
     while (next < f.refAt.length && f.refAt[next] < at) next++;
@@ -156,7 +187,7 @@ function codeLines(f) {
         start = end + 1;
       }
     } else if (word) {
-      push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : keys?.has(text) ? T.key : T.text);
+      push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : isKey(text, at) ? T.key : T.text);
     } else push(text, num ? T.num : T.text);
   }
   return lines;

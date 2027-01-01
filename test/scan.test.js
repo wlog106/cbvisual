@@ -211,6 +211,9 @@ test('summaries are what the author wrote about the thing, and nothing else', ()
   for (const mark of ['$RCSfile: a.c,v $', 'From: $NetBSD: a.c 3 $', 'Last modified: $Date$ by $Author$', '$Rev: 12 $'])
     assert.equal(about('a.c', `/* ${mark} */\n\nint x;\n`, 'c'), '', mark);
   assert.equal(about('a.py', '"""$Id$\n\nCounts sheep."""\n', 'python'), 'Counts sheep.');
+  const tongues =
+    '<p><a href="a">Deutsch</a> <a href="b">中文</a> <a href="c">Русский</a> <a href="d">العربية</a></p>\n\nKeeps photos safe at home.\n';
+  assert.equal(about('README.md', tongues, null), 'Keeps photos safe at home.');
   const headed = '"""\nshop.cart\n~~~~~~~~~\n\nKeeps what was chosen.\n"""\n';
   assert.equal(about('cart.py', headed, 'python'), 'Keeps what was chosen.');
   assert.equal(about('cart.py', '"""\n=======\nA shop\n=======\n"""\n', 'python'), 'A shop');

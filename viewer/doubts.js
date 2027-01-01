@@ -110,7 +110,7 @@ function addPasted(text, made, ends) {
 /** Is it there because somebody else's code asks for it, or finds it by its name? */
 function isAsked(s) {
   if (s.up < 0 && s.file.lang !== 'rust') return false;
-  if (/^(javascript|typescript|tsx)$/.test(s.file.lang)) return BY_NAME.test(s.file.src);
+  if (/^(javascript|typescript|tsx|vue|svelte)$/.test(s.file.lang)) return BY_NAME.test(s.file.src);
   if (s.file.lang !== 'rust') return false;
   // impl Buf for Bytes: with a trait that is on the map, it would have an arrow to that.
   const lines = s.file.src.split('\n', s.line + 1);

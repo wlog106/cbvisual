@@ -82,7 +82,8 @@ The switches for light and dark, and for English and Chinese, are at the foot of
 
 ## How far the arrows can be trusted
 
-Go, C, C++, C#, Python, JavaScript, TypeScript, Rust, Java, PHP and Bash get symbols and arrows. Other text files are
+Go, C, C++, C#, Python, JavaScript, TypeScript, Rust, Java, PHP, Bash and zsh get symbols and arrows, and so do Vue and Svelte components: their scripts, and what
+the markup uses. Other text files are
 shown without them. The rule is that a missing arrow is better than a wrong one: when a name cannot be settled, none is drawn.
 
 Where a language has a tool that knows for certain, the arrows are compared with it, name by name. CI repeats that on
@@ -91,6 +92,7 @@ some of these packages for every change:
 | Language | Compared with | On | Arrows that are right | Uses that have one |
 | --- | --- | --- | --- | --- |
 | Go | the Go type checker | CrowdSec, Hugo, Prometheus, x/tools | 100.0% | 99.7 to 99.97% |
+| Markup of Vue and Svelte | their own compilers | Immich, koel, Carbon, Bits UI, Flowbite and 3 more | 100.0% | 99.9% |
 | TypeScript, JavaScript | the TypeScript checker | zod, RxJS, Svelte, ESLint and 5 more | 99.4% | 95.5% |
 | Python | pyright | httpx, Jinja, Rich, Scrapy, Flask, Requests | 99.8% | 96.0% |
 | Rust | rustdoc | regex, jiff, winnow, bytes, hashbrown and 6 more | 99.9% | 92.2% |

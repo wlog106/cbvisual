@@ -14,6 +14,8 @@ const GRAMMAR = {
   javascript: 'javascript',
   typescript: 'typescript',
   tsx: 'tsx',
+  vue: 'typescript',
+  svelte: 'typescript',
   rust: 'rust',
   java: 'java',
   csharp: 'c-sharp',

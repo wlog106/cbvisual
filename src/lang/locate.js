@@ -142,7 +142,7 @@ export class Places {
     }
     const alias = /^[@~]\/(.+)/.exec(spec);
     if (alias) {
-      const w = alias[1].replace(/\.[jt]sx?$/, '');
+      const w = alias[1].replace(/\.([jt]sx?|vue|svelte)$/, '');
       return this.bySuffix(f, w, 'js') || this.bySuffix(f, `${w}/index`, 'js');
     }
     return null;

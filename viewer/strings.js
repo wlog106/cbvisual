@@ -402,6 +402,8 @@ export const LANG_NAMES = {
   python: 'Python',
   javascript: 'JavaScript',
   typescript: 'TypeScript',
+  vue: 'Vue',
+  svelte: 'Svelte',
   tsx: 'TSX',
   rust: 'Rust',
   java: 'Java',

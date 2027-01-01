@@ -8,6 +8,8 @@ export const FAMILY = {
   javascript: 'js',
   typescript: 'js',
   tsx: 'js',
+  vue: 'js',
+  svelte: 'js',
   rust: 'rs',
   java: 'java',
   csharp: 'cs',

@@ -1,9 +1,10 @@
 // Differential test: the arrows of cbvisual against the tools that know each language best. These
-// are the TypeScript checker, pyright, libclang (C and C++), rustdoc, javac, Roslyn (C#) and PHPStan; Go has
+// are the TypeScript checker, pyright, libclang (C and C++), rustdoc, javac, Roslyn (C#) and PHPStan, and for the
+// markup of components (ui) the compilers of Vue and Svelte; Go has
 // tools/compare-go.js. C# needs the .NET SDK, PHP needs PHP.
 //
 //   (cd tools/accuracy && npm ci && pip install libclang==18.1.1)
-//   node tools/accuracy/run.js [ts] [py] [c] [rust] [java] [cs] [php] [name of a project…] [--show 20] [--dir folder]
+//   node tools/accuracy/run.js [ts] [ui] [py] [c] [rust] [java] [cs] [php] [name of a project…] [--show 20] [--dir folder]
 //
 // Downloads pinned packages, checks their hashes, unpacks them and never runs anything in them.
 import { execFileSync } from 'node:child_process';
@@ -44,6 +45,26 @@ const PROJECTS = {
     keep: ['src', 'package.json'],
     options: { customConditions: ['@zod/source'] },
     limits: { precision: 99.5, recall: 95 },
+  },
+  carbon: {
+    lang: 'ui', // Svelte 4
+    url: npm('carbon-components-svelte', '0.87.2'),
+    sha256: '1a1d73783087e49492d9b9d9fcf5c3a9f4048900d5e756031010d37c1fc0b08b',
+    limits: { precision: 100, recall: 100 },
+  },
+  'bits-ui': {
+    lang: 'ui', // Svelte 5
+    url: npm('bits-ui', '1.3.5'),
+    sha256: '59943900cd49733e131980f8945bb516907b9a56c8d701a251ecf7e584723830',
+    at: 'dist',
+    limits: { precision: 100, recall: 100 },
+  },
+  koel: {
+    lang: 'ui', // Vue
+    url: github('koel/koel', 'v7.2.2'),
+    sha256: 'f6142f17650f9e7a10444e686e44960b77861f08cd4577b0ab8d99a2731cf2cb',
+    at: 'resources/assets',
+    limits: { precision: 100, recall: 100 },
   },
   jinja2: {
     lang: 'py',
@@ -250,7 +271,7 @@ function plain(dir) {
     if (e.isDirectory()) plain(p);
     else if (
       e.isFile() &&
-      /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx|cs|csproj|props|targets|php|phtml)$/.test(e.name)
+      /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx|vue|svelte|cs|csproj|props|targets|php|phtml)$/.test(e.name)
     ) {
       const src = fs.readFileSync(p, 'utf8');
       const text = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
@@ -283,13 +304,17 @@ for (const name of wanted) {
   const { lang, options, limits } = PROJECTS[name];
   const root = await fetchProject(name);
   const { table } = await analyse(root);
-  const truth = await askOracle(
-    lang,
-    root,
-    table.files.filter((f) => f.lang).map((f) => ({ path: f.path, lang: f.lang })),
-    options,
-  );
-  const { precision, recall, uses, wrong, missing } = compare(table, truth);
+  const truth =
+    lang !== 'ui' &&
+    (await askOracle(
+      lang,
+      root,
+      table.files.filter((f) => f.lang).map((f) => ({ path: f.path, lang: f.lang })),
+      options,
+    ));
+  const judged = truth ? compare(table, truth) : (await import('./components.js')).compareComponents(table);
+  const { precision, recall, uses, wrong, missing } = judged;
+  for (const why of judged.unread || []) console.log(`  not read by the compiler: ${why}`);
   const lost = [...table.partly].filter(([, why]) => why === 'nested too deeply');
   for (const [f] of lost) console.log(`  nested too deeply: ${f.path}`); // in real code, that is a loop of our own
   const ok = !lost.length && precision >= limits.precision && recall >= limits.recall;

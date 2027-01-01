@@ -3,6 +3,7 @@
 // The rule throughout: a missing arrow is better than a wrong one.
 import { countErrors, parse } from '../parse.js';
 import { Branches, hideMacroWords, joinStatements, macrosDefinedIn, plainDefines, plainTemplates } from './preprocessor.js';
+import { codeOf, isComponent } from './component.js';
 import { World } from './resolve.js';
 import { FAMILY } from './walk.js';
 import { walkC } from './c.js';
@@ -73,7 +74,14 @@ export function analyseGeneric(table) {
   for (const f of files) {
     const ctx = new Ctx(table, world, f);
     const family = FAMILY[f.lang];
-    table.guard(f, () => WALK[family](family === 'c' ? parseC(f, world, ctx) : parse(f.lang, f.src), ctx));
+    table.guard(f, () => {
+      if (family === 'c') WALK[family](parseC(f, world, ctx), ctx);
+      else {
+        if (isComponent(f)) ctx.code = codeOf(f);
+        WALK[family](parse(f.lang, ctx.code), ctx);
+      }
+      for (const [s, written, name] of f.aliases || []) ctx.want({ s, e: s + written.length }, undefined, name);
+    });
   }
   world.link();
 }
@@ -90,7 +98,7 @@ function isForTools(node, x) {
 
 class Ctx {
   constructor(table, world, f) {
-    Object.assign(this, { table, world, f, from: -1, cls: null, scope: new Scope(null), space: null });
+    Object.assign(this, { table, world, f, code: f.src, from: -1, cls: null, scope: new Scope(null), space: null });
     f.top = new Map(); // name -> symbol id at file level
     f.types = new Map(); // the same for types only: in C, `struct ring` and a function `ring` may both exist
     f.defs = new Map(); // in C: name -> all its definitions, in the order of the file
@@ -117,7 +125,7 @@ class Ctx {
     f.friends = []; // C++: functions that a class defines as its friends: { id, name, cls }
   }
   text(n) {
-    return n ? this.f.src.slice(n.s, n.e) : '';
+    return n ? this.code.slice(n.s, n.e) : '';
   }
   def(name, kind, node, nameNode, owner = null) {
     const { top } = this.f;

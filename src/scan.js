@@ -29,6 +29,8 @@ const CODE_EXT = {
   ts: 'typescript',
   mts: 'typescript',
   cts: 'typescript',
+  vue: 'vue',
+  svelte: 'svelte',
   tsx: 'tsx',
   rs: 'rust',
   java: 'java',
@@ -44,7 +46,7 @@ const CODE_EXT = {
 const TEXT_EXT = new Set(
   (
     'md markdown rst txt adoc yaml yml json toml ini cfg conf env sql proto html css scss ' +
-    'tmpl tpl xml cmake mk nix ps1 lua rb php kt swift zig asm s S ld service dockerfile graphql tf vue svelte csproj props targets'
+    'tmpl tpl xml cmake mk nix ps1 lua rb php kt swift zig asm s S ld service dockerfile graphql tf csproj props targets'
   ).split(' '),
 );
 const TEXT_NAME =
