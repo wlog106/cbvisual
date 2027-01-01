@@ -319,6 +319,7 @@ test('kinds of files can be switched on and off, but never all off', () =>
 
 test('touch: pinch zooms around the fingers, a tap selects', () =>
   open({ size: 'phone', hasTouch: true, isMobile: true }, async (page) => {
+    await page.evaluate(() => (cbv.view.arrowCount = 0)); // or an arrow may lie where the finger comes down
     const [x, y] = await centreOf(page, FILE('viewer/render.js'));
     const cdp = await page.context().newCDPSession(page);
     const touch = (type, points) =>

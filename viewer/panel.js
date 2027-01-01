@@ -678,11 +678,15 @@ export class Panel {
   }
 }
 
+const LONG_WAY = 34; // letters: more do not fit in a row of the panel
 /** A folder by the names it has on the map: extensions/servlet, not extensions/servlet/src/com/google/inject/servlet. */
 function wayTo(n) {
   const names = [];
   for (let d = n; d?.path; d = d.parent) names.unshift(d.name);
-  return names.join('/') || n.name;
+  const way = names.join('/') || n.name;
+  const parts = way.split('/');
+  // Cut at its end, the way to one folder looks like the way to the next. What is left out is in the tip.
+  return way.length > LONG_WAY && parts.length > 3 ? `${parts[0]}/…/${parts.slice(-2).join('/')}` : way;
 }
 
 /** For names that say too little: core/api instead of api. */

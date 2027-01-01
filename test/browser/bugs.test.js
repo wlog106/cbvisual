@@ -430,3 +430,20 @@ test('the slider for the arrows stays where it is while it is moved', () =>
     assert.equal(places.seen.length, 1, String(places.seen));
     assert.ok(places.said.includes(''));
   }));
+
+test('rows of folders can be told apart, however deep they lie', () =>
+  open({ repo: 'big' }, async (page) => {
+    const same = await page.evaluate(() => {
+      const names = [];
+      const look = (d) => {
+        for (const k of d.kids) {
+          if (k.type !== 'dir') continue;
+          names.push(cbv.panel.row(k).querySelector('b').textContent.slice(0, 40));
+          look(k);
+        }
+      };
+      look(cbv.root);
+      return names.filter((n, i) => names.indexOf(n) !== i);
+    });
+    assert.deepEqual(same, []);
+  }));
