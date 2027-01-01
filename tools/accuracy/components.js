@@ -157,7 +157,8 @@ function inVue(src, see) {
     const slot = n.props.find((p) => p.type === 7 && p.name === 'slot' && p.exp);
     const below = slot ? new Set([...inside, ...patternOf(slot.exp)]) : inside;
     if (/^[A-Z]/.test(n.tag)) see(n.tag.split('.')[0], n.loc.start.offset + 1);
-    else if (n.tag.includes('-'))
+    else if (n.tagType === 1)
+      // <my-card>, or <card>: the compiler knows which tags are those of a page
       see(
         n.tag.replace(/(^|-)(\w)/g, (_, _dash, c) => c.toUpperCase()),
         n.loc.start.offset + 1,
