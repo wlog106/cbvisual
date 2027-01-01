@@ -136,6 +136,7 @@ class JavascriptWalk {
     if (p.t === 'identifier' || p.t === 'shorthand_property_identifier_pattern')
       return this.x.scope.set(this.x.text(p), type ?? this.said?.get(this.x.text(p)) ?? null);
     if (p.t === 'required_parameter' || p.t === 'optional_parameter') {
+      this.decorators(p);
       const ty = field(p, 'type');
       if (ty) this.body(ty);
       const v = field(p, 'value');
@@ -296,6 +297,11 @@ class JavascriptWalk {
     return this.x.text(n).slice(1, -1);
   }
 
+  /** @Module({ imports: [CartModule] }) before a class, @Column({ enum: Colour }) before a field. */
+  decorators(n) {
+    for (const d of n.k) if (d.t === 'decorator') this.body(d);
+  }
+
   klass(n, ext, nameNode) {
     const id = nameNode || field(n, 'name');
     if (!id) return each(n, (c) => this.body(c));
@@ -303,6 +309,8 @@ class JavascriptWalk {
       s = this.x.def(name, 'class', ext, id);
     this.x.within(s, () =>
       this.x.scoped(() => {
+        this.decorators(n);
+        if (ext !== n) this.decorators(ext);
         this.typeParams(n);
         const h = child(n, 'class_heritage');
         if (h) {
@@ -322,6 +330,8 @@ class JavascriptWalk {
               this.x.f.fieldTypes.set(`${name}.${this.x.text(mid)}`, this.x.f.returns.get(`${name}.${this.x.text(mid)}`));
             this.x.within(ms, () => this.fnInner(m, `${name}.${this.x.text(mid)}`));
           } else if (/field_definition$/.test(m.t) && mid) {
+            this.decorators(m);
+            if (mid.t === 'computed_property_name') this.body(mid); // [Field.NAME]: string
             if (ty) this.body(ty);
             const t = this.typeOf(ty) || this.valueType(v);
             if (!this.isFn(v)) {
@@ -391,7 +401,10 @@ class JavascriptWalk {
       ext,
       field(v, 'name') || word,
     );
-    this.x.within(s, () => (isClass ? each(v, (c) => this.body(c)) : this.fnInner(v)));
+    this.x.within(s, () => {
+      this.decorators(ext);
+      return isClass ? each(v, (c) => this.body(c)) : this.fnInner(v);
+    });
   }
 
   /** exports.go = function () {}, app.listen = function () {}, Queue.prototype.push = function () {}. */

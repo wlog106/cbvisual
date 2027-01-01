@@ -932,6 +932,39 @@ import { total, row } from './use'
     },
   ));
 
+test('ts: what stands in a decorator is used', () =>
+  check(
+    {
+      'parts.ts': text`
+export const parts = [];
+export enum Colour { Red }
+export class Cart {}
+export function Inject(x: unknown): ParameterDecorator { return () => {}; }
+`,
+      'a.ts': text`
+import { parts, Colour, Cart, Inject } from './parts';
+@Module({ imports: [...parts] })
+export class App {
+  @Column({ enum: Colour }) [Colour.Red]!: string;
+  @Get(Colour.Red) show(@Inject(Cart) cart: string) {}
+  constructor(@Inject(Cart) private it: string) {}
+}
+@Module(parts) class Inner {}
+@Module(parts) export default class {}
+`,
+    },
+    {
+      'a.ts:2 parts': 'parts.ts:1',
+      'a.ts:4 Colour': 'parts.ts:2',
+      'a.ts:5 Colour': 'parts.ts:2',
+      'a.ts:5 Inject': 'parts.ts:4',
+      'a.ts:5 Cart': 'parts.ts:3',
+      'a.ts:6 Cart': 'parts.ts:3',
+      'a.ts:8 parts': 'parts.ts:1',
+      'a.ts:9 parts': 'parts.ts:1',
+    },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {
