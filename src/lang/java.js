@@ -92,7 +92,7 @@ class JavaWalk {
         const own = this.within.find((c) => this.x.f.fieldTypes.has(`${c}.${name}`));
         return own
           ? this.x.f.fieldTypes.get(`${own}.${name}`)
-          : /^[A-Z]/.test(name)
+          : /^[A-Z$]/.test(name)
             ? this.named(name)
             : this.within.length
               ? { in: this.within[0], field: name }
@@ -277,7 +277,7 @@ class JavaWalk {
         const name = this.x.text(n);
         if (this.x.typeOf(name) !== undefined) return undefined;
         if (!this.within.length) return this.x.want(n);
-        return /^[A-Z][a-z]/.test(name) ? this.wantClass(n, false) : this.x.want(n, { types: this.within });
+        return /^([A-Z][a-z]|\$)/.test(name) ? this.wantClass(n, false) : this.x.want(n, { types: this.within });
       }
       case 'method_invocation':
         return this.invocation(n);

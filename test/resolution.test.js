@@ -1229,6 +1229,19 @@ test('sh: the top of the repository, and what is not in it', () =>
     { 'a/main.sh:3 top': 'env.sh:1', 'a/main.sh:4 near': null, 'a/main.sh:5 short': '.aliases:2', 'a/other.sh:3 top': null },
   ));
 
+test('java: a class that the class around it inherits, and names with a dollar', () =>
+  check(
+    {
+      'm/Base.java':
+        'package m;\npublic class Base {\n  static class Values {\n    int size() { return 1; }\n  }\n  int size() { return 2; }\n}\n',
+      'm/Mine.java':
+        'package m;\npublic class Mine extends Base {\n  int size() { return 3; }\n  static class Own extends Values {\n    int twice() { return 2 * size(); }\n  }\n}\n',
+      'm/$Types.java': 'package m;\npublic class $Types {\n  static void copy() {}\n}\n',
+      'n/Use.java': 'package n;\nimport m.$Types;\nclass Use {\n  void go() { $Types.copy(); }\n}\n',
+    },
+    { 'm/Mine.java:5 size': 'm/Base.java:4', 'n/Use.java:4 $Types': 'm/$Types.java:2', 'n/Use.java:4 copy': 'm/$Types.java:3' },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

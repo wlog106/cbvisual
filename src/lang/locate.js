@@ -180,7 +180,7 @@ export class Places {
     const parts = spec.split('.');
     // a.b.Outer.Inner and static a.b.Outer.Inner.name live in Outer.java
     for (let n = parts.length; n > 0; n--) {
-      if (!/^[A-Z]/.test(parts[n - 1])) continue;
+      if (!/^[A-Z$]/.test(parts[n - 1])) continue;
       const x = this.bySuffix(f, parts.slice(0, n).join('/'), 'java');
       if (x) return x;
     }

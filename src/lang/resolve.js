@@ -61,6 +61,7 @@ export class World extends NamesInC {
         if (said.length) this.announced.set(key, [...(this.announced.get(key) || []), ...said]);
       }
     }
+    this.memoInherited = new Map();
     this.friends = new Map(); // name -> functions that classes define as their friends
     for (const f of this.files) for (const x of f.friends) this.friends.set(x.name, [...(this.friends.get(x.name) || []), x]);
     for (const f of this.files) this.imports(f);
@@ -75,7 +76,21 @@ export class World extends NamesInC {
   typeNamed(f, written, isCalled = false) {
     const at = /^(.*?)(?:\.|::)(\w+)$/.exec(written);
     if (at) return this.resolve(f, { name: at[2], q: { ns: at[1] } });
-    return FAMILY[f.lang] === 'c' ? this.bareC(f, written, !isCalled) : this.bare(f, FAMILY[f.lang], written);
+    if (FAMILY[f.lang] === 'c') return this.bareC(f, written, !isCalled);
+    return this.bare(f, FAMILY[f.lang], written) ?? (f.lang === 'java' ? this.inherited(f, written) : null);
+  }
+  /** Java: `class Mine extends Values`, where what stands around it has a class Values from what it extends. */
+  inherited(f, name) {
+    const key = `${f.id} ${name}`;
+    if (this.memoInherited.has(key)) return this.memoInherited.get(key);
+    this.memoInherited.set(key, null); // while looking
+    for (const cls of f.bases.keys()) {
+      const id = this.memberOf(f, cls, name);
+      if (!found(id) || !isType(this.table.syms[id])) continue;
+      this.memoInherited.set(key, id);
+      return id;
+    }
+    return null;
   }
 
   isClass(id) {
@@ -361,7 +376,7 @@ export class World extends NamesInC {
       if (r !== null && (!q.isClass || this.isClass(r))) return r;
     }
     if (fam === 'c') return this.declared(f, q.types[0], name, 'fieldTypes') ? null : this.bareC(f, name, false, node?.s);
-    return q.isClass || f.bind.has(name.replace('()', '')) || /^[A-Z][^()]*$/.test(name) ? this.bare(f, fam, name) : null;
+    return q.isClass || f.bind.has(name.replace('()', '')) || /^[A-Z$][^()]*$/.test(name) ? this.bare(f, fam, name) : null;
   }
 
   /**
