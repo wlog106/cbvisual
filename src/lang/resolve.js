@@ -358,13 +358,14 @@ export class World extends NamesInC {
     return this.ofObject(file, name, seen) ?? (file.isObject && !isComponent(file) ? null : this.exported(file, name));
   }
   /** Logger.log and not the log of a logger, if there are both. */
-  ofClass(id) {
-    if (!found(id)) return id;
+  ofClass(id, seen = new Set()) {
+    if (!found(id) || seen.has(id)) return id; // class Reader extends io.Reader, and io is not known
+    seen.add(id);
     const { file, recv, name } = this.table.syms[id];
     const twin = file.statics?.get(`${recv}.${name}`);
     if (twin !== undefined || file.ofClasses?.has(id) || !recv) return twin ?? id;
     for (const b of above(file, recv)) {
-      const up = this.ofClass(this.memberOf(file, b, name));
+      const up = this.ofClass(this.memberOf(file, b, name), seen);
       if (found(up) && this.table.syms[up].file.ofClasses?.has(up)) return up; // static in a base, and not here
     }
     return id;
@@ -501,21 +502,18 @@ export class World extends NamesInC {
   }
 
   /** What a class, or one it builds on, declares about a member: `table` is fieldTypes or returns. */
-  declared(
-    f,
-    owner,
-    name,
-    table,
-    depth = 0,
-    seen = new Set(),
-    isStatic = this.isClass(owner?.var && this.typeNamed(f, owner.var)),
-  ) {
+  declared(f, owner, name, table, depth = 0, seen = new Set(), isStatic = undefined) {
     const at = depth < 8 ? this.typeOf(f, owner, depth) : null;
     const id = at && this.typeNamed(at.f, at.type);
     if (!found(id) || seen.has(id)) return null; // broken code may extend itself
     const s = this.table.syms[id];
     const ofClass = `${keyOf(s)}.static ${name}`;
-    const key = isStatic && s.file[table].has(ofClass) ? ofClass : `${keyOf(s)}.${name}`;
+    let key = `${keyOf(s)}.${name}`;
+    if (s.file[table].has(ofClass)) {
+      // Asked only here: what a variable holds may depend on what is being looked for.
+      isStatic ??= this.isClass(owner.var && this.typeNamed(f, owner.var));
+      if (isStatic) key = ofClass;
+    }
     const own = s.file[table].get(key) ? { f: s.file, type: s.file[table].get(key) } : null;
     // What a base declares says more than what is assigned here.
     if (own && !(table === 'fieldTypes' && s.file.assigned?.has(key))) return own;

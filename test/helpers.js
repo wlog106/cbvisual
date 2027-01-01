@@ -58,6 +58,8 @@ export function check(files, expect) {
   return withProject(files, async (dir) => {
     const { table } = await analyse(dir);
     const got = arrows(table);
+    const deep = [...table.partly].filter(([, why]) => why === 'nested too deeply').map(([f]) => f.path);
+    assert.deepEqual(deep, [], 'in a small file that is a loop of our own');
     // Which file is read first is an accident: it must not decide where an arrow goes.
     const again = table.files.map(({ path: at, dir: folder, lang, cls, src }) => ({ path: at, dir: folder, lang, cls, src }));
     checked.push(...again.map((f) => ({ ...f, packages: table.packages })));

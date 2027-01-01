@@ -9,7 +9,7 @@ import { docOf, importLine, signature } from '../viewer/excerpt.js';
 import { titleOf } from '../viewer/symbols.js';
 import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { CLASS_NAME, namesOf, tailsOf } from '../viewer/graph.js';
-import { clip, clipInside, clipName, fitLine, fitName } from '../viewer/labels.js';
+import { clip, clipInside, clipName, fitFileName, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { circlesOf, namelessIn } from '../viewer/doubts.js';
 import { callsIn, runOf } from '../viewer/calls.js';
@@ -195,6 +195,8 @@ test('names that begin alike are cut at the front, so that they can be told apar
   const cut = names.slice(0, 3).map((s) => fitLine(pen, [s, ...tails.get(s)], 36));
   assert.equal(new Set(cut).size, 3, cut.join());
   assert.equal(fitLine(pen, [names[0], ...tails.get(names[0])], 500), names[0]);
+  const file = { name: 'csharp-declare.js', names: ['csharp-declare.js', 'csharp-declare', '…declare.js'] };
+  for (let w = 0; w < 120; w++) assert.doesNotMatch(fitFileName(pen, file, w), /^….*…$/);
   for (let w = 0; w < 60; w++) assert.doesNotMatch(clip(pen, 'ab😀😀cd', w), /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
 });
 

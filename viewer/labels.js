@@ -58,7 +58,8 @@ export function clipName(g, name, width) {
 
 /** The first of several versions of a name that fits on a line, or the start of the name. */
 export function fitLine(g, names, width) {
-  return names.find((s) => g.measureText(s).width <= width) || clipName(g, names[0], width);
+  const fits = names.find((s) => g.measureText(s).width <= width);
+  return fits || clipName(g, names.find((s) => s[0] !== '…') || names[0], width); // not …decla…
 }
 
 const ENDING = /(?<=[^.…/])\.[a-z][a-z\d]{0,5}$/i;

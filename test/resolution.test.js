@@ -1438,6 +1438,22 @@ test('ts: export * gives on what a file exports, and not what it imports or keep
     },
   ));
 
+test('a class that extends one of its own name does not lead round and round', () =>
+  check(
+    {
+      'a.rs':
+        'pub struct Reader<B> { buf: B }\nimpl<B> io::Read for Reader<B> { fn read(&mut self) { Reader::read(self); } }\nimpl<B> io::Reader for Reader<B> {}\n',
+      'a.ts':
+        'class Reader extends io.Reader { read() { Reader.read(); } }\nclass A extends B { go() { A.go(); } }\nclass B extends A {}\n',
+      'a.py': 'class Reader(io.Reader):\n    def read(self):\n        Reader.read(self)\n',
+      'A.java': 'class Reader extends io.Reader { void read() { Reader.read(); this.read(1); } }\n',
+      'a.php': '<?php\nclass Reader extends \\Io\\Reader { function read() { Reader::read(); } }\n',
+      'a.cs': 'class Reader : Io.Reader { void Read() { Reader.Read(); } }\n',
+      'a.cpp': 'struct Reader : io::Reader { void read() { Reader::read(); } };\n',
+    },
+    {},
+  ));
+
 test('ts: in static places `this` and `super` are the class', () =>
   check(
     {
