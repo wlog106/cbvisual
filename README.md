@@ -134,7 +134,7 @@ A map carries the text of the files on it, so think of it as a copy of the code 
   what it changes itself.
 - Files that look like passwords or keys (`.env`, `*.pem`, `secrets.yaml`, …) are always left out, and so is any text
   file with a private key in it, also in base64. A program with a key in it stays on the map; where
-  the key looks like one of Amazon, GitHub, GitLab, Google, Slack, Stripe or npm, the command says so, and `-v` says where.
+  the key looks like one of Amazon, GitHub, GitLab, Google, Slack, Stripe or npm, the command says so when it writes a map, and `-v` says where.
 - `--include`, `--exclude` and a file called `.cbvisualignore` take patterns as in `.gitignore`. `-v` lists what was left
   out, and why.
 

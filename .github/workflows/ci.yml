@@ -15,6 +15,7 @@ concurrency:
 
 # Every tool has a version of its own here: a check that turns red must be about a change in this repository, and not
 # about a new image or compiler. Dependabot brings the new ones, one pull request each (Java, Rust: by hand).
+# PHP alone is the one that the image has: what PHPStan says about types does not hang on it much.
 jobs:
   lint:
     runs-on: ubuntu-26.04
