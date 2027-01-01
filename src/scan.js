@@ -74,7 +74,7 @@ const TEST_NAME = new RegExp(
   ].join('|'),
 );
 const GENERATED_NAME =
-  /\.pb\.(go|cc|h)$|_pb2(_grpc)?\.pyi?$|(^|\/)zz_generated|_generated\.|\.gen\.[a-z]+$|\.(g|g\.i|Designer)\.cs$/;
+  /\.pb\.(go|cc|h)$|_pb2(_grpc)?\.pyi?$|(^|\/)zz_generated|_generated\.|\.gen\.[a-z]+$|\.(g|g\.i|Designer)\.cs$|(^|\/)(single_(include|header)s?|amalgamat(ion|ed))\//;
 // "Generated" alone is not enough: code may well be about generated things.
 const GENERATED_MARK = new RegExp(
   [
@@ -180,6 +180,7 @@ const TOOLING = new RegExp(
   [
     '(^|/)\\.[^/]+/',
     '(^|/)docs?/(.*/)?conf\\.py$',
+    '^docs?/', // examples and themes of the manual
     '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
     '(^|/)(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rollup|esbuild|tsup|postcss|tailwind|playwright|cypress|karma|metro|next|nuxt|svelte|astro|docusaurus|release|knip)(\\.[\\w-]+)?\\.conf(ig)?\\.[cm]?[jt]s$',
     '(^|/)(gulpfile|gruntfile)\\.[cm]?[jt]s$',
@@ -216,9 +217,10 @@ export function classify(p, src, isCode, { homes, borrowed } = homesOf([])) {
   const isForeign = (vendor && homes.has(vendor[1] || '')) || borrowed.some((dir) => p.startsWith(`${dir}/`));
   // com/google/thirdparty is a name that a Java package has
   if (isForeign || (VENDOR.test(p) && !p.endsWith('.java'))) return CLASS.vendor;
+  if (isCode && TOOLING.test(p)) return TEST_DIR.test(p) ? CLASS.test : CLASS.docs;
   if (GENERATED_NAME.test(p) || (!PROSE.test(p) && saysGenerated(src))) return CLASS.generated;
   if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test;
-  return isCode && !TOOLING.test(p) ? CLASS.code : CLASS.docs;
+  return isCode ? CLASS.code : CLASS.docs;
 }
 
 const COMMENT = /\/\*[\s\S]*?(\*\/|$)|\/\/.*/g;

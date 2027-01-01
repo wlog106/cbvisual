@@ -129,8 +129,11 @@ function ofComment({ about }) {
 }
 
 /** The first paragraph of a docstring that is not about rights. */
-function firstOf(text) {
-  const p = text
+function firstOf(all) {
+  // In many a docstring the first thing is a title with a line under it, often only the name of the module.
+  const text = all.replace(/^[^\n]+\n([=~^*#-])\1{2,}[ \t]*$/gm, '').replace(/^([=~^*#-])\1{2,}[ \t]*$/gm, '');
+  const title = /^[^\n]+(?=\n([=~^*#-])\1{2,}[ \t]*$)/m.exec(all)?.[0] || '';
+  const p = (text.trim() || title)
     .trim()
     .split(/\n\s*\n/)
     .slice(0, 2)

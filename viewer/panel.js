@@ -548,7 +548,10 @@ export class Panel {
       byLang.set(f.lang, (byLang.get(f.lang) || 0) + f.lines);
       total += f.lines;
     }
-    const langs = [...byLang].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const langs = [...byLang]
+      .filter(([, n]) => n >= total / 2000) // of less, 0.0% is all there is to say
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
     const hot = graph.syms
       .filter((s) => s.file.cls === 0 && s.file.parent && s.weight)
       .sort((a, b) => b.weight - a.weight)
