@@ -30,14 +30,15 @@ export async function withProject(files, fn) {
   }
 }
 
+/** With files that are not tracked yet: a test must see today what CI sees after the commit. */
 export async function modelOf(dir, name = 'sample') {
-  return buildModel(await analyse(dir), { name });
+  return buildModel(await analyse(dir, { untracked: true }), { name });
 }
 
 /** All files that were given to check(), for tests that need text in every language. */
 export const checked = [];
 
-function arrows(table) {
+export function arrows(table) {
   const got = {};
   for (const f of table.files) {
     for (const [o, l, t] of [...f.refs].sort((a, b) => a[0] - b[0])) {
@@ -57,6 +58,8 @@ export function check(files, expect) {
   return withProject(files, async (dir) => {
     const { table } = await analyse(dir);
     const got = arrows(table);
+    const deep = [...table.partly].filter(([, why]) => why === 'nested too deeply').map(([f]) => f.path);
+    assert.deepEqual(deep, [], 'in a small file that is a loop of our own');
     // Which file is read first is an accident: it must not decide where an arrow goes.
     const again = table.files.map(({ path: at, dir: folder, lang, cls, src }) => ({ path: at, dir: folder, lang, cls, src }));
     checked.push(...again.map((f) => ({ ...f, packages: table.packages })));
@@ -69,9 +72,14 @@ export function check(files, expect) {
   });
 }
 
-/** Small deterministic random numbers, so a failure can be repeated. */
+/**
+ * Small deterministic random numbers, so a failure can be repeated. `CBV_SEED=7 CBV_ROUNDS=20 npm test` tries others, and
+ * twenty times as many.
+ */
+export const rounds = (count) => count * (Number(process.env.CBV_ROUNDS) || 1);
 export function random(seed) {
-  let s = seed >>> 0;
+  if (!Number.isInteger(seed)) throw new Error('random(seed) gives a function that gives numbers');
+  let s = (seed + (Number(process.env.CBV_SEED) || 0)) >>> 0;
   return () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
     return s / 2 ** 32;
@@ -83,7 +91,7 @@ export function random(seed) {
  * shape that breaks layouts.
  */
 export function fakeRepo({ packages = 40, seed = 1, biggest = 60 } = {}) {
-  const next = random(seed);
+  const next = random(seed - (Number(process.env.CBV_SEED) || 0)); // always the same one
   const files = { 'go.mod': 'module ex.com/fake\n', 'README.md': '# Fake\n\nA made-up repository for tests.\n' };
   const made = [];
   for (let p = 0; p < packages; p++) {
@@ -145,7 +153,7 @@ class Till {
   ),
 };
 
-export function mapOf(model, { show = [true, false, true, false], ...options } = {}) {
+export function mapOf(model, { show = [true, false, true, false, true], ...options } = {}) {
   const graph = new Graph(model);
   const root = layout(graph.tree(show), options);
   return { graph, root };

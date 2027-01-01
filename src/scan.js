@@ -6,7 +6,7 @@ import { plainText } from './diff.js';
 import { matcher, patternsIn } from './patterns.js';
 import { isSecretPath, isSecretText } from './secrets.js';
 
-export const CLASS = { code: 0, test: 1, generated: 2, docs: 3 };
+export const CLASS = { code: 0, test: 1, generated: 2, docs: 3, vendor: 4 };
 
 const CODE_EXT = {
   go: 'go',
@@ -29,32 +29,42 @@ const CODE_EXT = {
   ts: 'typescript',
   mts: 'typescript',
   cts: 'typescript',
+  vue: 'vue',
+  svelte: 'svelte',
   tsx: 'tsx',
   rs: 'rust',
   java: 'java',
+  php: 'php',
+  phtml: 'php',
   cs: 'csharp',
   sh: 'bash',
   bash: 'bash',
   bats: 'bash',
+  zsh: 'bash',
+  'zsh-theme': 'bash',
 };
 const TEXT_EXT = new Set(
   (
     'md markdown rst txt adoc yaml yml json toml ini cfg conf env sql proto html css scss ' +
-    'tmpl tpl xml cmake mk nix ps1 lua rb php kt swift zig asm s S ld service dockerfile graphql tf vue svelte csproj props targets'
+    'tmpl tpl xml cmake mk nix ps1 lua rb php kt swift zig asm s S ld service dockerfile graphql tf csproj props targets'
   ).split(' '),
 );
 const TEXT_NAME =
-  /^(Makefile|Dockerfile.*|CMakeLists\.txt|Kconfig|LICENSE.*|README.*|go\.mod|Justfile|Vagrantfile|\.clang-format)$/;
+  /^(Makefile|Dockerfile.*|CMakeLists\.txt|Kconfig|LICENSE.*|README.*|go\.(mod|work)|Justfile|Vagrantfile|\.clang-format)$/;
 const SKIP_NAME =
   /^(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|composer\.lock|flake\.lock)$|\.min\.(js|css)$/;
 const SKIP_DIR = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', 'target', 'dist', '.next', '.idea', '.cache']);
-const VENDOR = /(^|\/)(third_party|thirdparty|node_modules|_vendor|vendor\/([\w-]+\.)+[a-z]+)\//; // vendor/github.com
+const VENDOR = /(^|\/)((third|3rd)[-_]?party|node_modules|bower_components|_vendor|Godeps|Pods|vendor\/([\w-]+\.)+[a-z]+)\//; // vendor/github.com
 // A folder called `vendor` holds other people's code beside one of these, and else whatever a shop has to do with vendors.
 const MANIFEST = /(^|\/)(go\.mod|package\.json|composer\.json|Cargo\.toml|Gemfile|pyproject\.toml|setup\.py)$/;
+// What tools leave in such a folder, and the licence that somebody else's code brings along: deps/lua/COPYRIGHT
+const LEFT_THERE = /^(?:(.*)\/)?vendor\/(modules\.txt|autoload\.php|vendor\.json)$/;
+const LICENSED =
+  /^((?:.*\/)?(?:deps|externals?|extern|vendor))\/[^/]+\/([\w.]*-)?(licen[cs]e|copying|copyright)([-_.](?!([cm]?[jt]sx?|vue|svelte|py|go|rs|java|cs|php|c|cc|cpp|h|hpp|sh|css)$)[\w+]+)*$/i;
 // Tests are hidden at first, so real code taken for a test would vanish from the map: a folder called
 // `spec` may just as well hold a specification, and one called `testing` a library.
 const TEST_DIR =
-  /(^|\/)(tests?|testdata|__tests__|__mocks__|fixtures|mocks)\/|^(e2e|specs?)\/|(^|\/)[\w.-]*(unit|integration|functional|acceptance|performance|smoke|regression)[-_.]?tests?\//i;
+  /(^|\/)(tests?|test[-_]?(files|data|fixtures|assets|resources)|__tests__|__mocks__|fixtures|mocks)\/|^(e2e|specs?|t)\/|(^|\/)[\w.-]*(unit|integration|functional|acceptance|performance|smoke|regression)[-_.]?tests?\//i;
 const TEST_NAME = new RegExp(
   [
     '_test\\.[a-z]+$', // a_test.go
@@ -63,12 +73,13 @@ const TEST_NAME = new RegExp(
     '[.-](test|cy)\\.[a-z]+$', // a.test.ts, a-test.js, a.cy.ts
     '[._-]spec\\.([cm]?[jt]sx?|rb|lua)$', // a.spec.ts, a_spec.rb; resource_spec.go is a specification
     '[a-z](Test|Tests|IT)\\.java$', // FooTest.java
+    '[A-Za-z]Test(Case)?\\.php$', // FooTest.php
     '[a-z]Tests?\\.cs$|([a-z]|\\.)(Tests?|Specs)(\\.[\\w.]+)?/.*\\.cs$|\\.tests?/.*\\.cs$', // FooTests.cs, Shop.UnitTests/Foo.cs, Shop.Specs/Foo.cs
     '\\.bats$',
   ].join('|'),
 );
 const GENERATED_NAME =
-  /\.pb\.(go|cc|h)$|_pb2(_grpc)?\.pyi?$|(^|\/)zz_generated|_generated\.|\.gen\.[a-z]+$|\.(g|g\.i|Designer)\.cs$/;
+  /\.pb\.(go|cc|h)$|_pb2(_grpc)?\.pyi?$|(^|\/)zz_generated|_generated\.|\.gen\.[a-z]+$|\.(g|g\.i|Designer)\.cs$|(^|\/)(single_(include|header)s?|amalgamat(ion|ed))\//;
 // "Generated" alone is not enough: code may well be about generated things.
 const GENERATED_MARK = new RegExp(
   [
@@ -169,7 +180,23 @@ function unwanted(root, { include = [], exclude = [] }) {
 }
 
 const PROSE = /\.(md|markdown|rst|txt|adoc)$/i; // a changelog may mention generated files
-const TOOLING = /(^|\/)\.[^/]+\/|(^|\/)docs?\/(.*\/)?conf\.py$/; // .github, .vscode, what Sphinx reads: not the program itself
+// .github, .vscode, what Sphinx reads, .prettierrc.js, vite.config.ts: not the program itself. app.config.ts may be.
+const TOOLING = new RegExp(
+  [
+    '(^|/)\\.[^/]+/',
+    '(^|/)docs?/(.*/)?conf\\.py$',
+    '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
+    // In a src/ they may be about such things: src/release.config.ts
+    '^(?!(.*/)?src/)(.*/)?(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rspack|rollup|rolldown|esbuild|tsup|tsdown|uno|unocss|windi|typedoc|vue|craco|wdio|postcss|svgo|tailwind|playwright|cypress|karma|protractor|metro|next|nuxt|svelte|astro|docusaurus|release|knip|drizzle|histoire|vitepress|orval|forge|electron-builder|turbo|syncpack|size-limit|changelog)(\\.[\\w-]+)?\\.(conf(ig)?|setup|workspace)(\\.[\\w-]+)?\\.[cm]?[jt]s$',
+    '(^|/)(jest|vitest|cypress|playwright)\\.setup\\.[cm]?[jt]s$',
+    '(^|/)webpack\\.(dev|prod|common|base|development|production)\\.[cm]?[jt]s$',
+    '(^|/)(gulpfile|gruntfile)(\\.babel)?\\.[cm]?[jt]s$',
+  ].join('|'),
+  'i',
+);
+
+/** Settings of a tool that is not named above: beside a package.json, or at the top. */
+const OF_A_TOOL = /^(?:(.*)\/)?[\w-]+\.config(\.[\w-]+)?\.[cm]?[jt]s$/;
 
 /** Only the comments a file opens with count: code may well talk about generated files. */
 function saysGenerated(src) {
@@ -182,15 +209,29 @@ function saysGenerated(src) {
   return false;
 }
 
-/** homes: folders that have a manifest, '' for the root. */
-export function classify(p, src, isCode, homes = new Set()) {
+/** Folders with the code of others, and those beside whose `vendor` there is a manifest, '' for the root. */
+export function homesOf(paths) {
+  const homes = new Set();
+  const borrowed = new Set();
+  for (const p of paths) {
+    if (MANIFEST.test(p)) homes.add(path.posix.dirname(p).replace(/^\.$/, ''));
+    const left = LEFT_THERE.exec(p);
+    if (left) homes.add(left[1] || '');
+    const licensed = LICENSED.exec(p);
+    if (licensed) borrowed.add(licensed[1]);
+  }
+  return { homes, borrowed: [...borrowed] };
+}
+export function classify(p, src, isCode, { homes, borrowed } = homesOf([])) {
   const vendor = /^(?:(.*?)\/)?vendor\//.exec(p);
-  const isForeign = vendor ? !vendor[1] || homes.has(vendor[1]) : false;
+  const isForeign = (vendor && homes.has(vendor[1] || '')) || borrowed.some((dir) => p.startsWith(`${dir}/`));
   // com/google/thirdparty is a name that a Java package has
-  if (GENERATED_NAME.test(p) || isForeign || (VENDOR.test(p) && !p.endsWith('.java')) || (!PROSE.test(p) && saysGenerated(src)))
-    return CLASS.generated;
-  if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test;
-  return isCode && !TOOLING.test(p) ? CLASS.code : CLASS.docs;
+  if (isForeign || (VENDOR.test(p) && !p.endsWith('.java'))) return CLASS.vendor;
+  if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test; // also what was generated for them
+  const tool = OF_A_TOOL.exec(p);
+  if (isCode && (TOOLING.test(p) || (tool && (!tool[1] || homes.has(tool[1]))))) return CLASS.docs;
+  if (GENERATED_NAME.test(p) || (!PROSE.test(p) && saysGenerated(src))) return CLASS.generated;
+  return isCode ? CLASS.code : CLASS.docs;
 }
 
 const COMMENT = /\/\*[\s\S]*?(\*\/|$)|\/\/.*/g;
@@ -213,6 +254,7 @@ const RUNS = {
   dash: 'bash',
   ksh: 'bash',
   zsh: 'bash',
+  php: 'php',
   python: 'python',
   node: 'javascript',
   deno: 'typescript',
@@ -241,17 +283,39 @@ function langOfScript(file) {
   return RUNS[name?.replace(/[\d.]+$/, '')] || null;
 }
 
+/** Where in the project a link leads, or null. */
+function whereTo(root, p) {
+  try {
+    const to = path
+      .relative(fs.realpathSync(root), fs.realpathSync(path.join(root, p)))
+      .split(path.sep)
+      .join('/');
+    return to.startsWith('..') ? null : to;
+  } catch {
+    return null; // to nowhere
+  }
+}
+
+/** Code in docs/ is examples and themes of the manual, unless it is most of what there is: a page on GitHub. */
+function manualAside(files) {
+  const all = files.filter((f) => f.lang && f.cls === CLASS.code);
+  const manual = all.filter((f) => /^docs?\//i.test(f.path));
+  const size = (list) => list.reduce((sum, f) => sum + f.src.length, 0);
+  if (size(manual) * 2 < size(all)) for (const f of manual) f.cls = CLASS.docs;
+}
+
 /** @param {{ untracked?: boolean, include?: string[], exclude?: string[] }} options patterns as in .gitignore */
 export function scan(root, options = {}) {
   const files = [],
     skipped = [],
-    aside = []; // not on the map, but they say what an import means
+    aside = [], // not on the map, but they say what an import means
+    links = new Map(); // path -> what it is another name for
   const paths = [...new Set(listFiles(root, { untracked: options.untracked, left: skipped }))].sort();
   const unasked = unwanted(root, options);
   const why = (p) => (isSecretPath(p) ? SECRET : unasked(p));
   const isStray = strays(root);
   const hidden = new Set(); // for what is in them, not for their names
-  const homes = new Set(paths.filter((p) => MANIFEST.test(p)).map((p) => path.posix.dirname(p).replace(/^\.$/, '')));
+  const homes = homesOf(paths);
   for (const p of paths) {
     const base = path.posix.basename(p),
       ext = base.includes('.') ? base.split('.').pop() : '';
@@ -282,6 +346,7 @@ export function scan(root, options = {}) {
     } catch {
       continue;
     }
+    if (st.isSymbolicLink()) links.set(p, whereTo(root, p));
     if (!st.isFile()) continue; // links lead to what is read anyway, pipes to nowhere
     const isText = TEXT_EXT.has(ext) || TEXT_NAME.test(base);
     if (!lang && !isText) lang = langOfScript(path.join(root, p));
@@ -328,9 +393,10 @@ export function scan(root, options = {}) {
   const cppDirs = new Set(files.filter((f) => f.lang === 'cpp').map((f) => f.dir));
   const isCpp = (f) => cppDirs.has(f.dir) || CPP_ONLY.test(f.src.replace(COMMENT, ''));
   for (const f of files) if (f.lang === 'c' && f.path.endsWith('.h') && isCpp(f)) f.lang = 'cpp';
+  manualAside(files);
   // Python packages, also those whose __init__.py is empty: they decide what `import json` means.
   const packages = new Set();
   for (const p of [...files.map((f) => f.path), ...skipped.map((s) => s[0])])
     if (/(^|\/)__init__\.pyi?$/.test(p)) packages.add(path.posix.dirname(p).replace(/^\.$/, ''));
-  return { files, skipped, packages, aside, isHidden: (p) => hidden.has(p) || why(p) !== '' };
+  return { files, skipped, packages, aside, links, isHidden: (p) => hidden.has(p) || why(p) !== '' };
 }

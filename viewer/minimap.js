@@ -18,6 +18,8 @@ export class Minimap {
     this.since = -Infinity; // when it appeared
     this.mouse = null; // where the mouse was last seen
     this.isPassing = false; // it appeared under the mouse: clicks go to the map until the mouse has left it
+    this.isAside = false; // hidden, for it would lie on the very box that one flew to
+    this.asked = null; // the box on which it was asked for nevertheless
     this.isWanted = prefs.read().mini !== false;
     const on = (type, fn, options) => this.box.addEventListener(type, fn, options);
     on('wheel', (e) => app.input.wheel(e), { passive: false }); // it may appear under a pointer that is zooming in
@@ -47,15 +49,19 @@ export class Minimap {
   }
 
   toggle() {
-    this.isWanted = !this.isWanted;
-    prefs.save({ mini: this.isWanted });
+    if (this.isAside)
+      this.asked = this.app.view.selected.path; // the box itself is another one after an edit
+    else {
+      this.isWanted = !this.isWanted;
+      prefs.save({ mini: this.isWanted });
+    }
     this.app.view.redraw();
   }
   isUnder() {
     const { rect, mouse } = this;
-    return Boolean(
-      rect && mouse && mouse[0] >= rect.left && mouse[0] <= rect.right && mouse[1] >= rect.top && mouse[1] <= rect.bottom,
-    );
+    const [x, y] = mouse || [];
+    const rim = 2; // the browser rounds, and not always as we would
+    return Boolean(rect && mouse && x > rect.left - rim && x < rect.right + rim && y > rect.top - rim && y < rect.bottom + rim);
   }
   pass(on) {
     this.isPassing = on;
@@ -77,7 +83,7 @@ export class Minimap {
     const [mx, my] = cam.middle();
     const to = cam.held([x + (cam.w / 2 - mx) / k, y + (cam.h / 2 - my) / k, k]);
     if (isClick) {
-      this.app.remember();
+      this.app.journey.remember();
       view.fly(to);
       return;
     }
@@ -89,8 +95,11 @@ export class Minimap {
   update() {
     const { view, root } = this.app;
     const { cam, dpr, theme, heat } = view;
+    const isFar = this.isWanted && cam.k > cam.fit(root)[2] * DEEP;
+    const n = view.selected;
+    this.isAside = isFar && n && n.type !== 'sym' && n.path !== this.asked && this.app.keys.isAt(n);
     // While it is held it stays, or the last bit of a drag would go to the map below.
-    const isDeep = this.isWanted && (cam.k > cam.fit(root)[2] * DEEP || this.held !== null);
+    const isDeep = (isFar && !this.isAside) || this.held !== null;
     const isNew = isDeep && this.box.hidden;
     if (this.box.hidden === isDeep) {
       this.box.hidden = !isDeep;

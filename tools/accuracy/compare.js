@@ -12,6 +12,7 @@ const FAMILY = {
   rust: /^rust$/,
   java: /^java$/,
   cs: /^csharp$/,
+  php: /^php$/,
 };
 
 export function compare(table, truth) {
@@ -39,13 +40,16 @@ export function compare(table, truth) {
       const u = said.get(use);
       const s = table.syms[target];
       if (!u || u.c === 'unknown' || (u.c === 'def' && truth.lang !== 'py')) continue;
-      const good = (u.d || []).some((d) => `${d[0]}:${d[1]}` === at(s) || describes(d, s, u.n));
+      const good = (u.d || []).some((d) => `${d[0]}:${d[1]}` === at(s) || describes(d, s, u.n) || isNameless(d, s));
       if (!good && u.isTrait && s.kind === 'method' && s.name === u.n) {
         answered.set(use, true);
         continue;
       }
       if (good) right++;
-      else wrong.push(`${line(f.path, o)} ${u.n} -> ${line(...splitPlace(at(s)))}, should be ${u.d ? line(...u.d[0]) : u.k}`);
+      else
+        wrong.push(
+          `${line(f.path, o)} ${u.n} -> ${line(...splitPlace(at(s)))}, should be ${u.d?.length ? line(...u.d[0]) : u.k || u.c}`,
+        );
       answered.set(use, good);
     }
   }
@@ -76,6 +80,10 @@ export function isOwnLine(u, table) {
 function splitPlace(place) {
   const i = place.lastIndexOf(':');
   return [place.slice(0, i), Number(place.slice(i + 1))];
+}
+/** export default function () {}: there is no name to point at, so the line has to do. */
+function isNameless(d, s) {
+  return s.name === 'default' && d[0] === s.file.path && s.file.ix.pos(d[1])[0] === s.line;
 }
 /** A hand-written .d.ts and the .js that it describes are one definition. */
 function describes(d, s, name) {

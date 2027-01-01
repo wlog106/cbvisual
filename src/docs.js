@@ -5,7 +5,7 @@ import { untagged } from '../viewer/excerpt.js';
 const LEGAL =
   /copyright\s*(\(c\)|©|\d{4}|holder|notice)|\(c\)\s*(copyright|\d{4})|©|spdx-|all rights reserved|redistribution|permission is hereby granted|\blicensed (under|to|by)|\bunder (the|an?) [^\n]{0,40}licen[sc]e|\b(see|read) [^\n]{0,30}licen[sc]e|\b(mit|bsd|apache|isc|mozilla|gnu)\b[^\n]{0,30}licen[sc]e/i;
 const DIRECTIVE =
-  /code generated|^\W*(this (file|code) (is|was|has been) )?auto(matically |-)?generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|USER CODE (BEGIN|END)/i;
+  /code generated|^\W*(this (file|code) (is|was|has been) )?auto(matically |-)?generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|<reference |USER CODE (BEGIN|END)/i;
 const EMPTY_WORDS =
   /^(private |public |standard |system |local )?(includes?|imports?|defines?|header( files?)?|globals?|constants|macros|types|variables|dependenc(y|ies)|compiler specifics?|(tuning|compile[- ]time) parameters?|configuration|utilit(y|ies)|helpers?|prototypes?|declarations?|definitions?|implementations?|interfaces?|typedefs?|debug(ging)?)\W*$/i;
 const CODE_LINE = /[;{}]\s*$|^(use|import|from|#\s*include|const|let|var|return)\b.*[;:({]/;
@@ -13,7 +13,7 @@ const DECLARATION =
   /^(export\s+)?(default\s+)?(async\s+)?(function|class|interface|type|const|let|var|enum|struct|union|static|public|pub|fn|impl|trait|template|typedef|inline|void|int|bool|char)\b/;
 // Ends of words that end no sentence: e.g. and U.S.
 const SHORT_FORM = /(^|[\s(])(e\.g|i\.e|cf|vs|approx|incl|resp|dr|mr|mrs|ms|st|[A-Z](\.[A-Z])*)\.$/i;
-const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge/i;
+const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge|\bappreciate\b/i;
 const TAG =
   /<\/?(p|a|b|i|u|em|code|pre|tt|strong|ul|ol|li|dl|dt|dd|br|hr|h\d|div|span|table|tr|td|th|blockquote|sup|sub|img)\b[^<>]*>/gi;
 const ENTITY = { nbsp: ' ', lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
@@ -47,6 +47,16 @@ export function summarise(f) {
       );
     return m ? comment(`/**${m[1]}*/`) : '';
   }
+  if (f.lang === 'php') {
+    // Licence, namespace and imports come first; what the file is about stands above its class.
+    const all = f.src.slice(0, 20000);
+    for (const m of all.matchAll(/\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*/g))
+      if (
+        /^(?:(?:final|abstract|readonly)\s+)*(?:class|interface|trait|enum)\s/i.test(afterAttributes(all, m.index + m[0].length))
+      )
+        return comment(m[0].trimEnd());
+    return '';
+  }
   if (f.lang === 'csharp') return ofType(src, stemOf(f));
   if (f.lang === 'go') {
     const m = /((?:^\/\/[^\n]*\n)+|\/\*[\s\S]*?\*\/\n)package /m.exec(src);
@@ -54,6 +64,8 @@ export function summarise(f) {
   }
   const block = f.lang && f.lang !== 'bash' ? /^(?:\/\/[^\n]*\n)+|^\/\*[\s\S]*?\*\// : /^(?:#[^\n]*\n?)+/;
   let rest = src.replace(/^#![^\n]*\n/, '');
+  if (f.lang === 'vue' || f.lang === 'svelte')
+    rest = rest.replace(/^\s*<!--([\s\S]*?)-->/, '/*$1*/').replace(/^\s*<script[^>]*>/, '');
   // The first comment is often the licence, so look at a few.
   for (let i = 0; i < 3; i++) {
     rest = rest.trimStart();
@@ -67,11 +79,26 @@ export function summarise(f) {
         ? /^(\/\/\/[^/]|\/\*\*[^*])/.test(m[0])
         : f.src.length > 1500 && DECLARATION.test(after.replace(/^\n/, ''));
     const isNamesake = (after.slice(0, 300).split(/[({=]/)[0].match(/\w+/g) || []).some((w) => sameWord(w, stemOf(f)));
-    const text = isNext && !isNamesake ? '' : comment(m[0]);
+    const text = isNext && !isNamesake ? '' : comment(m[0], f.lang === 'rust');
     if (text) return text;
     rest = after;
   }
   return '';
+}
+
+/** What comes after #[Route('/a')] #[Quiet], which may go over several lines. */
+function afterAttributes(src, from) {
+  let at = from;
+  while (src.startsWith('#[', at)) {
+    let open = 0;
+    for (; at < src.length; at++) {
+      if (src[at] === '[') open++;
+      else if (src[at] === ']' && --open === 0) break;
+    }
+    at++;
+    while (/\s/.test(src[at] || '')) at++;
+  }
+  return src.slice(at, at + 200);
 }
 
 /** In C# a comment is about the type below it. Of several, the one that the file is named after counts. */
@@ -103,9 +130,23 @@ function ofComment({ about }) {
   return /<summary>/.test(text) ? comment(untagged(text)) : '';
 }
 
+const MARK = /\$([A-Z]\w+:[^$\n]*|Id|Header|Rev|Revision|Date|Author|Source|RCSfile|Log|URL|\w+BSD)\$/g;
+/** Without what CVS and Subversion write, $OpenBSD$ or $Id: a.c 12 $, and the few words before it: "Last modified: $Date$" */
+function withoutMarks(text) {
+  return text.replace(/^.*\$[A-Z].*$/gm, (line) => {
+    const rest = line.replace(MARK, '');
+    return rest === line || (rest.match(/\p{L}{2,}/gu) || []).length > 4 ? rest : rest.replace(/[\p{L}\d:,.]+/gu, '');
+  });
+}
+
 /** The first paragraph of a docstring that is not about rights. */
-function firstOf(text) {
-  const p = text
+function firstOf(all) {
+  // In many a docstring the first thing is a title with a line under it, often only the name of the module.
+  const text = withoutMarks(all)
+    .replace(/^[^\n]+\n([=~^*#-])\1{2,}[ \t]*$/gm, '')
+    .replace(/^([=~^*#-])\1{2,}[ \t]*$/gm, '');
+  const title = /^[^\n]+(?=\n([=~^*#-])\1{2,}[ \t]*$)/m.exec(all)?.[0] || '';
+  const p = (text.trim() || title)
     .trim()
     .split(/\n\s*\n/)
     .slice(0, 2)
@@ -113,14 +154,15 @@ function firstOf(text) {
   return p ? sentence(p) : '';
 }
 
-/** The first paragraph of a comment, unless the comment is a licence. */
-function comment(raw) {
+/** The first paragraph of a comment, unless the comment is a licence. `isLinked`: [this] is a link in it, as in Rust. */
+function comment(raw, isLinked = false) {
   if (LEGAL.test(raw)) return '';
-  const lines = raw
+  const lines = withoutMarks(raw)
     .replace(/^\/\*+!?|\*+\/\s*$/g, '')
     .split('\n')
     .map((l) => l.replace(/^\s*(\/\/[/!]?|\*(?!\/)|#+)\s?/, '').trim())
     .map((l) => l.replace(/^[@\\]brief\s+/, '').replace(/^[\s|_\\/]*[|_\\/]{2,}[\s|_\\/]*/, '')) // big letters made of lines
+    .map((l) => (isLinked ? l.replace(/\[(`?[a-z][^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?/gi, '$1').replace(/`/g, '') : l))
     .filter((l) => !/^[@\\]\w+/.test(l)); // @file, @author, @date
   if (lines.some((l) => DIRECTIVE.test(l)) || lines.filter((l) => CODE_LINE.test(l)).length * 2 > lines.length) return '';
   for (const p of lines.join('\n').split(/\n\s*\n/)) {
@@ -130,23 +172,39 @@ function comment(raw) {
   return '';
 }
 
+const ALPHABETS = [/\p{Script=Latin}/u, /\p{Script=Han}/u, /\p{Script=Cyrillic}/u, /\p{Script=Arabic}/u, /\p{Script=Hangul}/u];
 /** The first paragraph that reads like a description. */
 function markdown(src) {
   const text = src
     .replace(HTML_FILE, '')
     .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/```[\s\S]*?(```|$)/g, '');
+    .replace(/<h([1-6])\b[\s\S]*?<\/h\1>/gi, '\n\n')
+    .replace(/<\/p>/gi, '$&\n\n')
+    .replace(/```[\s\S]*?(```|$)/g, '')
+    .replace(/^::: *(warning|danger|caution|attention)[\s\S]*?(^:::[ \t]*$|$(?![\s\S]))/gim, '\n')
+    .replace(/^:::.*$/gm, '\n') // ::: tip
+    .replace(/^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm, ''); // [logo]: https://x
   for (const p of text.split(/\n\s*\n/)) {
     const words = plain(p)
       .replace(/^#{1,6}[^\n]*\n?/gm, '')
       .replace(/^[^\n]+\n(={3,}|-{3,})[ \t]*(\n|$)/gm, '') // a title with a line under it
       .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
+      .replace(/\[([\p{L}\d `_.-]+)\]/gu, '$1') // [WSGI], with the address at the end of the file
       .replace(/<[^>]+>/g, '')
       .replace(/[*_`]/g, '')
       .trim();
     if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
-    if (words.length < 20 || /^[|>\-=[+\d]/.test(words) || PLEA.test(words) || LEGAL.test(words)) continue;
+    if (/^([\p{L} ]+:\s*)?https?:\S+$/u.test(words)) continue; // an address says nothing by itself
+    if (ALPHABETS.filter((a) => a.test(words)).length > 2) continue; // names of languages: Deutsch 中文 Русский
+    if (
+      words.length < 20 ||
+      /^[|>$\-=[+\d]/.test(words) ||
+      sentence(words).endsWith(':') ||
+      PLEA.test(words) ||
+      LEGAL.test(words)
+    )
+      continue;
     return sentence(words);
   }
   return '';

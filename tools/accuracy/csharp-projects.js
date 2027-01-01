@@ -2,19 +2,12 @@
 // they are only read here: which files, which other projects, and what is defined.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fitsPath } from '../../src/patterns.js';
 import { SDK, assemblyOf, friendsOf, items, projectFiles, symbolsFor } from '../../src/lang/csharp-if.js';
 
 const join = (...parts) => path.posix.normalize(path.posix.join(...parts)).replace(/^\.\/?/, '');
 const unix = (p) => p.replaceAll('\\', '/').replace(/\$\(MSBuildThisFileDirectory\)/g, './');
 
-/** *, ** and ? as in a project file. */
-const glob = (pattern) =>
-  new RegExp(
-    `^${pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*\*\/|\*\*|\*|\?/g, (x) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*' })[x] || '[^/]')}$`,
-    'i',
-  );
 /** @returns {{ name: string, assembly: string, friends: string[], files: string[], own: string[], defines: string[], usings: string[], refs: string[] }[]} */
 export function projectsOf(root) {
   const all = fs
@@ -49,9 +42,9 @@ export function projectsOf(root) {
           (said || '')
             .split(';')
             .filter(Boolean)
-            .map((pattern) => glob(join(pattern.includes('MSBuildThisFile') ? m.dir : p.dir, unix(pattern))));
+            .map((pattern) => fitsPath(join(pattern.includes('MSBuildThisFile') ? m.dir : p.dir, unix(pattern))));
         const [yes, no] = [at(Include || Remove), at(Exclude)];
-        for (const f of files) if (yes.some((x) => x.test(f)) && !no.some((x) => x.test(f))) list[Include ? 'add' : 'delete'](f);
+        for (const f of files) if (yes.some((is) => is(f)) && !no.some((is) => is(f))) list[Include ? 'add' : 'delete'](f);
       }
     const usings = new Set(mine.some((m) => /<ImplicitUsings>\s*(enable|true)/i.test(m.src)) ? SDK : []);
     for (const m of mine)

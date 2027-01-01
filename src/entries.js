@@ -41,6 +41,8 @@ export function markEntries(files) {
       // exports: './a.js', or for each path and each condition: { '.': { import: './a.js' } }
       const collect = (v) => (typeof v === 'string' ? mark(f.dir, v) : Object.values(v || {}).forEach(collect));
       collect(exports?.['.'] ?? (Object.keys(exports || {}).some((k) => k[0] === '.') ? null : exports));
+    } else if (base === 'composer.json') {
+      for (const target of [parsed(f.src).bin].flat()) mark(f.dir, target);
     } else if (base === 'pyproject.toml') {
       const tables = f.src.matchAll(/^\[(?:project\.(?:gui-)?scripts|tool\.poetry\.scripts)\]\n([^[]*)/gm);
       for (const [, scripts] of tables) for (const [, module] of scripts.matchAll(MODULE)) markModule(f.dir, module);

@@ -15,10 +15,11 @@ export const THEMES = {
     bar: (h) => `oklch(0.6 0.055 ${h})`,
     name: (h) => `oklch(0.29 0.06 ${h})`,
     note: (h) => `oklch(0.42 0.04 ${h})`,
-    faded: 'oklch(0.93 0.006 100)',
+    faded: 'oklch(0.924 0.006 100)',
     fadedLand: 'oklch(0.88 0.008 100)',
+    heatLand: ['oklch(0.88 0.008 100)', 'oklch(0.924 0.006 100)'], // folders while colours are by history
     heat: [
-      'oklch(0.96 0.008 300)',
+      'oklch(0.975 0.012 300)',
       'oklch(0.89 0.045 300)',
       'oklch(0.81 0.085 300)',
       'oklch(0.73 0.12 300)',
@@ -34,6 +35,7 @@ export const THEMES = {
     change: 'oklch(0.6 0.2 142)',
     in: 'oklch(0.5 0.2 262)',
     pick: 'oklch(0.24 0.01 260)',
+    tag: { paper: 'oklch(0.99 0.003 100)', edge: 'oklch(0.73 0.01 260)', ink: 'oklch(0.21 0.01 260)' },
     code: {
       text: 'oklch(0.32 0.01 260)',
       key: 'oklch(0.44 0.13 300)',
@@ -57,12 +59,13 @@ export const THEMES = {
     note: (h) => `oklch(0.83 0.035 ${h})`,
     faded: 'oklch(0.24 0.006 265)',
     fadedLand: 'oklch(0.29 0.008 265)',
+    heatLand: ['oklch(0.245 0.009 265)', 'oklch(0.215 0.008 265)'],
     heat: [
-      'oklch(0.255 0.012 300)',
-      'oklch(0.32 0.055 300)',
-      'oklch(0.39 0.095 300)',
-      'oklch(0.46 0.13 300)',
-      'oklch(0.53 0.16 300)',
+      'oklch(0.295 0.022 300)', // lighter than the ground, or what is old looks like nothing at all
+      'oklch(0.355 0.06 300)',
+      'oklch(0.415 0.095 300)',
+      'oklch(0.475 0.13 300)',
+      'oklch(0.535 0.16 300)',
     ],
     block: 'oklch(0.95 0.03 300 / 0.05)', // lies on any of these
     ink: 'oklch(0.95 0.005 265)',
@@ -74,6 +77,7 @@ export const THEMES = {
     change: 'oklch(0.86 0.21 130)',
     in: 'oklch(0.72 0.14 245)',
     pick: 'oklch(0.98 0 0)',
+    tag: { paper: 'oklch(0.24 0.008 265)', edge: 'oklch(0.47 0.01 265)', ink: 'oklch(0.96 0.003 265)' },
     code: {
       text: 'oklch(0.87 0.008 265)',
       key: 'oklch(0.78 0.11 310)',

@@ -144,6 +144,7 @@ test('a double-click on a name goes to its definition and stays there', () =>
     await page.mouse.dblclick(...spot);
     await landed(page);
     assert.equal(await page.evaluate(() => cbv.view.selected.name), 'tokenize');
+    await page.waitForTimeout(360); // else this would be one more click of the double-click
     // The same for a row of the panel, which is gone by the time of the second click.
     const row = page.locator('#card .row').first();
     const name = await row.locator('b').innerText();
@@ -386,9 +387,63 @@ test('only what has its name on the map can be clicked, and an open folder has a
 test('on a phone, a tap is answered in one line that opens the panel', () =>
   open({ size: 'phone', hasTouch: true, isMobile: true }, async (page) => {
     await page.touchscreen.tap(...(await centreOf(page, `root.kids.find((k) => k.path === 'viewer')`)));
-    assert.match(await page.innerText('#peek'), /used by \d+, uses \d+/);
+    assert.match(await page.innerText('#peek'), /used by \d+\s+uses \d+/);
     assert.equal(await page.isVisible('#layers'), false);
     await page.tap('#peek');
     assert.ok(await page.isVisible('#card h1'));
     assert.equal(await page.isVisible('#layers'), false, 'the sheet takes its place');
+  }));
+
+test('the card of a folder has the name that the folder has on the map', () =>
+  open({ repo: 'big' }, async (page) => {
+    const wrong = await page.evaluate(() => {
+      const out = [];
+      const look = (d) => {
+        for (const k of d.kids) {
+          if (k.type !== 'dir') continue;
+          cbv.select(k);
+          const title = document.querySelector('#card h1, #card h2')?.textContent;
+          if (!title?.endsWith(k.name)) out.push([k.path, k.name, title]);
+          look(k);
+        }
+      };
+      look(cbv.root);
+      return out;
+    });
+    assert.deepEqual(wrong, []);
+  }));
+
+test('the slider for the arrows stays where it is while it is moved', () =>
+  open({ repo: 'big' }, async (page) => {
+    const places = await page.evaluate(() => {
+      const slider = document.getElementById('arrows');
+      const seen = new Set();
+      const said = new Set();
+      for (let n = 0; n <= Number(slider.max); n++) {
+        slider.value = n;
+        slider.dispatchEvent(new Event('input'));
+        seen.add(Math.round(slider.getBoundingClientRect().top));
+        said.add(document.getElementById('arrows-about').textContent);
+      }
+      return { seen: [...seen], said: [...said] };
+    });
+    assert.equal(places.seen.length, 1, String(places.seen));
+    assert.ok(places.said.includes(''));
+  }));
+
+test('rows of folders can be told apart, however deep they lie', () =>
+  open({ repo: 'big' }, async (page) => {
+    const same = await page.evaluate(() => {
+      const names = [];
+      const look = (d) => {
+        for (const k of d.kids) {
+          if (k.type !== 'dir') continue;
+          names.push(cbv.panel.row(k).querySelector('b').textContent.slice(0, 40));
+          look(k);
+        }
+      };
+      look(cbv.root);
+      return names.filter((n, i) => names.indexOf(n) !== i);
+    });
+    assert.deepEqual(same, []);
   }));

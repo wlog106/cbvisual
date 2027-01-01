@@ -18,6 +18,7 @@ const SCREENS = {
 /** What to look at. Each starts from the whole map. */
 const SCENES = {
   whole: () => {},
+  chosen: () => cbv.select(cbv.root.regions.toSorted((a, b) => b.weight - a.weight)[0]),
   folder: () => cbv.go(cbv.root.kids.toSorted((a, b) => b.lines - a.lines)[0]),
   code: () => cbv.go(cbv.graph.syms.toSorted((a, b) => b.weight - a.weight)[0]),
   arrow: () => {

@@ -22,6 +22,8 @@ const KEYWORDS = {
   javascript: JS_WORDS,
   typescript: JS_WORDS,
   tsx: JS_WORDS,
+  vue: JS_WORDS,
+  svelte: JS_WORDS,
   go: words(`
     break case chan const continue default defer else fallthrough for func go goto if import interface map package range
     return select struct switch type var nil true false iota`),
@@ -43,14 +45,19 @@ const KEYWORDS = {
     protected public readonly record ref required return sbyte sealed set short sizeof stackalloc static string struct
     switch this throw true try typeof uint ulong unchecked unsafe ushort using var virtual void volatile when where while
     with yield`),
+  php: words(`
+    abstract and array as bool break callable case catch class clone const continue declare default do echo else elseif
+    empty enddeclare endfor endforeach endif endswitch endwhile enum extends false final finally float fn for foreach
+    function global goto if implements include include_once instanceof insteadof int interface isset iterable list match
+    mixed namespace never new null object or parent print private protected public readonly require require_once return
+    self static string switch throw trait true try unset use var void while xor yield`),
   bash: words(`
     if then else elif fi for while until do done case esac in function select return exit local export readonly declare
     unset shift set source trap`),
 };
 
-// Groups: 1 comment, 2 string, 3 number, 4 word, 5 blanks, 6 punctuation, 7 newline.
-const rules = (comment, string, punctuation) =>
-  new RegExp(`(${comment})|(${string})|(\\b\\d[\\w.]*)|([A-Za-z_$][\\w$]*)|([^\\S\\n]+)|(${punctuation})|(\\n)`, 'g');
+const rules = (comment, string, punctuation, outside = '') =>
+  new RegExp(`${outside}(?<com>${comment})|(?<str>${string})|(?<num>\\b\\d[\\w.]*)|(?<word>[A-Za-z_$][\\w$]*)|(?<gap>[^\\S\\n]+)|(?:${punctuation})|(?<end>\\n)`, 'g'); // prettier-ignore
 const SLASH = '\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)';
 const DOUBLE = '"(?:\\\\.|[^"\\\\\\n])*"?';
 const SINGLE = "'(?:\\\\.|[^'\\\\\\n])*'?";
@@ -67,7 +74,26 @@ const GO_RULES = rules(SLASH, `${DOUBLE}|${SINGLE}|\`[^\`]*\`?`, '[^\\w\\s"\'`/$
 // Rust lifetimes ('a) would open a string that never closes.
 const RUST_RULES = rules(SLASH, `${DOUBLE}|'(?:\\\\[^\\n]+?|[^'\\\\\\n])'|'`, '[^\\w\\s"\'/$]+|\\/|\\$');
 const HASH_RULES = rules('#[^\\n]*', `${TRIPLE}|"(?:\\\\[\\s\\S]|[^"\\\\\\n])*"?|${SINGLE}`, '[^\\w\\s"\'#$]+|\\$');
-const RULES = { python: HASH_RULES, bash: HASH_RULES, '': HASH_RULES, rust: RUST_RULES, csharp: CSHARP_RULES, go: GO_RULES };
+// # starts a comment in PHP, and #[ an attribute. A text that starts with <<<END goes on to a line with END. What stands
+// outside of <?php ... ?> is no code, and an apostrophe there no string.
+const PHP_RULES = rules(
+  `(?:\\/\\/|#(?!\\[))(?:(?!\\?>)[^\\n])*|\\/\\*[\\s\\S]*?(?:\\*\\/|$)`,
+  `<<<[ \\t]*(?<quote>["']?)(?<label>\\w+)\\k<quote>\\n(?:[\\s\\S]*?\\n)?[ \\t]*\\k<label>\\b|"(?:\\\\[\\s\\S]|[^"\\\\])*"?|'(?:\\\\[\\s\\S]|[^'\\\\])*'?`,
+  '\\?(?!>)|[^\\w\\s"\'/$#<?]+|\\/|\\$|#|<',
+  '(?<out>(?:(?<![\\s\\S])|\\?>)[\\s\\S]*?(?:<\\?(?:php\\b|=)|(?![\\s\\S])))|',
+);
+// Around the script of a component: only what stands after = in quotes is a text there, and // is part of an address.
+const MARKUP_RULES = rules('<!--[\\s\\S]*?(?:-->|$)', '(?<==)"[^"]*"?|(?<==)\'[^\']*\'?', '[^\\w\\s$"\'<]+|["\'<$]');
+const STYLE_RULES = rules('\\/\\*[\\s\\S]*?(?:\\*\\/|$)', `${DOUBLE}|${SINGLE}`, '[^\\w\\s$"\'/<]+|["\'/<$]');
+const RULES = {
+  python: HASH_RULES,
+  bash: HASH_RULES,
+  '': HASH_RULES,
+  rust: RUST_RULES,
+  csharp: CSHARP_RULES,
+  php: PHP_RULES,
+  go: GO_RULES,
+};
 const PROSE = /\.(md|markdown|txt|rst|adoc)$|LICENSE/;
 
 export function tokenize(f) {
@@ -79,9 +105,25 @@ function plainLines(src) {
   return src.split('\n').map((l) => (l.trim() ? [[0, expandTabs(l), T.text]] : []));
 }
 
+const INSIDE = /<(script|style)\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/\1\s*>|<!--[\s\S]*?-->/dgi;
+/** Which rules hold from which letter on: [from, rules][]; a component is written in three languages. */
+function zonesOf(f) {
+  if (f.lang !== 'vue' && f.lang !== 'svelte') return [[0, RULES[f.lang] || SLASH_RULES]];
+  const parts = [[0, MARKUP_RULES]];
+  for (const { 1: kind, indices } of f.src.matchAll(INSIDE)) {
+    if (!kind) continue;
+    const [from, to] = indices[2];
+    parts.push([from, kind.toLowerCase() === 'style' ? STYLE_RULES : SLASH_RULES], [to, MARKUP_RULES]);
+  }
+  return parts;
+}
+/** In markup only names of tags are words of the language, and what follows {# in Svelte. */
+const BEFORE_TAG = /(?:<\/?|\{[#:/@])$/;
+
 function codeLines(f) {
-  const keys = KEYWORDS[f.lang];
-  const re = RULES[f.lang] || SLASH_RULES;
+  const known = KEYWORDS[f.lang];
+  const zones = zonesOf(f);
+  let [[, re]] = zones;
   const defs = new Set(f.syms.map((s) => `${s.line}:${s.col}`));
   const lines = [[]];
   let bol = 0; // offset of the start of the current line
@@ -105,14 +147,25 @@ function codeLines(f) {
     }
   }
   re.lastIndex = 0;
-  for (let m = re.exec(f.src); m; m = re.exec(f.src)) {
+  const read = (at) => {
+    while (zones.length > 1 && zones[1][0] <= at) zones.shift();
+    [[, re]] = zones;
+    re.lastIndex = at;
+    return re.exec(f.src);
+  };
+  const isKey = (word, at) => {
+    if (re === MARKUP_RULES) return BEFORE_TAG.test(f.src.slice(Math.max(0, at - 3), at));
+    return re !== STYLE_RULES && Boolean(known?.has(word));
+  };
+  for (let m = read(0); m; m = read(re.lastIndex)) {
     const at = m.index;
     const text = m[0];
     while (next < f.refAt.length && f.refAt[next] < at) next++;
     const linked = f.refAt[next] === at;
-    if (m[7]) newline(at + 1);
-    else if (m[5]) col += widthOf(text, col);
-    else if (m[1] || m[2]) {
+    const { out, com, str, num, word, gap, end: isEnd } = m.groups;
+    if (isEnd) newline(at + 1);
+    else if (gap) col += widthOf(text, col);
+    else if (out || com || str) {
       let start = at;
       for (const [i, part] of text.split('\n').entries()) {
         if (i) newline(start);
@@ -124,18 +177,18 @@ function codeLines(f) {
           push(expandTabs(f.src.slice(done, to), col), cls);
           done = to;
         };
-        if (m[2] && !linked) {
+        if (str && !linked) {
           for (const [from, to] of holes(start, end)) {
             write(from, T.str);
             write(to, T.link);
           }
         }
-        write(end, m[1] ? T.com : linked ? T.link : T.str);
+        write(end, out ? T.text : com ? T.com : linked ? T.link : T.str);
         start = end + 1;
       }
-    } else if (m[4]) {
-      push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : keys?.has(text) ? T.key : T.text);
-    } else push(text, m[3] ? T.num : T.text);
+    } else if (word) {
+      push(text, linked ? T.link : defs.has(`${lines.length - 1}:${at - bol}`) ? T.def : isKey(text, at) ? T.key : T.text);
+    } else push(text, num ? T.num : T.text);
   }
   return lines;
 }

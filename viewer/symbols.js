@@ -1,6 +1,6 @@
 // What kind of thing a symbol is, and what to call it where its name alone does not tell it from another.
 const FUNCTION = /^(func|method|constructor|property)$/;
-const TYPE_KIND = /^(type|class|interface|enum|struct|record|delegate)$/;
+const TYPE_KIND = /^(type|class|interface|enum|struct|record|delegate|trait)$/;
 const TYPE_FIRST = /^(c|cpp|csharp|java)$/; // int n, where others have n: int
 const MODIFIERS = /^(?:(?:this|ref|out|in|params|final|scoped|readonly)\s+|\[[^\]]*\]\s*|@\w+(?:\([^)]*\))?\s*)+/;
 const LONGEST = 60;

@@ -830,6 +830,1042 @@ impl Tr for Conn { fn go(&self) { self.send() } }
     },
   ));
 
+test('ts: tsconfig.json says what a name in an import stands for', () =>
+  check(
+    {
+      'server/tsconfig.json': '{ // where imports start\n "compilerOptions": { "baseUrl": "./", }, }',
+      'server/src/main.ts': "import { one } from 'src/one';\none();\n",
+      'server/src/one.ts': 'export function one() {}\n',
+      'one.ts': 'export function one() {}\n',
+      'tsconfig.base.json':
+        '{ "compilerOptions": { "paths": { "@shop/*": ["libs/*/index.ts"], "@shop/cart": ["libs/basket.ts"], "~": ["top"] } } }',
+      'libs/list/index.ts': 'export function list() {}\n',
+      'libs/cart/index.ts': 'export function cart() {}\n',
+      'libs/basket.ts': 'export function cart() {}\n',
+      'app/tsconfig.json': '{ "extends": "../tsconfig.base", "references": [] }',
+      'app/a.ts': text`
+import { list } from '@shop/list';
+import { cart } from '@shop/cart';
+import { one } from 'src/one';
+list(); cart(); one();
+`,
+      'web/src/lib/util/b.ts': 'export function b() {}\n',
+      'web/src/routes/page.ts': "import { b } from '$lib/util/b';\nb();\n",
+    },
+    {
+      'server/src/main.ts:2 one': 'server/src/one.ts:1',
+      'app/a.ts:4 list': 'libs/list/index.ts:1',
+      'app/a.ts:4 cart': 'libs/basket.ts:1',
+      'app/a.ts:4 one': null,
+      'web/src/routes/page.ts:2 b': 'web/src/lib/util/b.ts:1',
+    },
+  ));
+
+test('svelte: the markup uses what the script has, and a loop has names of its own', () =>
+  check(
+    {
+      'src/lib/Card.svelte': '<script>\n  export let title;\n</script>\n\n<h2>{title}</h2>\n',
+      'src/lib/store.ts': 'export const user = 1;\nexport function total(n: number) { return n; }\nexport const item = 2;\n',
+      'src/App.svelte': text`
+<script lang="ts">
+  import Card from '$lib/Card.svelte';
+  import { user, total, item } from '$lib/store';
+  const open = () => $user;
+</script>
+<!-- <Card /> {total(1)} -->
+<Card title="it's {$user}" on:click={open} {...$user} />
+{#each total(2) as item, i (item.id)}
+  <p use:open class:big={i > total(3)}>{item}</p>
+{:else}{item}{/each}
+{item}
+{#await total(4) then { item: user }}{user}{/await}
+<style>
+  p { color: open }
+</style>
+`,
+    },
+    {
+      'src/lib/Card.svelte:5 title': 'src/lib/Card.svelte:2',
+      'src/App.svelte:4 user': 'src/lib/store.ts:1',
+      'src/App.svelte:6 Card': null,
+      'src/App.svelte:6 total': null,
+      'src/App.svelte:7 Card': 'src/lib/Card.svelte',
+      'src/App.svelte:7 user': 'src/lib/store.ts:1',
+      'src/App.svelte:7 open': 'src/App.svelte:4',
+      'src/App.svelte:8 total': 'src/lib/store.ts:2',
+      'src/App.svelte:8 item': null,
+      'src/App.svelte:9 open': 'src/App.svelte:4',
+      'src/App.svelte:9 total': 'src/lib/store.ts:2',
+      'src/App.svelte:9 item': null,
+      'src/App.svelte:11 item': 'src/lib/store.ts:3',
+      'src/App.svelte:12 total': 'src/lib/store.ts:2',
+      'src/App.svelte:12 user': null,
+      'src/App.svelte:14 open': null,
+    },
+  ));
+
+test('vue: the same for a template, which may come first', () =>
+  check(
+    {
+      'src/MyCard.vue': '<template><slot /></template>\n',
+      'src/use.ts': 'export function total(n: number) { return n; }\nexport const row = 2;\n',
+      'src/App.vue': text`
+<template>
+  <my-card v-for="row in total(1)" :key="row.id" @click="total(row); total(2)">{{ row }}</my-card>
+  <MyCard :class="{ big: total(3) }" title="total(4)">{{ row }} don't</MyCard>
+  <MyCard><template #head="{ total }">{{ total }}</template></MyCard>
+</template>
+<script setup lang="ts">
+import MyCard from './MyCard.vue'
+import { total, row } from './use'
+</script>
+`,
+    },
+    {
+      'src/App.vue:2 my-card': 'src/MyCard.vue',
+      'src/App.vue:2 total': 'src/use.ts:1',
+      'src/App.vue:2 row': null,
+      'src/App.vue:3 MyCard': 'src/MyCard.vue',
+      'src/App.vue:3 total': 'src/use.ts:1',
+      'src/App.vue:3 row': 'src/use.ts:2',
+      'src/App.vue:4 total': null,
+    },
+  ));
+
+test('ts: what stands in a decorator is used', () =>
+  check(
+    {
+      'parts.ts': text`
+export const parts = [];
+export enum Colour { Red }
+export class Cart {}
+export function Inject(x: unknown): ParameterDecorator { return () => {}; }
+`,
+      'a.ts': text`
+import { parts, Colour, Cart, Inject } from './parts';
+@Module({ imports: [...parts] })
+export class App {
+  @Column({ enum: Colour }) [Colour.Red]!: string;
+  @Get(Colour.Red) show(@Inject(Cart) cart: string) {}
+  constructor(@Inject(Cart) private it: string) {}
+}
+@Module(parts) class Inner {}
+@Module(parts) export default class {}
+`,
+    },
+    {
+      'a.ts:2 parts': 'parts.ts:1',
+      'a.ts:4 Colour': 'parts.ts:2',
+      'a.ts:5 Colour': 'parts.ts:2',
+      'a.ts:5 Inject': 'parts.ts:4',
+      'a.ts:5 Cart': 'parts.ts:3',
+      'a.ts:6 Cart': 'parts.ts:3',
+      'a.ts:8 parts': 'parts.ts:1',
+      'a.ts:9 parts': 'parts.ts:1',
+    },
+  ));
+
+test('ts: a method that is only promised is there to be called', () =>
+  check(
+    {
+      'a.ts': text`
+export abstract class Client {
+  protected abstract send(what: string): Answer;
+  ask() { return this.send('x').text(); }
+  tell(a: string): void;
+  tell(a: number): void;
+  tell(a: any) {}
+}
+export class Answer { text() {} }
+`,
+      'lib.d.ts': 'export declare class Box {\n  open(key: string): void;\n  open(key: number): void;\n}\n',
+      'b.ts': text`
+import { Client } from './a';
+import { Box } from './lib';
+export class Mail extends Client {
+  protected send(what: string) { return null!; }
+}
+export function go(c: Mail, b: Box) { c.ask(); c.tell('a'); b.open(1); }
+`,
+    },
+    {
+      'a.ts:3 send': 'a.ts:2',
+      'a.ts:3 text': 'a.ts:8',
+      'b.ts:6 ask': 'a.ts:3',
+      'b.ts:6 tell': 'a.ts:6',
+      'b.ts:6 open': 'lib.d.ts:2',
+    },
+  ));
+
+test('js: this.constructor is a class and not the method with that name', () =>
+  check(
+    { 'a.js': 'export class A {\n  constructor() {}\n  copy() {\n    return new this.constructor();\n  }\n}\n' },
+    { 'a.js:4 constructor': null },
+  ));
+
+test('ts: what a class has itself and what its objects have under the same name', () =>
+  check(
+    {
+      'log.ts': text`
+export class Logger {
+  log(a: string) { this.print(a); Logger.print(a); }
+  static log(a: string) { this.print(a); new Logger().print(a); }
+  static print(a: string) {}
+  print(a: string) {}
+  only() {}
+}
+`,
+      'a.ts': text`
+import { Logger } from './log';
+const own = new Logger();
+export function go(it: Logger) {
+  Logger.log('a');
+  it.log('b');
+  own.log('c');
+  it.only();
+}
+`,
+    },
+    {
+      'log.ts:2 print': ['log.ts:5', 'log.ts:4'],
+      'log.ts:3 print': ['log.ts:4', 'log.ts:5'],
+      'a.ts:4 log': 'log.ts:3',
+      'a.ts:5 log': 'log.ts:2',
+      'a.ts:6 log': 'log.ts:2',
+      'a.ts:7 only': 'log.ts:6',
+    },
+  ));
+
+test('ts: the type that a base declares for a field counts more than what is assigned to it', () =>
+  check(
+    {
+      'base.ts': text`
+export interface Writer { write(): void }
+export class Json implements Writer { write() {} }
+export class Base { protected out: Writer; }
+`,
+      'a.ts': text`
+import { Base, Json, Writer } from './base';
+export class Mail extends Base {
+  constructor(given?: Writer) { super(); this.out = given || new Json(); this.mine = new Json(); }
+  send() { this.out.write(); }
+  tell() { this.mine.write(); }
+}
+`,
+    },
+    { 'a.ts:4 write': 'base.ts:1', 'a.ts:5 write': 'base.ts:2' },
+  ));
+
+test('components: comments, other blocks and v-pre are no code', () =>
+  check(
+    {
+      'use.ts': 'export function one() {}\nexport function two() {}\n',
+      'A.svelte': text`
+<!-- @component <script>import { two } from './use'; two();</script> -->
+<script lang="ts">import { one } from './use';</script>
+<svelte:head><script>one()</script></svelte:head>
+<p>{one()}</p>
+`,
+      'B.vue': text`
+<!-- The <script> below is short. -->
+<docs><A :a="one()">{{ one() }}</A></docs>
+<template>
+  <p v-pre :a="one()">{{ one() }}</p>
+  <p @click="const two = 1; two">{{ two() }}</p>
+</template>
+<script setup>
+import { one, two } from './use'
+import A from './A.svelte'
+</script>
+`,
+    },
+    {
+      'A.svelte:1 two': null,
+      'A.svelte:2 one': 'use.ts:1',
+      'A.svelte:3 one': null,
+      'A.svelte:4 one': 'use.ts:1',
+      'B.vue:2 one': null,
+      'B.vue:2 A': null,
+      'B.vue:4 one': null,
+      'B.vue:5 two': 'use.ts:2',
+      'B.vue:8 two': 'use.ts:2',
+    },
+  ));
+
+test('vue: without setup a template does not see what the script imports', () =>
+  check(
+    {
+      'api.ts': 'export function save() {}\n',
+      'Card.vue': '<template><p/></template>\n',
+      'A.vue': text`
+<template><Card @click="save">{{ save }}</Card></template>
+<script>
+import { save } from './api'
+import Card from './Card.vue'
+export default { components: { Card }, methods: { save() { save() } } }
+</script>
+`,
+    },
+    { 'A.vue:1 save': 'A.vue:5', 'A.vue:1 Card': 'Card.vue', 'A.vue:5 save': 'api.ts:1' },
+  ));
+
+test('vue: a component without setup, and what its template sees of it', () =>
+  check(
+    {
+      'util.js': 'export function total() {}\nexport function fmt() {}\n',
+      'mix.js': 'export default { methods: { shared() {} } }\n',
+      'Base.vue': '<script>\nexport default { methods: { basic() {}, over() {} } }\n</script>\n',
+      'store.js': text`
+export const useCart = defineStore('cart', {
+  getters: { count() { return this.sum(); } },
+  actions: { add() { this.sum(); }, sum() {} },
+});
+`,
+      'A.vue': text`
+<template>
+  <p @click="open(1)" :x="title" @x="basic(); shared(); over()" />
+  <p v-for="open in list">{{ open }} {{ fmt(title) }} {{ total }}</p>
+  <a @click="cart.add()">{{ both }}</a>
+</template>
+<script>
+import Base from './Base.vue'
+import mix from './mix'
+import { total, fmt } from './util'
+import { useCart } from './store'
+export default {
+  extends: Base,
+  mixins: [mix],
+  data() { return { total: 1 } },
+  setup(props) {
+    const cart = useCart()
+    return { cart }
+  },
+  computed: {
+    title() { return this.both },
+    both: { get() { return this.title }, set(v) { this.open(v) } },
+  },
+  watch: {
+    both() { this.open() },
+    title: 'open',
+    deep: { handler: 'over', deep: true },
+  },
+  methods: {
+    fmt,
+    open: function () { total() },
+    over() { this.basic(); useCart().sum() },
+  },
+}
+</script>
+`,
+    },
+    {
+      'store.js:2 sum': 'store.js:3',
+      'store.js:3 sum': 'store.js:3',
+      'A.vue:2 open': 'A.vue:30',
+      'A.vue:2 title': 'A.vue:20',
+      'A.vue:2 basic': 'Base.vue:2',
+      'A.vue:2 shared': 'mix.js:1',
+      'A.vue:2 over': 'A.vue:31',
+      'A.vue:3 open': null,
+      'A.vue:3 fmt': 'util.js:2',
+      'A.vue:3 total': null,
+      'A.vue:4 cart': 'A.vue:16',
+      'A.vue:4 add': 'store.js:3',
+      'A.vue:4 both': 'A.vue:21',
+      'A.vue:20 both': 'A.vue:21',
+      'A.vue:21 title': 'A.vue:20',
+      'A.vue:21 open': 'A.vue:30',
+      'A.vue:24 open': 'A.vue:30',
+      'A.vue:25 open': 'A.vue:30',
+      'A.vue:26 over': 'A.vue:31',
+      'A.vue:30 total': 'util.js:1',
+      'A.vue:31 basic': 'Base.vue:2',
+      'A.vue:31 sum': 'store.js:3',
+    },
+  ));
+
+test('vue: what is not on `this`, what goes before a mixin, and parts by their ref', () =>
+  check(
+    {
+      'one.js': 'export default { methods: { go() {}, list() {} } }\n',
+      'two.js': 'export default { methods: { go() {} }, computed: { value() {} } }\n',
+      'look.js': 'export const look = {}\n',
+      'Card.vue': '<script>\nexport default { methods: { openUp() {} } }\n</script>\n',
+      'db.js': "knex('x').openUp();\nctx.mounted();\n",
+      'A.vue': text`
+<template>
+  <Card ref="card" :x="value" :y="style" @z="go" />
+  <i v-if="mounted">{{ date | date }} {{ list }}</i>
+</template>
+<script>
+import one from './one'
+import two from './two'
+import { look } from './look'
+import Card from './Card.vue'
+export default {
+  components: { Card },
+  mixins: [one, two],
+  props: { value: String, date: Date },
+  style: look,
+  data() { return { mounted: false, list: [] } },
+  filters: { date() {} },
+  mounted() { this.mounted = true; this.$refs.card.openUp() },
+}
+</script>
+`,
+    },
+    {
+      'db.js:1 openUp': null,
+      'db.js:2 mounted': null,
+      'A.vue:2 value': null,
+      'A.vue:2 style': null,
+      'A.vue:2 go': 'two.js:1',
+      'A.vue:3 mounted': null,
+      'A.vue:3 date': 'A.vue:16',
+      'A.vue:3 list': null,
+      'A.vue:17 mounted': null,
+      'A.vue:17 openUp': 'Card.vue:2',
+    },
+  ));
+
+test('js: a setup() that is none of Vue, or that has names which the file has as well', () =>
+  check(
+    {
+      'api.js': 'export function load() {}\n',
+      'b.ts': text`
+import { load } from './api'
+export default defineComponent({
+  setup() {
+    const load = ref(1);
+    return () => load;
+  },
+})
+export function run() { load() }
+`,
+      'plugins.js': text`
+export const one = { name: 'one', setup(build) {
+  const filter = /a/;
+  build.onLoad({ filter });
+} };
+export const two = { name: 'two', setup(build) {
+  const filter = /b/;
+  build.onLoad({ filter });
+} };
+`,
+      'store.js': 'const store = { init() { this.start() }, start() {} };\nconst given = store;\nexport { given as store };\n',
+      'math.js': 'export function add() {}\nexport default { sub() {} };\n',
+      'index.js': "export * as math from './math';\n",
+      'use.js': "import { math } from './index';\nimport { store } from './store';\nmath.add();\nstore.init();\n",
+    },
+    {
+      'b.ts:1 load': 'api.js:1',
+      'b.ts:8 load': 'api.js:1',
+      'plugins.js:3 filter': null,
+      'plugins.js:7 filter': null,
+      'store.js:1 start': 'store.js:1',
+      'use.js:3 add': 'math.js:1',
+      'use.js:4 init': 'store.js:1',
+    },
+  ));
+
+test('vue: setup() that returns what the template may use', () =>
+  check(
+    {
+      'B.vue': text`
+<template><a @click="go">{{ twice }} {{ hidden }}</a></template>
+<script lang="ts">
+export default defineComponent({
+  setup() {
+    function go() {}
+    const hidden = 1;
+    const two = computed(() => hidden);
+    return { go, twice: two }
+  },
+  methods: { stop(): void { this.go() } },
+})
+</script>
+`,
+    },
+    {
+      'B.vue:1 go': 'B.vue:5',
+      'B.vue:1 twice': 'B.vue:7',
+      'B.vue:1 hidden': null,
+      'B.vue:7 hidden': 'B.vue:6',
+      'B.vue:10 go': 'B.vue:5',
+    },
+  ));
+
+test('js: export default { ... } is the file, and has what stands in it', () =>
+  check(
+    {
+      'api.js': 'function x() {}\nexport default { first() {}, second() { this.first(); }, x };\n',
+      'b.js': "import api from './api'\napi.second();\napi.x();\nuse(api);\n",
+      'c.ts': 'interface Kind { }\nconst all = { one() {} } as const satisfies Record<string, Kind>;\nall.one();\n',
+    },
+    {
+      'api.js:2 first': 'api.js:2',
+      'b.js:1 api': 'api.js',
+      'b.js:2 second': 'api.js:2',
+      'b.js:3 x': 'api.js:1',
+      'b.js:4 api': 'api.js',
+      'c.ts:2 Kind': 'c.ts:1',
+      'c.ts:3 one': 'c.ts:2',
+    },
+  ));
+
+test('vue: a script in TSX', () =>
+  check(
+    {
+      'use.ts': 'export function one() {}\n',
+      'A.vue': text`
+<script lang="tsx">
+import { one } from './use'
+export const X = () => <div>it's {one()}</div>
+</script>
+`,
+    },
+    { 'A.vue:3 one': 'use.ts:1' },
+  ));
+
+test('svelte: names that the markup gives, however they are written', () =>
+  check(
+    {
+      'use.ts': 'export const wide = 1;\nexport const row = 2;\nexport function two() {}\n',
+      'A.svelte': text`
+<script lang="ts">import { wide, row, two } from './use';</script>
+{#snippet cell({ w: wide, r: row = two() }: { w: number }, n = row)}{wide}{row}{/snippet}
+{#each { length: 8 }, row}{row}{/each}
+{#if x}{@const { a = 1, row } = two(wide)}{row}{/if}
+{#each two() as Item[] as { id: wide }, i (wide + row)}{wide}{/each}{wide}
+<Comp let:item={{ row, x: wide }}>{row}{wide}</Comp>{row}
+<p>{/['"}]/.test(a) ? two() : 1}{row}</p>
+`,
+    },
+    {
+      'A.svelte:2 two': 'use.ts:3',
+      'A.svelte:2 wide': null,
+      'A.svelte:3 row': null,
+      'A.svelte:4 row': null,
+      'A.svelte:4 two': 'use.ts:3',
+      'A.svelte:4 wide': 'use.ts:1',
+      'A.svelte:5 two': 'use.ts:3',
+      'A.svelte:5 row': 'use.ts:2',
+      'A.svelte:5 wide': 'use.ts:1',
+      'A.svelte:6 row': 'use.ts:2',
+      'A.svelte:6 wide': null,
+      'A.svelte:7 two': 'use.ts:3',
+      'A.svelte:7 row': 'use.ts:2',
+    },
+  ));
+
+test('js: an import that is passed on under another name', () =>
+  check(
+    {
+      'b.js': 'export function real() {}\n',
+      'i.js': "import { real } from './b.js';\nexport { real, real as other };\n",
+      'm.js': "import { real, other } from './i.js';\nreal();\nother();\n",
+    },
+    { 'm.js:2 real': 'b.js:1', 'm.js:3 other': 'b.js:1' },
+  ));
+
+test('ts: tsconfig.json as TypeScript reads it', () =>
+  check(
+    {
+      'tsconfig.base.json': '{ "compilerOptions": { "paths": { "@/*": ["src/*"] } } }',
+      'app/tsconfig.json': '{ "extends": "../tsconfig.base.json", "compilerOptions": { "baseUrl": "." } }',
+      'app/src/a.ts': 'export function a() {}\n',
+      'src/a.ts': 'export function a() {}\n',
+      'app/src/m.ts': "import { a } from '@/a';\na();\n",
+      // Modules of Node are not replaced.
+      'lib/tsconfig.json': '{ "compilerOptions": { "baseUrl": "src" } }',
+      'lib/src/events.ts': 'export function once() {}\n',
+      'lib/src/own.ts': 'export function own() {}\n',
+      'lib/src/m.ts': "import { once } from 'events';\nimport { own } from 'own';\nonce();\nown();\n",
+      // Two beside each other, each for its own files.
+      'two/tsconfig.json': '{ "files": [], "references": [] }',
+      'two/tsconfig.app.json': '{ "compilerOptions": { "paths": { "~/*": ["./web/*"] } }, "include": ["web"] }',
+      'two/tsconfig.node.json': '{ "compilerOptions": { "paths": { "~/*": ["./node/*"] } }, "include": ["node"] }',
+      'two/web/a.ts': 'export function a() {}\n',
+      'two/node/a.ts': 'export function a() {}\n',
+      'two/web/m.ts': "import { a } from '~/a';\na();\n",
+      'two/node/m.ts': "import { a } from '~/a';\na();\n",
+      'two/m.ts': "import { a } from '~/a';\na();\n",
+    },
+    {
+      'app/src/m.ts:2 a': 'app/src/a.ts:1',
+      'lib/src/m.ts:3 once': null,
+      'lib/src/m.ts:4 own': 'lib/src/own.ts:1',
+      'two/web/m.ts:2 a': 'two/web/a.ts:1',
+      'two/node/m.ts:2 a': 'two/node/a.ts:1',
+      'two/m.ts:2 a': null,
+    },
+  ));
+
+/* eslint-disable no-template-curly-in-string -- that is how zsh writes it */
+test('sh: functions of zsh have their boxes', () =>
+  check(
+    {
+      'a.zsh': [
+        'function copy() {',
+        '  if (( ${+commands[xclip]} )); then paste ${(f)x} ${${y}%z}; fi',
+        '}',
+        'paste() { print -r -- ${(j: :)@} }',
+        'function short { copy }',
+        'strange() {',
+        '  for f ( *.zsh(N) ) { copy "$f" }',
+        '}',
+        'strange; short',
+      ].join('\n'),
+    },
+    { 'a.zsh:2 paste': 'a.zsh:4', 'a.zsh:5 copy': 'a.zsh:1', 'a.zsh:9 strange': 'a.zsh:6', 'a.zsh:9 short': 'a.zsh:5' },
+  ));
+
+/* eslint-enable no-template-curly-in-string */
+test('sh: the top of the repository, and what is not in it', () =>
+  check(
+    {
+      'env.sh': 'top() { :; }\n',
+      'a/env.sh': 'near() { :; }\n',
+      '.aliases': '#!/bin/sh\nshort() { :; }\n',
+      'a/main.sh': 'source "$(git rev-parse --show-toplevel)/env.sh"\nsource ~/.aliases\ntop\nnear\nshort\n',
+      'a/other.sh': 'source "$HOME/env.sh"\n. "$(brew --prefix)/env.sh"\ntop\n',
+    },
+    { 'a/main.sh:3 top': 'env.sh:1', 'a/main.sh:4 near': null, 'a/main.sh:5 short': '.aliases:2', 'a/other.sh:3 top': null },
+  ));
+
+test('java: a class that the class around it inherits, and names with a dollar', () =>
+  check(
+    {
+      'm/Base.java':
+        'package m;\npublic class Base {\n  static class Values {\n    int size() { return 1; }\n  }\n  int size() { return 2; }\n}\n',
+      'm/Mine.java':
+        'package m;\npublic class Mine extends Base {\n  int size() { return 3; }\n  static class Own extends Values {\n    int twice() { return 2 * size(); }\n  }\n}\n',
+      'm/$Types.java': 'package m;\npublic class $Types {\n  static void copy() {}\n}\n',
+      'n/Use.java': 'package n;\nimport m.$Types;\nclass Use {\n  void go() { $Types.copy(); }\n}\n',
+    },
+    { 'm/Mine.java:5 size': 'm/Base.java:4', 'n/Use.java:4 $Types': 'm/$Types.java:2', 'n/Use.java:4 copy': 'm/$Types.java:3' },
+  ));
+
+test('java: of methods with one name and as many parameters, the one whose types fit', () =>
+  check(
+    {
+      'Out.java': [
+        'class Out {',
+        '  void put(String s) {}',
+        '  void put(int n) {}',
+        '  void put(double d) {}',
+        '  void put(Item i) {}',
+        '  void put(Object o) {}',
+        '  void all(Item one) {}',
+        '  void all(Item... many) {}',
+        '  void some(java.util.List<Item> a) {}',
+        '  void some(java.util.Set<Item> a) {}',
+        '}',
+      ].join('\n'),
+      'Item.java': 'class Item {}\nclass Small extends Item {}\n',
+      'Base.java': 'class Base {\n  void drop(Object o) {}\n}\nclass Sub extends Base {\n  void drop(int i) {}\n}\n',
+      'Use.java': [
+        'class Use {',
+        '  <T> void go(Out out, String name, int[] list, Small small, Item[] items, Object any, Sub sub, T key, java.util.List<Item> l) {',
+        '    out.put(name);',
+        '    out.put("a" + 1);',
+        '    out.put(list.length);',
+        '    out.put(1.5f);',
+        '    out.put(small);',
+        '    out.put(list);',
+        '    out.put(any);',
+        '    out.all(small);',
+        '    out.all(items);',
+        '    out.all(small, small);',
+        '    out.some(l);',
+        '    sub.drop(1);',
+        '    sub.drop(name);',
+        '    sub.drop(key);',
+        '    out.put(key == null);',
+        '  }',
+        '}',
+      ].join('\n'),
+    },
+    {
+      'Use.java:3 put': 'Out.java:2',
+      'Use.java:4 put': 'Out.java:2',
+      'Use.java:5 put': 'Out.java:3',
+      'Use.java:6 put': 'Out.java:4',
+      'Use.java:7 put': 'Out.java:5',
+      'Use.java:8 put': 'Out.java:6',
+      'Use.java:9 put': 'Out.java:6',
+      'Use.java:10 all': 'Out.java:7',
+      'Use.java:11 all': 'Out.java:8',
+      'Use.java:12 all': 'Out.java:8',
+      'Use.java:13 some': 'Out.java:9',
+      'Use.java:14 drop': 'Base.java:5',
+      'Use.java:15 drop': 'Base.java:2',
+      'Use.java:16 drop': null,
+      'Use.java:17 put': 'Out.java:6',
+    },
+  ));
+
+// All of this is what javac says.
+test('java: types as Java sees them: constants, arrays, boxes, enums, what a method returns', () =>
+  check(
+    {
+      'Out.java': text`
+class Out {
+  void put(Object o) {}
+  void put(Item i) {}
+  void put(int n) {}
+  void put(long n) {}
+  void put(int[] n) {}
+  void put(String s) {}
+  void err(String m, Object... a) {}
+  void err(Throwable t) {}
+  void num(Integer n) {}
+  void num(long n) {}
+  void box(int n) {}
+  void box(Object n) {}
+  void many(Object... a) {}
+  void many(String... a) {}
+  void en(Object o) {}
+  void en(Enum<?> e) {}
+}
+`,
+      'Item.java': text`
+class Base {
+  static final String NULL = "x";
+  static final int SIZE = 1;
+}
+class Item {
+  long length() { return 1; }
+  Item trim() { return this; }
+  int get(String s) { return 1; }
+  String get(int i) { return ""; }
+  <T> T make(Class<T> c) { return null; }
+}
+enum Color { RED }
+`,
+      'Use.java': text`
+class Use extends Base {
+  int[] own[];
+  void go(Out out, Item item, Object any, Integer boxed, Object[] all, Color color, java.io.File file, String s) {
+    out.err(NULL);
+    out.put(SIZE);
+    out.put(item.length());
+    out.put(item.trim());
+    out.put(item.get("a"));
+    out.put(item.get(1));
+    out.put(item.make(Item.class));
+    out.put(file.length());
+    out.put(s.length());
+    out.put(any == null ? item : any);
+    int list[] = null;
+    out.put(list);
+    out.num(1);
+    out.box(boxed);
+    out.many(all);
+    out.en(color);
+    out.put(new AutoValue_Item());
+    out.put(1 /* a < b */ + 1);
+  }
+}
+`,
+      'Plan.java': text`
+interface Plan { void go(Item i, int n); }
+class Basic implements Plan { public void go(Item i, int n) {} }
+class Wide { void go(String s) {} private void own(int i) {} }
+class Near extends Wide {
+  void go(Object o) {}
+  void own(Object o) {}
+  void all(Basic b, java.util.List<Item> l) {
+    b.go(null, 1);
+    b.go(l.get(0), 1);
+    go("x");
+    own(l.get(0));
+  }
+}
+`,
+      'Entry.java': text`
+import java.util.Map.Entry;
+class A extends Inner { }
+class Inner { static class Entry { String getKey() { return ""; } } }
+class C { void go(Entry<String, String> e) { e.getKey(); } }
+`,
+    },
+    {
+      'Use.java:4 err': 'Out.java:8',
+      'Use.java:5 put': 'Out.java:4',
+      'Use.java:6 put': 'Out.java:5',
+      'Use.java:7 put': 'Out.java:3',
+      'Use.java:8 put': 'Out.java:4',
+      'Use.java:9 put': 'Out.java:7',
+      'Use.java:10 put': null,
+      'Use.java:11 put': null,
+      'Use.java:12 put': 'Out.java:4',
+      'Use.java:13 put': null,
+      'Use.java:15 put': 'Out.java:6',
+      'Use.java:16 num': 'Out.java:11',
+      'Use.java:17 box': 'Out.java:13',
+      'Use.java:18 many': 'Out.java:14',
+      'Use.java:19 en': 'Out.java:17',
+      'Use.java:20 put': null,
+      'Use.java:21 put': 'Out.java:4',
+      'Plan.java:8 go': 'Plan.java:2',
+      'Plan.java:9 go': 'Plan.java:2',
+      'Plan.java:10 go': 'Plan.java:3',
+      'Plan.java:11 own': 'Plan.java:6',
+      'Entry.java:4 getKey': null,
+    },
+  ));
+
+// All of this is what javac says, too.
+test('java: overloads of all bases, null beside a number, and classes that a tool makes', () =>
+  check(
+    {
+      'Out.java': text`
+class Out {
+  void num(Integer n) {}
+  void num(long n) {}
+  void put(Object o) {}
+  void put(Item i) {}
+  void of(Object o) {}
+  void of(java.lang.annotation.Annotation a) {}
+  void name(int n) {}
+  void name(String n) {}
+}
+class Item {}
+@interface Mark {}
+class Named { int name; }
+`,
+      'Base.java': text`
+interface Able { default void put(String s) {} }
+class Base { void put(Object o) {} void take(p.GenA a) {} }
+class Sub extends Base implements Able { void take(q.GenB b) {} }
+`,
+      'Use.java': text`
+import java.util.*;
+class Use {
+  String name;
+  void go(Out out, Sub sub, boolean c, Mark mark, Integer i, p.GenA a) {
+    out.num(c ? null : 1);
+    out.num(c ? i : null);
+    out.put(new AutoValue_Item("a"));
+    out.of(mark);
+    sub.put("a");
+    sub.take(a);
+    out.name(name);
+  }
+  class In extends Named { void go(Out out) { out.name(name); } }
+}
+`,
+      'Listen.java': 'interface Listen {\n  interface Call { void stop(); }\n  void on(Call c);\n}\n',
+      'Anon.java': 'class Anon {\n  Listen l = new Listen() {\n    public void on(Call c) { c.stop(); }\n  };\n}\n',
+    },
+    {
+      'Use.java:5 num': 'Out.java:2',
+      'Use.java:6 num': 'Out.java:2',
+      'Use.java:7 put': null,
+      'Use.java:8 of': 'Out.java:7',
+      'Use.java:9 put': 'Base.java:1',
+      'Use.java:10 take': 'Base.java:2',
+      'Use.java:11 name': 'Out.java:9',
+      'Use.java:13 name': 'Out.java:8',
+      'Anon.java:3 stop': 'Listen.java:2',
+    },
+  ));
+
+test('ts: what else export * gives on, and two scripts in { } beside each other', () =>
+  check(
+    {
+      'a.ts': 'export default function make() {}\nexport const path = require("./z");\n',
+      'b.ts': 'export function make() {}\n',
+      'z.js': 'export function x() {}\n',
+      'types.d.ts': 'export interface One {}\ndeclare class Two {}\n',
+      'index.ts': "export * from './a';\nexport * from './b';\nexport * from './types';\n",
+      'use.ts': "import { make, path, Two } from './index';\nmake();\npath.x();\nnew Two();\n",
+      'c.js': text`
+{
+  function init() { one(); }
+  init();
+}
+{
+  function init() { two(); }
+  init();
+}
+init();
+function one() {}
+function two() {}
+`,
+      's.ts': text`
+class X { go() {} }
+class Y { go() {} }
+class A {
+  static load(): X { return null!; }
+  load(): Y { return null!; }
+  static all() { this.load().go(); }
+}
+`,
+    },
+    {
+      'use.ts:2 make': 'b.ts:1',
+      'use.ts:3 x': 'z.js:1',
+      'use.ts:4 Two': 'types.d.ts:2',
+      'c.js:3 init': null,
+      'c.js:7 init': null,
+      'c.js:9 init': null,
+      'c.js:2 one': 'c.js:10',
+      's.ts:6 go': 's.ts:1',
+    },
+  ));
+
+test('ts: export * gives on what a file exports, and not what it imports or keeps', () =>
+  check(
+    {
+      'external.ts': 'export class Client {}\n',
+      'client.ts': "import { Client } from './external';\nexport class Nats {}\nfunction own() {}\nnew Client(); own();\n",
+      'marks.ts': 'function Client() {}\nexport { Client };\nexport const own = () => 1, { two } = x;\n',
+      'index.ts': "export * from './client';\nexport * from './marks';\n",
+      'use.ts': "import { Client, own, two, Nats } from './index';\nClient();\nown();\ntwo();\nNats;\n",
+    },
+    {
+      'use.ts:2 Client': 'marks.ts:1',
+      'use.ts:3 own': 'marks.ts:3',
+      'use.ts:4 two': 'marks.ts:3',
+      'use.ts:5 Nats': 'client.ts:2',
+    },
+  ));
+
+test('a class that extends one of its own name does not lead round and round', () =>
+  check(
+    {
+      'a.rs':
+        'pub struct Reader<B> { buf: B }\nimpl<B> io::Read for Reader<B> { fn read(&mut self) { Reader::read(self); } }\nimpl<B> io::Reader for Reader<B> {}\n',
+      'a.ts':
+        'class Reader extends io.Reader { read() { Reader.read(); } }\nclass A extends B { go() { A.go(); } }\nclass B extends A {}\n',
+      'a.py': 'class Reader(io.Reader):\n    def read(self):\n        Reader.read(self)\n',
+      'A.java': 'class Reader extends io.Reader { void read() { Reader.read(); this.read(1); } }\n',
+      'a.php': '<?php\nclass Reader extends \\Io\\Reader { function read() { Reader::read(); } }\n',
+      'a.cs': 'class Reader : Io.Reader { void Read() { Reader.Read(); } }\n',
+      'a.cpp': 'struct Reader : io::Reader { void read() { Reader::read(); } };\n',
+    },
+    {},
+  ));
+
+test('ts: in static places `this` and `super` are the class', () =>
+  check(
+    {
+      'a.ts': text`
+class X { go() {} }
+class Y { go() {} }
+class Base { static create(): X { return null!; } }
+class A extends Base {
+  static load(): X { return null!; }
+  load(): Y { return null!; }
+  static shared = this.load();
+  static { this.load(); }
+  static again = () => this.load();
+  once = this.load();
+}
+class Kid extends A {
+  create(): Y { return null!; }
+  static load(): X { return super.load(); }
+}
+A.load().go();
+new A().load().go();
+Kid.create().go();
+`,
+    },
+    {
+      'a.ts:7 load': 'a.ts:5',
+      'a.ts:8 load': 'a.ts:5',
+      'a.ts:9 load': 'a.ts:5',
+      'a.ts:10 load': 'a.ts:6',
+      'a.ts:14 load': 'a.ts:5',
+      'a.ts:16 go': 'a.ts:1',
+      'a.ts:17 go': 'a.ts:2',
+      'a.ts:18 create': 'a.ts:3',
+    },
+  ));
+
+test('js: a whole script in { }', () =>
+  check(
+    {
+      'a.js': text`
+{
+  const speed = 1;
+  class Player { play() { start(); } }
+  function start() { return speed; }
+  var made = new Player();
+  exports.start = start;
+}
+made.play();
+`,
+      'b.js': "require('./a').start();\n",
+    },
+    { 'a.js:3 start': 'a.js:4', 'a.js:5 Player': 'a.js:3', 'a.js:8 made': 'a.js:5', 'b.js:1 start': 'a.js:4' },
+  ));
+
+test('sh: an apostrophe in such a text, or in "$(a "b")", does not take the rest with it', () =>
+  check(
+    {
+      'a.sh': [
+        'main() {',
+        '  cat > out.sh <<\\EOF',
+        'deploy() {',
+        '  helper',
+        '}',
+        "it's text",
+        'EOF',
+        '  echo done',
+        '}',
+        'helper() { :; }',
+        'deploy() { helper; }',
+        'main',
+        'deploy',
+      ].join('\n'),
+      'b.zsh': [
+        'msg="$(echo "it\'s")"',
+        'two() {',
+        '  three',
+        '}',
+        'x=($' + '{(f)"$(foo)"})',
+        'three() {',
+        "  echo 'a'",
+        '}',
+        'two',
+      ].join('\n'),
+    },
+    {
+      'a.sh:11 helper': 'a.sh:10',
+      'a.sh:12 main': 'a.sh:1',
+      'a.sh:13 deploy': 'a.sh:11',
+      'b.zsh:3 three': 'b.zsh:6',
+      'b.zsh:9 two': 'b.zsh:2',
+    },
+  ));
+
+test('sh: text for others holds no functions, and none is lost behind another', () =>
+  check(
+    {
+      'a.zsh': [
+        'deploy() { echo; }',
+        'ssh host "',
+        'deploy() {',
+        '  helper',
+        '}',
+        '"',
+        'cat <<END',
+        'deploy() {',
+        '}',
+        'END',
+        'deploy',
+        'x=($' + '{(f)"$(foo)"})',
+      ].join('\n'),
+      'b.sh': "function a {\n  list | awk '{ print $1 }' | sort\n}\nfunction b {\n  x || y\n}\nb\n",
+      'lib.zsh': 'helper() { :; }\n',
+      'c.plugin.zsh': '0="$' + '{$' + '{(M)0:#/*}:-$PWD/$0}"\nsource "$' + '{0:A:h}/lib.zsh"\nhelper\n',
+    },
+    { 'a.zsh:11 deploy': 'a.zsh:1', 'b.sh:7 b': 'b.sh:4', 'c.plugin.zsh:3 helper': 'lib.zsh:1' },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {
@@ -862,6 +1898,44 @@ load data
       'data.sh': 'x() { :; }\n',
     },
     { 'main.sh:4 cleanup': 'main.sh:1', 'main.sh:5 note': 'main.sh:2', 'main.sh:6 load': 'main.sh:3', 'main.sh:6 data': null },
+  ));
+
+test('sh: a script is ours only if its whole name fits, and the variable before it may mean this place', () =>
+  check(
+    {
+      'lib/nvm.zsh': 'one() { :; }\n',
+      'other/keys.zsh': 'two() { :; }\n',
+      'lib/all.sh': 'three() { :; }\n',
+      'top.sh': 'four() { :; }\n',
+      'bin/part.sh': 'five() { :; }\n',
+      'test/helper.bash': 'six() { :; }\n',
+      'bin/main.sh': text`
+. "$NVM_DIR/nvm.sh"
+. "$fzf_shell/keys.zsh"
+COMMON="$HOME/app/lib"
+. "$COMMON/all.sh"
+. "$ROOT/top.sh"
+. "$(cd "$(dirname "$0")" && pwd)/part.sh"
+one; two; three; four; five
+`,
+      'bin/up.sh': text`
+source "$(dirname "$0")/../lib/all.sh"
+three
+`,
+      'test/a.bats': text`
+load helper
+six
+`,
+    },
+    {
+      'bin/main.sh:7 one': null,
+      'bin/main.sh:7 two': null,
+      'bin/main.sh:7 three': 'lib/all.sh:1',
+      'bin/main.sh:7 four': 'top.sh:1',
+      'bin/main.sh:7 five': 'bin/part.sh:1',
+      'bin/up.sh:2 three': 'lib/all.sh:1',
+      'test/a.bats:2 six': 'test/helper.bash:1',
+    },
   ));
 
 test('java: a field and a method of one name are two things', () =>
@@ -1827,6 +2901,289 @@ test('C: of two headers of the same name, equally far away, the same one every t
       'test/a.cpp': '#include <lib/x.h>\n#if LIB\nint f() { return go(); }\n#endif\n',
     },
     { 'test/a.cpp:1 <lib/x.h>': 'include/lib/x.h', 'test/a.cpp:3 go': 'include/lib/x.h:2' },
+  ));
+
+test('C++: through another name for a namespace, to the body and not to what declares it', () =>
+  check(
+    {
+      'os.h': 'namespace a { namespace os { void now(); } }\n',
+      'os.cpp': '#include "os.h"\nusing namespace a;\nvoid os::now() { }\n',
+      'use.cpp': '#include "os.h"\nnamespace fs = a::os;\nvoid f() { fs::now(); }\nvoid g() { a::os::now(); }\n',
+    },
+    { 'use.cpp:3 now': 'os.cpp:3', 'use.cpp:4 now': 'os.cpp:3' },
+  ));
+
+test('Go: a package that is imported for what it does at the start', () =>
+  check(
+    {
+      'go.mod': 'module m\n',
+      'main.go': 'package main\n\nimport (\n\t_ "m/plugin"\n\t_ "m/quiet"\n)\n\nfunc main() {}\n',
+      'plugin/a_test.go': 'package plugin\n\nfunc init() {}\n',
+      'plugin/a_windows.go': 'package plugin\n\nfunc init() {}\n',
+      'plugin/p.go': 'package plugin\n\nfunc init() { add() }\nfunc add() {}\n',
+      'quiet/q.go': 'package quiet\n\nvar X = 1\n',
+    },
+    { 'main.go:4 "m/plugin"': 'plugin/p.go:3', 'main.go:5 "m/quiet"': null },
+  ));
+
+test('Go: an import leads to the copy that is kept in vendor', () =>
+  check(
+    {
+      'svc/go.mod': 'module m\n',
+      'svc/main.go': 'package main\n\nimport "github.com/x/y"\n\nfunc main() { y.Go() }\n',
+      'svc/vendor/github.com/x/y/y.go': 'package y\n\nimport "github.com/x/z"\n\nfunc Go() { z.Run() }\n',
+      'svc/vendor/github.com/x/z/z.go': 'package z\n\nfunc Run() {}\n',
+      'other/go.mod': 'module n\n',
+      'other/main.go': 'package main\n\nimport "github.com/x/y"\n\nfunc main() { y.Go() }\n',
+    },
+    {
+      'svc/main.go:5 Go': 'svc/vendor/github.com/x/y/y.go:5',
+      'svc/vendor/github.com/x/y/y.go:5 Run': 'svc/vendor/github.com/x/z/z.go:3',
+      'other/main.go:5 Go': null,
+    },
+  ));
+
+test('Go: without a go.mod, the path of the project is what its own imports begin with', () =>
+  check(
+    {
+      'cmd/main.go':
+        'package main\n\nimport (\n\t"github.com/x/old/util"\n\t"github.com/x/old/api/types"\n\t"github.com/y/other/util"\n)\n\nfunc main() {\n\tutil.Go()\n}\n\nvar t types.T\n',
+      'util/u.go': 'package util\n\nfunc Go() {}\n',
+      'api/types/t.go': 'package types\n\ntype T struct{}\n',
+    },
+    { 'cmd/main.go:13 T': 'api/types/t.go:3' },
+  ));
+
+test('Go: the path of a project without a go.mod may be a bare domain, and is not guessed from one folder', async () => {
+  const use = (...paths) => `package main\n\nimport (\n${paths.map((p) => `\t"${p}"\n`).join('')})\n\n`;
+  await check(
+    {
+      'cmd/main.go': `${use('perkeep.org/pkg/blob', 'perkeep.org/internal')}var a blob.Ref\nvar b internal.X\n`,
+      'pkg/blob/b.go': 'package blob\n\ntype Ref struct{}\n',
+      'internal/i.go': 'package internal\n\ntype X struct{}\n',
+    },
+    { 'cmd/main.go:8 Ref': 'pkg/blob/b.go:3', 'cmd/main.go:9 X': 'internal/i.go:3' },
+  );
+  await check(
+    {
+      'main.go': `${use('github.com/pkg/errors')}var a = errors.New("a")\n`,
+      'util.go': `${use('github.com/pkg/errors')}var b = errors.New("b")\n`,
+      'errors/e.go': 'package errors\n\nfunc New(s string) error { return nil }\n',
+    },
+    { 'main.go:7 New': null, 'util.go:7 New': null },
+  );
+});
+
+test('Go: one vendor folder for all in a go.work, and a go.mod inside it is none of ours', () =>
+  check(
+    {
+      'go.work': 'go 1.22\n\nuse ./staging/x\n',
+      'go.mod': 'module m\n',
+      'staging/x/go.mod': 'module x\n',
+      'staging/x/x.go': 'package x\n\nimport "github.com/a/b"\n\nvar X = b.B\n',
+      'vendor/github.com/a/b/go.mod': 'module github.com/a/b\n',
+      'vendor/github.com/a/b/b.go': 'package b\n\nimport "github.com/c/d"\n\nvar B = d.D\n',
+      'vendor/github.com/c/d/d.go': 'package d\n\nvar D = 1\n',
+    },
+    {
+      'staging/x/x.go:5 B': 'vendor/github.com/a/b/b.go:5',
+      'vendor/github.com/a/b/b.go:5 D': 'vendor/github.com/c/d/d.go:3',
+    },
+  ));
+
+test('JavaScript: what a variable of a file is given later says what it is', () =>
+  check(
+    {
+      'use.js':
+        "import { Parser } from 'somewhere';\nimport { Shop } from './shop.js';\nlet parser;\nlet shop;\nlet either;\nexport function start(x) {\n  parser = new Parser();\n  shop = new Shop();\n  either = new Shop();\n  if (x) either = new Parser();\n}\nexport function run() {\n  parser.setLanguage(1);\n  shop.openDoors();\n  either.openDoors();\n}\n",
+      'app.js': 'export class App {\n  setLanguage(x) {\n    return x;\n  }\n}\n',
+      'shop.js': 'export class Shop {\n  openDoors() {}\n}\nexport class Zoo {\n  openDoors() {}\n}\n',
+    },
+    { 'use.js:13 setLanguage': null, 'use.js:14 openDoors': 'shop.js:2', 'use.js:15 openDoors': null },
+  ));
+
+test('Java: methods of one class are never written anew by each other, and those of a base are, whatever they take', () =>
+  check(
+    {
+      'A.java':
+        'class A {\n  static <T> T raise(T t) { return t; }\n  static <T extends Throwable> T raise(T t) { return t; }\n  void go(Exception e) { raise(e); }\n}\n',
+      'Base.java': 'class Base<K> {\n  void six(Object o, K k) {}\n}\n',
+      'Sub.java': 'class Sub<K> extends Base<K> {\n  void six(Object o, K k) {}\n  void go(K k) { six(k, k); }\n}\n',
+    },
+    { 'A.java:4 raise': null, 'Sub.java:3 six': 'Sub.java:2' },
+  ));
+
+test('Java: a private field of a base is no field of what extends it', () =>
+  check(
+    {
+      'Base.java':
+        'class Base {\n  private Log log;\n  Log open;\n  static class Log { void info() {} }\n  void own() { log.info(); }\n}\n',
+      'Log2.java': 'class Log2 { void info() {} }\n',
+      'A.java':
+        'class A {\n  Log2 log;\n  Log2 open;\n  class Row extends Base {\n    void x() {\n      log.info();\n      open.info();\n    }\n  }\n  Base b = new Base() {\n    void y() {\n      log.info();\n      open.info();\n    }\n  };\n}\n',
+    },
+    {
+      'Base.java:5 info': 'Base.java:4',
+      'A.java:6 info': 'Log2.java:1',
+      'A.java:7 info': 'Base.java:4',
+      'A.java:12 info': 'Log2.java:1',
+      'A.java:13 info': 'Base.java:4',
+    },
+  ));
+
+test('Java: a class without a name has the classes of its base before those around it, and what it writes anew is not that of the base', () =>
+  check(
+    {
+      'A.java':
+        'class A {\n  interface Call { void stop(); }\n  L l = new L() {\n    public void on(Call c) { c.stop(); }\n  };\n  void go(Call c) { c.stop(); }\n  void run() {\n    new L() {\n      public void on(Call c) {}\n    }.on(null);\n  }\n}\n',
+      'L.java': 'interface L {\n  interface Call { void stop(); }\n  void on(Call c);\n}\n',
+    },
+    { 'A.java:4 stop': 'L.java:2', 'A.java:6 stop': 'A.java:2', 'A.java:10 on': null },
+  ));
+
+test('Java: of two classes of one name, the outermost is the one that other classes mean', () =>
+  check(
+    {
+      'A.java':
+        'class Base {\n  static class K { void a() {} }\n}\nclass K {\n  void b() {}\n}\nclass A {\n  K k;\n  void go() { k.b(); }\n}\n',
+    },
+    { 'A.java:8 K': 'A.java:4', 'A.java:9 b': 'A.java:5' },
+  ));
+
+test('Java: classes without a name, one inside the other, take no longer than they are long', async () => {
+  const depth = 60;
+  const open = 'new L() { public void on(Call c) { c.stop(); use('.repeat(depth);
+  const src = `class A {\n  void use(L l) {}\n  void go() { use(${open}null${'); } }'.repeat(depth)}); }\n}\n`;
+  const start = performance.now();
+  await check(
+    { 'A.java': src, 'L.java': 'interface L {\n  interface Call { void stop(); }\n  void on(Call c);\n}\n' },
+    { 'A.java:3 stop': 'L.java:2' },
+  );
+  assert.ok(performance.now() - start < 10_000);
+});
+
+test('JavaScript: an object that only looks like a component keeps its own functions', () =>
+  check(
+    {
+      'base.js': 'export default {\n  load() {},\n};\n',
+      'w.js':
+        "import base from './base';\nexport const widget = {\n  extends: base,\n  load() {},\n  open() {\n    this.load();\n  },\n};\nexport const grid = {\n  actions: { save() {} },\n  init() {\n    this.fill();\n  },\n  fill() {},\n};\n",
+      'u.js': "import { widget, grid } from './w';\nwidget.load();\nwidget.open();\ngrid.init();\ngrid.fill();\n",
+    },
+    {
+      'w.js:6 load': 'w.js:4',
+      'w.js:12 fill': 'w.js:14',
+      'u.js:2 load': 'w.js:4',
+      'u.js:3 open': 'w.js:5',
+      'u.js:4 init': 'w.js:11',
+      'u.js:5 fill': 'w.js:14',
+    },
+  ));
+
+test('JavaScript: what is exported under the name of another has its own members', () =>
+  check(
+    {
+      's.js':
+        'const store = {\n  go() {},\n};\nconst inner = {\n  go() {},\n  only() {},\n};\nexport { inner as store, store as inner };\n',
+      'u.js': "import { store, inner } from './s';\nstore.go();\ninner.go();\nstore.only();\n",
+    },
+    { 'u.js:2 go': 's.js:5', 'u.js:3 go': 's.js:2', 'u.js:4 only': 's.js:6' },
+  ));
+
+test('Vue: a ref on a plain tag is no component, though there is one of that name', () =>
+  check(
+    {
+      'Form.vue': '<script>\nexport default {\n  methods: {\n    reset() {},\n  },\n};\n</script>\n',
+      'A.vue':
+        '<template>\n  <form ref="plain"></form>\n  <Form ref="real" />\n</template>\n<script>\nimport Form from \'./Form.vue\';\nexport default {\n  components: { Form },\n  methods: {\n    a() {\n      this.$refs.plain.reset();\n      this.$refs.real.reset();\n    },\n  },\n};\n</script>\n',
+    },
+    { 'A.vue:11 reset': null, 'A.vue:12 reset': 'Form.vue:4' },
+  ));
+
+test('Vue: filters that are written somewhere else', () =>
+  check(
+    {
+      'lib.js': 'export function low() {}\nexport function mid() {}\n',
+      'mix.js': 'export default {\n  filters: {\n    mixed() {},\n  },\n};\n',
+      'A.vue':
+        "<template>\n  <p>{{ a | low }}</p>\n  <p>{{ a | middle }}</p>\n  <p>{{ a | high }}</p>\n  <p>{{ a | mixed }}</p>\n  <p>{{ a | own }}</p>\n</template>\n<script>\nimport { low, mid } from './lib';\nimport mix from './mix';\nfunction high() {}\nexport default {\n  mixins: [mix],\n  filters: {\n    low,\n    middle: mid,\n    high,\n    own() {},\n  },\n};\n</script>\n",
+    },
+    {
+      'A.vue:2 low': 'lib.js:1',
+      'A.vue:3 middle': 'lib.js:2',
+      'A.vue:4 high': 'A.vue:11',
+      'A.vue:5 mixed': 'mix.js:3',
+      'A.vue:6 own': 'A.vue:18',
+    },
+  ));
+
+test('Vue: a method that only `this` reaches still makes its name one of several', () =>
+  check(
+    {
+      'calc.js': 'export class Calc {\n  getData() {}\n}\n',
+      'A.vue':
+        "<script>\nexport default {\n  methods: {\n    getData() {},\n    drop(e) {\n      e.dataTransfer.getData('x');\n      this.getData();\n    },\n  },\n};\n</script>\n",
+    },
+    { 'A.vue:6 getData': null, 'A.vue:7 getData': 'A.vue:4' },
+  ));
+
+test('Java: a class that a base keeps for itself, or for its package, is unknown to what extends it', () =>
+  check(
+    {
+      'p/Base.java':
+        'package p;\npublic class Base {\n  private static class Own { void stop() {} }\n  static class Near { void stop() {} }\n  protected static class Open { void stop() {} }\n}\n',
+      'q/A.java':
+        'package q;\nimport p.Base;\nclass A {\n  static class Own { void stop() {} }\n  static class Near { void stop() {} }\n  static class Open { void stop() {} }\n  Base b = new Base() {\n    void on(Own a, Near b, Open c) {\n      a.stop();\n      b.stop();\n      c.stop();\n    }\n  };\n}\n',
+    },
+    {
+      'q/A.java:8 Own': 'q/A.java:4',
+      'q/A.java:8 Near': 'q/A.java:5',
+      'q/A.java:8 Open': 'p/Base.java:5',
+      'q/A.java:9 stop': 'q/A.java:4',
+      'q/A.java:10 stop': 'q/A.java:5',
+      'q/A.java:11 stop': 'p/Base.java:5',
+    },
+  ));
+
+test('Java: a method with type parameters of its own replaces only what is bound in the same way', () =>
+  check(
+    {
+      'Base.java': 'class Base<T> {\n  void q(String s, T t) {}\n}\n',
+      'Sub.java':
+        'class Sub extends Base<String> {\n  <X extends Number> void q(String s, X x) {}\n  void go() { q("a", "b"); }\n}\n',
+    },
+    { 'Sub.java:3 q': null },
+  ));
+
+test('Java: a method may be called like a private field, and an annotation may say "private"', () =>
+  check(
+    {
+      'Log.java': 'class Log {\n  void info() {}\n}\n',
+      'Base.java':
+        'class Base {\n  private Log log;\n  @SuppressWarnings({"private"}) Log open;\n  Log log(CharSequence a) { return log; }\n  Log log(Runnable b) { return log; }\n}\n',
+      'A.java':
+        'class A extends Base {\n  void go(java.util.function.Supplier<String> u) {\n    log(u.get()).info();\n    open.info();\n  }\n}\n',
+    },
+    { 'A.java:3 info': 'Log.java:2', 'A.java:4 info': 'Log.java:2' },
+  ));
+
+test('Vue: a method comes before an option of the same name, wherever that stands', () =>
+  check(
+    {
+      'mix.js':
+        'export const listMixin = {\n  async fetch() {},\n  validate({ params }) {},\n  methods: {\n    fetch() {},\n    validate() {},\n    go() {\n      this.validate();\n      this.fetch();\n    },\n  },\n};\nexport const grid = {\n  actions: {},\n  update() {},\n  go() {\n    this.update();\n  },\n};\n',
+    },
+    { 'mix.js:8 validate': 'mix.js:6', 'mix.js:9 fetch': 'mix.js:5', 'mix.js:17 update': 'mix.js:15' },
+  ));
+
+test('Vue: a ref on a component whose tag is written small', () =>
+  check(
+    {
+      'Editor.vue': '<script>\nexport default {\n  methods: {\n    resetAll() {},\n  },\n};\n</script>\n',
+      'A.vue':
+        '<template>\n  <editor ref="ed" />\n</template>\n<script>\nimport Editor from \'./Editor.vue\';\nexport default {\n  components: { Editor },\n  methods: {\n    go() {\n      this.$refs.ed.resetAll();\n    },\n  },\n};\n</script>\n',
+    },
+    { 'A.vue:2 editor': 'Editor.vue', 'A.vue:10 resetAll': 'Editor.vue:4' },
   ));
 
 // Keep this one last: it takes the files of all tests above.

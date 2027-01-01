@@ -1,9 +1,10 @@
 // The code graph: a tree (folders > files > symbols) plus counted references between files.
 
-export const CLASS_NAME = ['code', 'test', 'generated', 'docs'];
+export const CLASS_NAME = ['code', 'test', 'generated', 'docs', 'vendor'];
 export const CODE = 0;
 export const TEST = 1;
 export const GENERATED = 2;
+const VENDOR = 4; // written by others, and kept here
 
 const PAIR = 1 << 20; // two file ids packed into one map key
 
@@ -88,6 +89,7 @@ export class Graph {
       f.refAt = new Int32Array(n);
       f.refLen = new Uint16Array(n);
       f.refTo = new Int32Array(n);
+      f.refFrom = new Int32Array(n); // the symbol it stands in, or -1
       let at = 0;
       for (let i = 0; i < n; i++) {
         at += r[i * 4];
@@ -96,6 +98,7 @@ export class Graph {
         f.refAt[i] = at;
         f.refLen[i] = r[i * 4 + 1];
         f.refTo[i] = to;
+        f.refFrom[i] = from;
         const target = this.target(to);
         const user = from >= 0 ? this.syms[from] : f;
         const tf = fileOf(target);
@@ -142,7 +145,7 @@ export class Graph {
       f.parent.kids.push(f);
     }
     joinChains(root); // src/main/java becomes one folder
-    findTails(root);
+    findNames(root, usualEnding(this.files));
     this.total(root);
     for (const [a, b, n] of this.fileEdges) {
       if (!a.parent || !b.parent) continue;
@@ -187,35 +190,72 @@ function joinChains(d) {
     let k = d.kids[i];
     while (k.type === 'dir' && k.kids.length === 1 && k.kids[0].type === 'dir') {
       const only = k.kids[0];
-      only.name = `${k.name}/${only.name}`;
+      only.name = `${k.name}/${only.name}`; // the whole of it, until the last is found
       only.parent = d;
       d.kids[i] = k = only;
     }
-    if (k.type === 'dir') joinChains(k);
+    if (k.type !== 'dir') continue;
+    k.name = shortOf(k.name);
+    joinChains(k);
   }
+}
+/**
+ * cli/src is cli, and servlet/src/com/google/inject/servlet is servlet: what comes after src is the habit of a language.
+ * Of a long way without that, src/main/java/com/google/gson, the ends are enough. The panel has all of it.
+ */
+function shortOf(way) {
+  const parts = way.split('/');
+  const at = parts.indexOf('src');
+  if (at > 0) return parts.slice(0, at).join('/');
+  return parts.length > 3 ? `${parts[0]}/…/${parts.at(-1)}` : way;
 }
 
 /** Siblings that begin alike are told apart by the rest: notification-http, -email, -file. */
-function findTails(d) {
-  const tails = tailsOf(d.kids.map((k) => k.name));
+function findNames(d, ending) {
+  const names = namesOf(
+    d.kids.map((k) => k.name),
+    ending,
+  );
   for (const k of d.kids) {
-    k.tails = tails.get(k.name);
-    if (k.type === 'dir') findTails(k);
+    k.names = names.get(k.name);
+    // src/…/servlet is cut already. Where there is no room for it, its end says more than its start.
+    const end = k.name.includes('/…/') && k.name.split('/').pop();
+    if (end && !d.kids.some((x) => x !== k && x.name.split('/').pop() === end)) k.names = [...k.names, end];
+    if (k.type === 'dir') findNames(k, ending);
   }
+}
+/** The ending that nearly all code files have. It tells nothing, so it is the first to go where there is little room. */
+function usualEnding(files) {
+  const count = new Map();
+  const code = files.filter((f) => f.cls === 0);
+  for (const f of code) {
+    const ending = /.(\.\w+)$/.exec(f.name)?.[1];
+    if (ending) count.set(ending, (count.get(ending) || 0) + 1);
+  }
+  const [most] = [...count].sort((a, b) => b[1] - a[1]);
+  return most && most[1] > code.length * 0.8 ? most[0] : null;
+}
+/** For each name its shorter versions, itself first: without the usual ending, then without what it shares with others. */
+export function namesOf(names, ending = null) {
+  const bare = (s) => (ending && s.endsWith(ending) && s.length > ending.length + 1 ? s.slice(0, -ending.length) : s);
+  return new Map([...tailsOf(names)].map(([name, tails]) => [name, [...new Set([name, ...tails].flatMap((s) => [s, bare(s)]))]]));
 }
 
 /** For each name what is left of it without the words it shares with others, from the longest rest to the shortest. */
 export function tailsOf(names) {
   const cuts = new Map();
   const shared = new Map();
+  const ends = new Map(); // how many names end in this: Breaker is no name for AsyncBreaker beside FastBreaker
+  const restOf = (name, i) => name.slice(i).replace(/^[._-]+/, '');
   for (const name of new Set(names)) {
     const at = [...name.matchAll(/(?<=.)[-_](?=.)|\.(?=[A-Z])|(?<=[a-z\d])(?=[A-Z])/g)].map((m) => m.index).filter((i) => i > 3);
     cuts.set(name, at);
+    for (const i of new Set([0, ...at])) ends.set(restOf(name, i), (ends.get(restOf(name, i)) || 0) + 1);
     for (const i of at) shared.set(name.slice(0, i), (shared.get(name.slice(0, i)) || 0) + 1);
   }
   const rest = ([name, at]) => [
     name,
-    at.filter((i) => shared.get(name.slice(0, i)) > 2).map((i) => `…${name.slice(i).replace(/^\./, '')}`),
+    at.filter((i) => shared.get(name.slice(0, i)) > 2 && ends.get(restOf(name, i)) === 1).map((i) => `…${restOf(name, i)}`),
   ];
   return new Map([...cuts].map(rest));
 }
@@ -226,9 +266,9 @@ function countLines(s) {
   return n;
 }
 
-/** Code, written or generated, as opposed to tests and docs. */
+/** Code, whoever or whatever wrote it, as opposed to tests and docs. */
 export function isProgram(f) {
-  return f.cls === CODE || f.cls === GENERATED;
+  return f.cls === CODE || f.cls === GENERATED || f.cls === VENDOR;
 }
 
 export function fileOf(n) {

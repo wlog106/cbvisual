@@ -12,6 +12,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -28,11 +29,17 @@ static class Library
         "System.Net.Sockets", "System.Net.Http.Headers", "System.Threading.Channels", "System.Timers", "System.Security.Claims", "System.Dynamic",
         "System.Collections.Specialized", "System.IO.Compression", "System.IO.Pipelines", "System.Collections.Frozen", "System.Runtime.Serialization",
         "System.ComponentModel.DataAnnotations", "System.Runtime.InteropServices", "System.Diagnostics.CodeAnalysis", "System.Security", "System.Runtime.ExceptionServices", "System.Runtime", "System.Resources", "System.Xml.Schema", "System.Xml.Serialization", "System.Net.Mail", "System.Security.Principal", "System.Threading.Tasks.Sources",
+        "System.Diagnostics.Metrics", "Microsoft.Extensions.DependencyInjection", "Microsoft.Extensions.DependencyInjection.Extensions",
+        "Microsoft.Extensions.Logging", "Microsoft.Extensions.Logging.Abstractions", "Microsoft.Extensions.Options", "Microsoft.Extensions.Configuration",
+        "Microsoft.Extensions.Hosting", "Microsoft.Extensions.Primitives", "Microsoft.Extensions.FileProviders", "Microsoft.Extensions.Caching.Memory",
+        "Microsoft.Extensions.Caching.Distributed", "Microsoft.Extensions.Diagnostics.Metrics",
     };
 
     static void Main(string[] args)
     {
-        var refs = Directory.GetFiles(args[0], "*.dll").Select(f => MetadataReference.CreateFromFile(f));
+        // The package with the reference assemblies is a zip file.
+        using var package = ZipFile.OpenRead(args[0]);
+        var refs = package.Entries.Where(e => e.FullName.StartsWith("ref/") && e.Name.EndsWith(".dll")).Select(Read).ToList();
         var global = CSharpCompilation.Create("library", null, refs).GlobalNamespace;
         using var to = new StreamWriter(args[1]) { NewLine = "\n" };
         foreach (var name in Spaces)
@@ -40,13 +47,23 @@ static class Library
             INamespaceSymbol at = global;
             foreach (var part in name.Split('.')) at = at?.GetNamespaceMembers().FirstOrDefault(n => n.Name == part);
             if (at == null) continue; // it is in a package of its own
-            var types = at.GetTypeMembers().Where(t => t.DeclaredAccessibility == Accessibility.Public && !IsForFew(t)).ToList();
+            var open = at.GetTypeMembers().Where(t => t.DeclaredAccessibility == Accessibility.Public && !IsForFew(t));
+            var types = open.OrderBy(t => t.Name, StringComparer.Ordinal).ThenBy(t => t.Arity).ToList();
             to.WriteLine($"namespace {name}");
-            foreach (var t in types.OrderBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.Arity)) to.WriteLine(Line(t));
+            foreach (var t in types) to.WriteLine(Line(t));
             var methods = types.Where(t => t.IsStatic).SelectMany(t => t.GetMembers().OfType<IMethodSymbol>()).Where(m => m.IsExtensionMethod && IsShown(m, true) && m.Parameters[0].Type.Name is not ("ParallelQuery" or "Vector" or "Vector2" or "Vector3" or "Vector4"));
             var line = string.Join("|", methods.GroupBy(m => m.Name).Select(g => g.Key + string.Join(";", g.Select(Sign).Where(s => s != null).Distinct())).Where(s => s.Contains('(')));
             if (line != "") to.WriteLine($"extensions|{line}");
         }
+    }
+
+    static MetadataReference Read(ZipArchiveEntry entry)
+    {
+        using var from = entry.Open();
+        var all = new MemoryStream();
+        from.CopyTo(all);
+        all.Position = 0;
+        return MetadataReference.CreateFromStream(all);
     }
 
     /// <summary>Types that hardly any program names, and that take much room.</summary>
@@ -111,7 +128,9 @@ static class Library
         var result = m.ReturnsVoid ? "" : Text(m.ReturnType) ?? "?";
         return $"{Generic(m.TypeParameters)}({string.Join(",", m.Parameters.Select(Parameter))}){result}";
     }
-    static string Parameter(IParameterSymbol p) => (p.RefKind is RefKind.Ref or RefKind.Out ? "&" : p.IsParams ? "~" : p.IsOptional ? "=" : "") + (Text(p.Type) ?? "?");
+    static string Parameter(IParameterSymbol p) => (p.RefKind is RefKind.Ref or RefKind.Out ? "&" : IsOpen(p) ? "~" : p.IsOptional ? "=" : "") + (Text(p.Type) ?? "?");
+    // An older compiler does not know `params ReadOnlySpan<T>`, but sees what marks it.
+    static bool IsOpen(IParameterSymbol p) => p.IsParams || p.GetAttributes().Any(a => a.AttributeClass?.Name == "ParamCollectionAttribute");
 
     /// <summary>A type as code writes it, without blanks. null for what the map has no way to say.</summary>
     static string Text(ITypeSymbol t)

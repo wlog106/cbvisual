@@ -1,13 +1,13 @@
 // Differential test: the arrows of cbvisual against the tools that know each language best. These
-// are the TypeScript checker, pyright, libclang (C and C++), rustdoc, javac and Roslyn (C#); Go has
-// tools/compare-go.js. C# needs the .NET SDK.
+// are the TypeScript checker, pyright, libclang (C and C++), rustdoc, javac, Roslyn (C#) and PHPStan, and for the
+// markup of components (ui) the compilers of Vue and Svelte; Go has
+// tools/compare-go.js. C# needs the .NET SDK, PHP needs PHP.
 //
 //   (cd tools/accuracy && npm ci && pip install libclang==18.1.1)
-//   node tools/accuracy/run.js [ts] [py] [c] [rust] [java] [cs] [name of a project…] [--show 20] [--dir folder]
+//   node tools/accuracy/run.js [ts] [ui] [py] [c] [rust] [java] [cs] [php] [name of a project…] [--show 20] [--dir folder]
 //
 // Downloads pinned packages, checks their hashes, unpacks them and never runs anything in them.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,6 +15,8 @@ import { parseArgs } from 'node:util';
 import { analyse } from '../../src/analyse.js';
 import { Table } from '../../src/table.js';
 import { compare } from './compare.js';
+import { get, verify } from './fetch.js';
+import { phpstan } from './phpstan.js';
 
 Table.isStrict = true;
 
@@ -42,7 +44,52 @@ const PROJECTS = {
     sha256: '84efd155bed93270286e793fc951be270b536cbd5b0eeb111f0fa3967201d698',
     keep: ['src', 'package.json'],
     options: { customConditions: ['@zod/source'] },
-    limits: { precision: 99.5, recall: 95 },
+    limits: { precision: 99.9, recall: 96 },
+  },
+  nest: {
+    lang: 'ts', // decorators, and members of a class apart from those of its objects
+    url: github('nestjs/nest', 'v10.4.15'),
+    sha256: '87f8ad8b701109c0810270bf4eee0b2831a82351042e4bdf1e35d8efb549df6f',
+    keep: ['packages', 'sample', 'tsconfig.json', 'package.json'],
+    options: {
+      experimentalDecorators: true,
+      paths: { '@nestjs/*': ['packages/*'] },
+    },
+    limits: { precision: 99.9, recall: 98.5 },
+  },
+  umami: {
+    lang: 'ts', // a React application with names for its paths
+    url: github('umami-software/umami', 'v3.5.1'),
+    sha256: '2117dea1855704e55ea22bf9a95dbfb7054384b8ff8d755287c0a9f812dbd316',
+    options: { paths: { '@/*': ['src/*'] } },
+    limits: { precision: 99.9, recall: 99.5 },
+  },
+  carbon: {
+    lang: 'ui', // Svelte 4
+    url: npm('carbon-components-svelte', '0.87.2'),
+    sha256: '1a1d73783087e49492d9b9d9fcf5c3a9f4048900d5e756031010d37c1fc0b08b',
+    limits: { precision: 100, recall: 100 },
+  },
+  'bits-ui': {
+    lang: 'ui', // Svelte 5
+    url: npm('bits-ui', '1.3.5'),
+    sha256: '59943900cd49733e131980f8945bb516907b9a56c8d701a251ecf7e584723830',
+    at: 'dist',
+    limits: { precision: 100, recall: 100 },
+  },
+  koel: {
+    lang: 'ui', // Vue
+    url: github('koel/koel', 'v7.2.2'),
+    sha256: 'f6142f17650f9e7a10444e686e44960b77861f08cd4577b0ab8d99a2731cf2cb',
+    at: 'resources/assets',
+    limits: { precision: 100, recall: 100 },
+  },
+  kuma: {
+    lang: 'ui', // Vue, most of it without setup
+    url: github('louislam/uptime-kuma', '2.0.2'),
+    sha256: '07858154906db26d6a00e4601b16d766e6080157f6c5872e1b4714eb383e8a26',
+    at: 'src',
+    limits: { precision: 100, recall: 100 },
   },
   jinja2: {
     lang: 'py',
@@ -130,49 +177,79 @@ const PROJECTS = {
     lang: 'java',
     url: maven('com/google/code/gson', 'gson', '2.11.0'),
     sha256: '49a853f71bc874ee1898a4ad5009b57d0c536e5a998b3890253ffbf4b7276ad3',
-    limits: { precision: 99.9, recall: 93.5 },
+    limits: { precision: 99.9, recall: 98.2 },
   },
   collections: {
     lang: 'java',
     url: maven('org/apache/commons', 'commons-collections4', '4.4'),
     sha256: '93b4ff13ee810830a247dfa83bf5b73c401a591af4c11f3efb9b9da581e70452',
-    limits: { precision: 99.6, recall: 96 },
+    limits: { precision: 99.8, recall: 98.5 },
   },
   serilog: {
     lang: 'cs',
     url: github('serilog/serilog', 'v4.2.0'),
     sha256: '0eceffe35cfcc71e33da8f882bf2403bff2a5c2b504cdd3418d077d9ee8e83ad',
-    limits: { precision: 99.95, recall: 99.8 },
+    limits: { precision: 99.95, recall: 99.85 },
   },
   fluentvalidation: {
     lang: 'cs',
     url: github('FluentValidation/FluentValidation', '11.11.0'),
     sha256: '3cf6798b3f6a57342367526502a83bbd900322dacacc553ae7df78af22502dd6',
-    limits: { precision: 99.95, recall: 99.8 },
+    limits: { precision: 99.95, recall: 99.95 },
   },
   polly: {
     lang: 'cs',
     url: github('App-vNext/Polly', '8.5.0'),
     sha256: '71ea6299223d0447f9200ae24d2d001f8a356a713ee988b0c5ec8606e79f1daf',
-    limits: { precision: 99.95, recall: 99.6 },
+    limits: { precision: 99.95, recall: 99.7 },
   },
   moq: {
     lang: 'cs',
     url: github('devlooped/moq', 'v4.20.72'),
     sha256: 'ddc0201fd2ae8e17cf45e248a1889029cb310e93356f6f5a96825e03f47d99a9',
-    limits: { precision: 99.95, recall: 99.7 },
+    limits: { precision: 99.95, recall: 99.8 },
   },
   csvhelper: {
     lang: 'cs',
     url: github('JoshClose/CsvHelper', 'v33.0.1'),
     sha256: '620db330dfa1d34a633c52ff44ebfb590da935820fe6f2904cfa8ebc6d403bec',
-    limits: { precision: 99.95, recall: 99.8 },
+    limits: { precision: 99.95, recall: 99.9 },
   },
   yamldotnet: {
     lang: 'cs',
     url: github('aaubry/YamlDotNet', 'v16.3.0'),
     sha256: '4f73f08a0584af4e1cac36ccb0e3cb9d9cd982209b06f7eb10dd5e31badb1bce',
-    limits: { precision: 99.95, recall: 99.8 },
+    limits: { precision: 99.95, recall: 99.9 },
+  },
+  monolog: {
+    lang: 'php',
+    url: github('Seldaek/monolog', '3.9.0'),
+    sha256: '17c8219164de30e8595343de9a3e994e43160b965cd522012006136bd8e3aae7',
+    limits: { precision: 99.9, recall: 99.8 },
+  },
+  twig: {
+    lang: 'php',
+    url: github('twigphp/Twig', 'v3.21.1'),
+    sha256: '90f200ebc0911fe5902a27c9b3d32f6b2b0fdffdca669b96b4d3b61098e91ca9',
+    limits: { precision: 99.9, recall: 99.8 },
+  },
+  console: {
+    lang: 'php',
+    url: github('symfony/console', 'v7.3.0'),
+    sha256: '02ef444b1deb8cb9a32dd42786554fa52d2e9499c2314e4f2a4b9683d2042fc3',
+    limits: { precision: 99.9, recall: 99.8 },
+  },
+  orm: {
+    lang: 'php',
+    url: github('doctrine/orm', '3.3.2'),
+    sha256: 'e1da96abeda700945db89ab011240fc72ae5fc1c6ec75bd2207ed85a78fcf8a6',
+    limits: { precision: 99.9, recall: 99.8 },
+  },
+  phpparser: {
+    lang: 'php',
+    url: github('nikic/PHP-Parser', 'v5.4.0'),
+    sha256: 'be8c3b1cc37a38ff9b0af21b39b56ec865f5f777945ac10fd9afa7cbd4104f12',
+    limits: { precision: 99.9, recall: 99.8 },
   },
 };
 
@@ -189,14 +266,6 @@ const wanted = Object.keys(PROJECTS).filter(
 );
 if (!wanted.length) throw new Error(`No such project: ${positionals.join(' ')}. There are: ${Object.keys(PROJECTS).join(', ')}`);
 
-async function get(url) {
-  for (let left = 3; ; left--) {
-    const r = await fetch(url).catch((e) => ({ ok: false, status: e.message }));
-    if (r.ok) return Buffer.from(await r.arrayBuffer());
-    if (!left) throw new Error(`${url}: ${r.status}`);
-    await new Promise((done) => setTimeout(done, 2000));
-  }
-}
 async function fetchProject(name) {
   const { url, sha256, at = '', keep } = PROJECTS[name];
   const base = path.join(opt.dir, name);
@@ -204,9 +273,7 @@ async function fetchProject(name) {
   if (fs.existsSync(root)) return root;
   let from = url;
   if (url.index) from = JSON.parse(await get(url.index)).urls.find((u) => u.packagetype === 'sdist').url;
-  const data = await get(from);
-  const hash = createHash('sha256').update(data).digest('hex');
-  if (hash !== sha256) throw new Error(`${from} has changed: ${hash}`);
+  const data = verify(from, await get(from), sha256);
   const unpacked = path.join(base, 'unpacked');
   fs.mkdirSync(unpacked, { recursive: true });
   fs.writeFileSync(path.join(base, 'archive.tgz'), data);
@@ -227,7 +294,10 @@ function plain(dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) plain(p);
-    else if (e.isFile() && /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx|cs|csproj|props|targets)$/.test(e.name)) {
+    else if (
+      e.isFile() &&
+      /\.(c|h|cc|cpp|hpp|rs|java|py|pyi|js|mjs|cjs|ts|tsx|vue|svelte|cs|csproj|props|targets|php|phtml)$/.test(e.name)
+    ) {
       const src = fs.readFileSync(p, 'utf8');
       const text = src.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
       if (text !== src) fs.writeFileSync(p, text);
@@ -238,7 +308,7 @@ function plain(dir) {
 const javac = ['tree', 'code'].flatMap((p) => ['--add-exports', `jdk.compiler/com.sun.tools.javac.${p}=ALL-UNNAMED`]);
 
 /** What the reference tool says, from its own process. */
-function askOracle(lang, root, files, options) {
+async function askOracle(lang, root, files, options) {
   const list = path.join(path.dirname(root), 'files.json');
   const out = path.join(path.dirname(root), 'truth.json');
   fs.writeFileSync(list, JSON.stringify(files));
@@ -248,6 +318,7 @@ function askOracle(lang, root, files, options) {
     c: [opt.python, '-I', path.join(here, 'oracle-c.py'), root, list, out, ...(Array.isArray(options) ? options : [])],
     rust: [process.execPath, path.join(here, 'oracle-rust.js'), root, list, out, ...(Array.isArray(options) ? options : [])],
     cs: [process.execPath, path.join(here, 'oracle-csharp.js'), root, out],
+    php: [process.execPath, path.join(here, 'oracle-php.js'), root, out, lang === 'php' && (await phpstan(opt.dir))],
     java: ['java', ...javac, path.join(here, 'OracleJava.java'), root, out],
   }[lang];
   execFileSync(program, args, { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -258,14 +329,20 @@ for (const name of wanted) {
   const { lang, options, limits } = PROJECTS[name];
   const root = await fetchProject(name);
   const { table } = await analyse(root);
-  const truth = askOracle(
-    lang,
-    root,
-    table.files.filter((f) => f.lang).map((f) => ({ path: f.path, lang: f.lang })),
-    options,
-  );
-  const { precision, recall, uses, wrong, missing } = compare(table, truth);
-  const ok = precision >= limits.precision && recall >= limits.recall;
+  const truth =
+    lang !== 'ui' &&
+    (await askOracle(
+      lang,
+      root,
+      table.files.filter((f) => f.lang).map((f) => ({ path: f.path, lang: f.lang })),
+      options,
+    ));
+  const judged = truth ? compare(table, truth) : (await import('./components.js')).compareComponents(table);
+  const { precision, recall, uses, wrong, missing } = judged;
+  for (const why of judged.unread || []) console.log(`  not read by the compiler: ${why}`);
+  const lost = [...table.partly].filter(([, why]) => why === 'nested too deeply');
+  for (const [f] of lost) console.log(`  nested too deeply: ${f.path}`); // in real code, that is a loop of our own
+  const ok = !lost.length && precision >= limits.precision && recall >= limits.recall;
   console.log(
     `${ok ? 'ok  ' : 'FAIL'} ${lang.padEnd(4)} ${name.padEnd(17)} ${uses} uses. ` +
       `Precision ${precision.toFixed(2)}% (at least ${limits.precision}%), recall ${recall.toFixed(2)}% (at least ${limits.recall}%)`,

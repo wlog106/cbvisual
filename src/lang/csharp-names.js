@@ -5,7 +5,7 @@ import { assemblyOf, choose, friendsOf, projectFiles, reachOf, sharedIn, symbols
 import { mend, regroup } from './csharp-mend.js';
 import { isKnownMember, libraryOf, spacesWith } from './csharp-library.js';
 import { SKIP, common, each, found } from './walk.js';
-import { defOf, isInterface, maybe, same, simple } from './csharp-types.js';
+import { defOf, isInterface, maybe, same, simple, surely } from './csharp-types.js';
 
 const GENERATED = 2; // as in scan.js
 const MOST_ABOVE = 200; // types that one type builds on
@@ -14,6 +14,7 @@ const MOST_ABOVE = 200; // types that one type builds on
 export class Program {
   constructor(table, files) {
     this.table = table;
+    this.values = new Map(); // name -> [what `extension(Shop shop) { }` adds that is no method]
     this.spaces = new Map(); // namespace -> Map(name -> [type])
     this.extensions = new Map(); // name -> [method with a `this` parameter]
     this.global = new Map(); // folder of a project -> what its `global using` lines say
@@ -133,8 +134,10 @@ export class Program {
     if (all.length > 1 && all.some((t) => t.access === 'file')) all = all.filter((t) => t.access === 'file');
     if (all.length > 1) {
       const own = all.filter((t) => t.project === f.project);
-      if (own.length) all = own;
-      else {
+      // A file may be a part of two projects that have a copy each: what its own project sees goes first.
+      const seen = own.length ? own : all.filter((t) => this.reach?.(f.project).has(t.file.project));
+      if (seen.length) all = seen;
+      if (all.length > 1 && !own.length) {
         const best = Math.max(...all.map((t) => common(t.file.path, f.path)));
         all = all.filter((t) => common(t.file.path, f.path) === best);
       }
@@ -144,7 +147,13 @@ export class Program {
 
   link() {
     const { table } = this;
-    for (const t of this.types) {
+    for (const t of this.types) table.guard(t.file, () => this.linkType(t));
+    this.linkSpaces();
+    for (const t of this.types) table.guard(t.file, () => this.inheritLimits(t));
+  }
+  linkType(t) {
+    const { table } = this;
+    {
       // A type in several parts is known by the one in the file of its name.
       t.parts.sort(
         (a, b) => farFrom(a, t) - farFrom(b, t) || (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : a.at - b.at),
@@ -164,6 +173,8 @@ export class Program {
           this.extensions.get(m.name).push(m);
         }
     }
+  }
+  linkSpaces() {
     for (const list of this.extensions.values()) list.sort(byPlace);
     this.spaceHomes = new Map(); // namespace -> the files that have a type in it or in one inside it
     for (const t of this.types) {
@@ -173,6 +184,26 @@ export class Program {
         this.spaceHomes.get(at).set(t.file.project, t.file);
       }
     }
+  }
+  /** What takes the place of a method, or of one of an interface, has its limits without saying so. */
+  inheritLimits(t) {
+    for (const [name, list] of t.members)
+      for (const m of list) {
+        const isExplicit = name.includes('.') && name !== '.ctor';
+        if (!m.generic?.length || !(m.isOverride || isExplicit) || m.limits.size) continue;
+        const own = name.slice(name.lastIndexOf('.') + 1);
+        for (const on of this.above(selfOf(t)).slice(1)) {
+          const alike = (o) => o !== m && o.generic?.length === m.generic.length && o.params.length === m.params.length;
+          const o = on.d?.members.get(own)?.find(alike);
+          if (!o || (o.isOverride && !o.limits.size)) continue;
+          const known = bindings(on);
+          o.generic.forEach((g, i) => known.set(g, { p: m.generic[i] }));
+          const mine = (g) => m.generic[o.generic.indexOf(g)];
+          for (const [g, all] of o.limits) m.limits.set(mine(g), () => all().map((l) => put(l, known)));
+          for (const kind of ['structs', 'classes', 'free']) if (o.limits[kind]) m.limits[kind] = new Set([...o.limits[kind]].map(mine)); // prettier-ignore
+          break;
+        }
+      }
   }
   /** Is there such a namespace, as far as a file can see? */
   isSpaceFor(name, f) {
@@ -266,7 +297,7 @@ export class Program {
     const add = (on, depth, list) => {
       const own = list.filter(isFit);
       const fresh = own.filter((m) => !hits.some((x) => (x.depth < depth || x.on === on) && overrides(x, { m, on })));
-      for (const x of hits) if (x.m.isOverride && own.some((m) => overrides(x, { m, on }))) x.depth = depth; // where it is from
+      for (const x of hits) if (x.m.isOverride && own.some((m) => overrides(x, { m, on }))) Object.assign(x, { depth, isFrom: true }); // prettier-ignore
       if (!fresh.length) return true;
       // A field or property hides everything that is further up; methods add up.
       if (fresh[0].kind !== 'method') {
@@ -283,7 +314,13 @@ export class Program {
     // Everything is an object.
     const own = type.x === 'object' ? null : libraryOf(OBJECT).members.get(name);
     if (own) add(OBJECT, MOST_ABOVE, own);
+    // What stands in for a method that is not known here is as far away as that must be.
+    const far = Math.max(...hits.map((x) => x.depth));
+    for (const x of hits) if (x.m.isOverride && !x.isFrom && this.isOpenAbove(x.on)) x.depth = far;
     return hits;
+  }
+  isOpenAbove(on) {
+    return this.above(on).some((b) => !b.d && b.x !== 'object');
   }
   /** A type inside a type: { d, outer }. What an interface has inside belongs to it alone. */
   nested(type, name, arity, ctx) {
@@ -336,10 +373,10 @@ const isCallable = (type) => !type || Boolean(type.p) || !defOf(type) || defOf(t
 const OBJECT = simple('object');
 const byPlace = (a, b) => (a.file.path < b.file.path ? -1 : a.file.path > b.file.path ? 1 : a.at - b.at);
 
+/** Do two methods take the same? A field, which in broken code can have the name of one, takes nothing. */
+const isAlike = ({ params: a, generic: x }, { params: b, generic: y }) =>
+  Boolean(a && b) && a.length === b.length && x.length === y.length && a.every((p, i) => same(p.type(), b[i].type()));
 /** Does a member take the place of another that is further up? Both are given as { m, on }. */
-/** Do two methods take the same? */
-const isAlike = (a, b) =>
-  a.params.length === b.params.length && a.generic.length === b.generic.length && a.params.every((p, i) => same(p.type(), b.params[i].type())); // prettier-ignore
 function overrides(a, b) {
   if (a.m.kind !== b.m.kind) return false;
   if (a.m.kind !== 'method') return true;
@@ -347,7 +384,10 @@ function overrides(a, b) {
   const [x, y] = [a, b].map(({ m, on }) => {
     const known = bindings(on);
     m.generic.forEach((g, i) => known.set(g, { p: `#${i}` }));
-    return m.params.map((p) => put(p.type(), known));
+    // Transaction? and Transaction: of a type that nobody knows it is not said whether that is another one.
+    return m.params
+      .map((p) => put(p.type(), known))
+      .map((type) => (type?.maybe && !type.p && !defOf(type) ? surely(type) : type));
   });
   return x.every((type, i) => (type && y[i] ? same(type, y[i]) : a.m.isOverride || type === y[i]));
 }
@@ -376,9 +416,9 @@ export function put(type, known) {
 /** What one gets when going through something one by one. */
 export function elementOf(type, program) {
   for (const t of type ? program.above(type) : []) {
-    if (/^(\[\]|\[,\]|I(Async)?Enumer(able|ator)|(ReadOnly)?Span|DbSet)$/.test(t.x || '') && t.args.length) return t.args[0];
+    if (/^(\[\]|\[,\]|I(Async)?Enumer(able|ator)|ConfiguredCancelableAsyncEnumerable|(ReadOnly)?Span|DbSet)$/.test(t.x || '') && t.args.length) return t.args[0]; // prettier-ignore
     // foreach asks for the method, whether or not there is an interface that has it.
-    const own = t.d?.members.get('GetEnumerator')?.find((m) => !m.params.length);
+    const own = (t.d?.members.get('GetEnumerator') || t.d?.members.get('GetAsyncEnumerator'))?.find((m) => m.params?.every((p) => p.isOptional)); // prettier-ignore
     let gives = own && put(own.type(), bindings(t));
     if (!gives) continue;
     if (/Enumerator$/.test(gives.x || '')) return gives.args.length === 1 ? gives.args[0] : elementOf(gives.outer, program);
@@ -462,6 +502,10 @@ export function typeOf(program, n, ctx, note = null, asNs = false) {
     case 'array_type':
       if (text(field(n, 'rank') || n).includes(',')) return simple('[,]', [inner(field(n, 'type'))]);
       return simple('[]', [inner(field(n, 'type'))]);
+    case 'pointer_type':
+      return simple('*', [inner(field(n, 'type'))]);
+    case 'function_pointer_type':
+      return simple('fn*', n.k.filter((k) => k.t === 'function_pointer_parameter' || k.f === 'returns').map((k) => inner(field(k, 'type') || k))); // prettier-ignore
     case 'tuple_type':
       return { ...simple('(,)', n.k.map((e) => inner(field(e, 'type')))), names: n.k.map((e) => (field(e, 'name') ? text(field(e, 'name')) : null)) }; // prettier-ignore
     case 'implicit_type':
@@ -473,7 +517,12 @@ export function typeOf(program, n, ctx, note = null, asNs = false) {
 }
 
 /** The same type with other arguments. */
-const withArgs = (type, args) => (type.d ? { ...type, args } : { x: type.x, args, space: type.space, isStrange: type.isStrange });
+const withArgs = (type, args) =>
+  type.d
+    ? { ...type, args }
+    : type.x === 'Nullable' && args.length === 1
+      ? maybe(args[0], true)
+      : { x: type.x, args, space: type.space, isStrange: type.isStrange };
 /** IO.Stream: what comes before the dot may be the last part of a namespace, or anything else that is not known. */
 const outsideIn = (space, name, args) => {
   const type = simple(name, args);

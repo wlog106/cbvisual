@@ -2,6 +2,7 @@
 import { $, h, num, prefs } from './dom.js';
 import { CLASS_NAME, CODE, Graph, fileOf } from './graph.js';
 import { Heat, heatsOf } from './heat.js';
+import { forgetSettings } from './labels.js';
 import { boxOf, layout, linesBox } from './layout.js';
 import { View } from './render.js';
 import { CODE_FONT, UI_FONT } from './theme.js';
@@ -12,23 +13,23 @@ import { findPath } from './trace.js';
 import { Panel } from './panel.js';
 import { Finder } from './finder.js';
 import { DOUBLE_MS, Input } from './input.js';
+import { Journey } from './journey.js';
 import { Keys } from './keys.js';
 import { Minimap } from './minimap.js';
+import { savePicture } from './picture.js';
 
 const NARROW = 860; // below this the panel is a sheet at the bottom; the same number is in style.css
 const PANEL = 352;
-const HISTORY = 100;
 const RETRY_MS = 1000;
+const SIDEWAYS = 480; // a phone held sideways: the bars share one row, the sheet comes from the right; also in style.css
 
 class App {
   constructor(model) {
     this.map = $('map');
     this.graph = new Graph(model);
     this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
-    this.shown = this.counts[CODE] ? [true, false, true, false] : [true, true, true, true];
+    this.shown = this.counts[CODE] ? [true, false, true, false, false] : CLASS_NAME.map(() => true);
     this.only = null; // name of the node that is shown alone with its neighbours
-    this.past = [];
-    this.future = [];
     this.related = new Map();
     this.showingChanges = Boolean(this.graph.changes);
     this.heats = heatsOf(this.graph);
@@ -37,6 +38,8 @@ class App {
     this.pair = null; // { from, to, steps } a path; { from, to } an arrow
     this.jumped = -Infinity;
     this.version = 0; // counts layouts: a position means something on the map it was taken from only
+    this.journey = new Journey(this);
+    this.title = document.title;
     this.lost = null; // name of a selected symbol that an edit took away; it may come back
     this.language = prefs.read().language in LANGUAGES ? prefs.read().language : 'en';
     this.mode = ['light', 'dark'].includes(prefs.read().mode) ? prefs.read().mode : 'auto';
@@ -46,6 +49,7 @@ class App {
     this.view.relations = (n) => this.relations(n);
     this.view.onframe = () => {
       this.showPlace();
+      this.followMarks();
       document.body.classList.toggle('reading', this.view.reading > 0.5);
       this.minimap?.update();
     };
@@ -60,16 +64,15 @@ class App {
     this.keys = new Keys(this);
     this.minimap = new Minimap(this);
     this.bind();
-    if (innerWidth <= NARROW) this.view.arrowCount = 9;
+    this.setArrowCount();
     this.setInset();
     this.view.resize();
     this.applyMode();
     this.applyLanguage();
     this.view.cam.set(this.view.cam.fit(this.root));
-    this.readAddress();
+    this.journey.arrive();
     this.view.cam.land();
-    this.past.length = 0;
-    this.showHistory();
+    this.journey.start();
   }
 
   get words() {
@@ -84,14 +87,17 @@ class App {
   build({ like = null } = {}) {
     this.related.clear();
     this.version++;
-    const draw = (files) => layout(this.graph.tree(this.shown, files), { aspect: this.aspect, hues: this.hues, like });
+    const draw = (files, areas) =>
+      layout(this.graph.tree(this.shown, files), { aspect: this.aspect, hues: this.hues, like, areas });
     this.root = draw(null);
     if (this.only) {
       const n = this.findNamed(this.only);
-      if (n) this.root = draw(neighbourhood(this.graph, n));
+      // In the same areas: they are what the panel counts.
+      if (n) this.root = draw(neighbourhood(this.graph, n), new Set(this.root.regions.map((r) => r.path)));
       else this.only = null;
     }
     this.view.setRoot(this.root);
+    this.input?.forget();
     this.crumbs = ''; // they lead to folders of the old map
     this.place = this.root;
     this.markChanges();
@@ -112,8 +118,13 @@ class App {
     const sheet = innerWidth <= NARROW;
     this.covered = sheet || this.folded ? 0 : PANEL;
     const legend = this.view.heat && (!sheet || this.folded) ? $('legend').offsetHeight + 14 : 0;
-    if (sheet) this.view.cam.inset = { l: 0, r: 0, t: 104, b: this.folded ? 64 + legend : innerHeight * 0.42 };
-    else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 + legend };
+    if (sheet) {
+      const isShort = innerHeight <= SIDEWAYS;
+      const top = (isShort ? 58 : 104) + (this.only ? 48 : 0);
+      const foot = 64 + legend;
+      this.view.cam.inset = { l: 0, r: 0, t: top, b: this.folded ? foot : innerHeight * 0.42 };
+      if (isShort && !this.folded) this.view.cam.inset = { l: 0, r: innerWidth * 0.46, t: top, b: 8 };
+    } else this.view.cam.inset = { l: 0, r: this.covered + 48, t: 60, b: 54 + legend };
   }
 
   // ---- keeping one's place ------------------------------------------------------------------------
@@ -202,7 +213,9 @@ class App {
     this.rebuild(() => {
       this.graph = new Graph(model);
       this.heats = heatsOf(this.graph);
-      this.view.heat &&= this.heats.includes(this.view.heat.by) ? new Heat(this.graph, this.view.heat.by) : null;
+      const { heat } = this.view;
+      if (heat) this.view.heat = model.history ? new Heat(this.graph, heat.by) : null;
+      if (this.view.heat && !this.heats.includes(heat.by)) this.heats.push(heat.by); // it was chosen, so it stays
       this.counts = CLASS_NAME.map((_, c) => this.graph.files.filter((f) => f.cls === c).length);
       this.build({ like: this.root });
       this.showClasses();
@@ -213,6 +226,7 @@ class App {
   // ---- moving around --------------------------------------------------------------------------------
   select(n, { pair = null, line = null } = {}) {
     const { view } = this;
+    $('missing').hidden = true;
     const node = n === this.root ? null : n;
     if (node && line !== null) view.mark = { file: fileOf(node), line };
     else if (!node || node !== view.selected) view.mark = null;
@@ -222,7 +236,7 @@ class App {
     view.trail = pair?.steps || null;
     view.tie = pair && !('steps' in pair) ? { a: pair.from, b: pair.to } : null;
     view.selected = node;
-    view.hint = view.hover = view.over = null;
+    view.hint = view.hover = view.settled = view.over = null;
     this.showCard();
     this.writeAddress();
     view.redraw();
@@ -234,7 +248,7 @@ class App {
   }
   /** Select a node and fly to it, or to a line of it. */
   go(n, line = n.type === 'sym' ? n.line : null) {
-    this.remember();
+    this.journey.remember();
     const node = this.reveal(n);
     if (innerWidth <= NARROW) this.fold(true);
     this.select(node, { line });
@@ -248,7 +262,7 @@ class App {
   }
   /** Show how one node reaches another. */
   trace(from, to) {
-    this.remember();
+    this.journey.remember();
     // Showing the second may lay the map out again, so look both up on the map as it is after that.
     const ends = [from, to].map((n) => this.nameOf(n));
     this.reveal(from);
@@ -261,7 +275,7 @@ class App {
   }
   /** Show what an arrow stands for. */
   showArrow(from, to, { fly = false } = {}) {
-    if (fly) this.remember();
+    if (fly) this.journey.remember();
     this.showPair({ from, to }, fly ? [from, to] : null);
   }
   showPair(pair, nodes) {
@@ -287,32 +301,25 @@ class App {
   }
   /** Show one node with what it uses and what uses it, and nothing else; or, with null, everything. */
   isolate(n) {
-    this.remember();
+    this.journey.remember();
     this.rebuild(() => {
       this.only = n && this.nameOf(n);
       this.build();
     });
     if (n) this.select(this.findNamed(this.only));
+    this.setInset();
     this.view.fly(this.view.cam.fit(this.root));
   }
   home() {
-    this.remember();
+    this.journey.remember();
     this.select(null);
     this.view.fly(this.view.cam.fit(this.root));
   }
   zoom(factor) {
     this.view.fly(this.view.cam.zoomed(factor));
   }
-  remember() {
-    this.past.push(this.here());
-    if (this.past.length > HISTORY) this.past.shift();
-    this.future.length = 0;
-    this.showHistory();
-  }
-  travel(from, to) {
-    const stop = from.pop();
-    if (!stop) return;
-    to.push(this.here());
+  /** Show an earlier `here()` again. */
+  returnTo(stop) {
     if (JSON.stringify([stop.only, stop.shown]) !== JSON.stringify([this.only, this.shown])) {
       this.rebuild(() => {
         this.only = stop.only;
@@ -323,13 +330,6 @@ class App {
     }
     this.selectFrom(stop);
     this.view.fly(this.viewFrom(stop));
-    this.showHistory();
-  }
-  back() {
-    this.travel(this.past, this.future);
-  }
-  forward() {
-    this.travel(this.future, this.past);
   }
   /** For clicks that put something else under the pointer: a double-click must not hit that too. */
   once(fn) {
@@ -360,25 +360,47 @@ class App {
     return namesakes(f, name)[nth < 0 ? 0 : Number(said.slice(nth + 1)) - 1] || f;
   }
   writeAddress() {
-    const n = this.view.selected;
-    const place = n && this.addressOf(n);
-    const hash = place ? `#${encodeURIComponent(place).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : '';
-    if (hash === location.hash) return;
-    try {
-      history.replaceState(null, '', hash || location.pathname + location.search);
-    } catch {
-      // A page inside another page may not have an address of its own.
-    }
+    const { selected: n, mark } = this.view;
+    document.title = n ? `${titleOf(n)} · ${this.title}` : this.title;
+    const isLine = n && mark && mark.line !== n.line;
+    const { pair } = this;
+    const isPath = pair && 'steps' in pair && pair.from !== this.root && pair.to !== this.root;
+    const alone = isLine ? `${mark.file.path}:${mark.line + 1}` : n && this.addressOf(n);
+    const place = isPath ? [pair.from, pair.to].map((x) => this.addressOf(x)).join('..') : alone;
+    this.journey.name(place ? `#${encodeURIComponent(place).replace(/%2F/g, '/').replace(/%3A/g, ':')}` : '');
   }
-  readAddress() {
-    let place;
-    try {
-      place = decodeURIComponent(location.hash.slice(1));
-    } catch {
-      return; // not one of ours
+  /** Go to what an address names, or say that there is no such thing. */
+  visit(address) {
+    const place = address.replace(/\/+$/, '');
+    if (!place) {
+      this.select(null);
+      this.view.fly(this.view.cam.fit(this.root));
+      return;
     }
-    const n = place && this.nodeAt(place);
-    if (n) this.go(n);
+    // a..b is the path from a to b.
+    // Names may hold two dots too: app/[...slug]/page.js
+    for (const { index } of place.matchAll(/(?=\.\.)/g)) {
+      const [from, to] = [place.slice(0, index), place.slice(index + 2)].map((x) => x && (this.nodeAt(x) || this.folderOf(x)));
+      if (!from || !to) continue;
+      $('missing').hidden = true;
+      this.trace(from, to);
+      return;
+    }
+    const [, path, line] = /^(.*):(\d+)$/.exec(place) || [];
+    const f = path && this.graph.files.find((x) => x.path === path);
+    const n = this.nodeAt(place) || this.folderOf(place);
+    if (f && line > 0 && line <= f.lines) this.goLine(f, line - 1);
+    else if (n) this.go(n);
+    $('missing').hidden = Boolean(n);
+    $('missing').textContent = this.words.missing(place.slice(0, 200));
+  }
+  /** A folder that is not on the map because all that is in it is switched off, or that shares its box with another. */
+  folderOf(path) {
+    const inside = this.graph.files.find((f) => f.path.startsWith(`${path}/`));
+    if (!inside) return null;
+    let n = this.reveal(inside);
+    while (n.parent && n.parent.path.length >= path.length) n = n.parent;
+    return n;
   }
 
   // ---- choices --------------------------------------------------------------------------------------
@@ -388,9 +410,13 @@ class App {
       this.showClasses(); // something has to stay on the map
       return;
     }
-    this.remember();
+    this.journey.remember();
+    const { cam } = this.view;
+    const [whole, now] = [cam.fit(this.root), cam.get()];
+    const isWhole = Math.abs(now[2] / whole[2] - 1) < 0.02 && Math.hypot(now[0] - whole[0], now[1] - whole[1]) * now[2] < 20;
     this.shown = next;
     this.rebuild(() => this.build());
+    if (isWhole) cam.set(cam.fit(this.root)); // it has another shape now
     this.showClasses();
   }
   findFolder(path) {
@@ -428,17 +454,23 @@ class App {
   }
   applyLanguage() {
     const { words } = this;
+    this.view.words = words;
     document.documentElement.lang = this.language === 'zh' ? 'zh-Hant' : 'en';
     this.finder.label();
     this.keys.label();
-    this.map.setAttribute('aria-label', `${words.map}. ${words.mapKeys}`);
+    this.map.setAttribute('aria-label', [words.map, words.mapKeys].join(words.stop));
     $('mini').title = words.mini;
+    $('hits').setAttribute('aria-label', words.hits);
+    $('crumbs').setAttribute('aria-label', words.crumbs);
+    $('info').setAttribute('aria-label', words.panel);
+    for (const icon of document.querySelectorAll('.ico svg')) icon.setAttribute('aria-hidden', 'true');
     for (const [id, label] of Object.entries({
       back: words.back,
       forward: words.forward,
       zin: words.zoomIn,
       zout: words.zoomOut,
       home: words.home,
+      picture: words.picture,
       fold: words.fold,
     })) {
       $(id).title = label;
@@ -474,11 +506,36 @@ class App {
     document.body.classList.toggle('folded', on);
     this.setInset();
     this.showOverflow();
-    if (whole) this.view.fly(this.view.cam.fit(this.root)); // use the room there is now
+    this.placeMeaning();
     // A sheet that opens over the selection would hide what it describes.
-    if (!on && innerWidth <= NARROW && this.view.selected) this.view.fly(this.view.cam.viewOf(this.view.selected));
+    const isMoved = innerWidth <= NARROW && this.clearOfSheet(on);
+    if (whole && !isMoved) this.view.fly(this.view.cam.fit(this.root)); // use the room there is now
   }
 
+  /** Moves what is selected out from under the sheet, as near as it is now, and back when the sheet goes. Has it? */
+  clearOfSheet(isGone) {
+    const { cam, selected } = this.view;
+    const now = cam.goal();
+    const { aside } = this;
+    this.aside = null;
+    if (isGone) {
+      const isThere = aside && String(aside.to) === String(now);
+      if (isThere) this.view.fly(aside.from);
+      return isThere;
+    }
+    if (!selected) return false;
+    const [x, y] = cam.fit(boxOf(selected), now[2]);
+    const r = cam.rect(selected);
+    const { t, b, r: right } = cam.inset;
+    if (!cam.trip && r.y >= t && r.y + r.h <= cam.h - b && r.x >= 0 && r.x + r.w <= cam.w - right) return true;
+    this.aside = { from: now, to: [x, y, now[2]] };
+    this.view.fly(this.aside.to);
+    return true;
+  }
+
+  setArrowCount() {
+    this.view.arrowCount = Math.min(innerWidth, innerHeight) < 500 ? 5 : 8;
+  }
   /** Is the whole map in view, as it is after opening it? */
   isWhole() {
     const { cam } = this.view;
@@ -494,26 +551,35 @@ class App {
     if (unseen) document.body.classList.toggle('folded', innerWidth <= NARROW);
     this.setInset();
     this.view.resize();
+    if (unseen) this.setArrowCount();
     if (shapeOfWindow() !== this.aspect) {
       this.aspect = shapeOfWindow();
       this.rebuild(() => this.build());
     }
     cam.trip = null;
-    cam.set(whole ? cam.fit(this.root) : this.viewFrom(stop));
+    const { selected } = this.view;
+    cam.set(unseen && selected ? cam.viewOf(selected) : whole ? cam.fit(this.root) : this.viewFrom(stop));
     this.showOverflow();
+    this.placeMeaning();
   }
 
   // ---- controls around the map ----------------------------------------------------------------------
   showHistory() {
-    $('back').disabled = !this.past.length;
-    $('forward').disabled = !this.future.length;
+    $('back').disabled = !this.journey.past.length;
+    $('forward').disabled = !this.journey.future.length;
   }
   showClasses() {
     const boxes = CLASS_NAME.map((name, c) => {
       if (!this.counts[c]) return null;
       const box = h('input', { type: 'checkbox', id: `show-${name}`, onchange: (e) => this.setClass(c, e.target.checked) });
       box.checked = this.shown[c];
-      return h('label', {}, box, h('span', {}, this.words[name]), h('small', {}, num(this.counts[c])));
+      return h(
+        'label',
+        { title: this.words.files(this.counts[c]) },
+        box,
+        h('span', {}, this.words[name]),
+        h('small', {}, num(this.counts[c])),
+      );
     });
     const { changes } = this.graph;
     if (changes) {
@@ -550,6 +616,7 @@ class App {
     $('legend').hidden = !heat;
     if (heat) this.writeLegend(heat);
     this.setInset();
+    this.showMeaning();
   }
   writeLegend(heat) {
     const { words, graph } = this;
@@ -571,6 +638,64 @@ class App {
       h('b', { id: 'legend-title' }, heat.by === 'age' ? words.ageLegend(asOf) : words.countLegend(asOf, days)),
       h('ul', {}, steps),
     );
+  }
+  /** What the arrows and frames stand for that are on the map now; once it stands still, or the key would flicker. */
+  followMarks() {
+    const marks = [...this.view.marksDrawn(), this.view.theme && this.mode, Boolean(this.pair)].sort().join();
+    if (marks === this.marks) return;
+    this.marks = marks;
+    clearTimeout(this.marksTimer);
+    this.marksTimer = setTimeout(() => this.showMeaning(), 120);
+  }
+  showMeaning() {
+    const { view } = this;
+    const { theme } = view;
+    if (!theme) return; // not on the screen yet
+    const words = this.words.meaning;
+    const drawn = view.marksDrawn();
+    const frame = (colour) => h('span', { class: 'frame', style: `color:${colour}` });
+    /** `from` and `to` are the colours of the frames at both ends. */
+    const row = (text, colour, { from = null, to = null, isDashed = false } = {}) =>
+      h(
+        'li',
+        {},
+        from && frame(from),
+        h('i', { class: isDashed && 'dashed', style: `color:${colour}` }),
+        to && frame(to),
+        h('span', {}, text),
+      );
+    const self = view.selected || view.settled ? theme.pick : null;
+    const framed = (name) => (drawn.has(`${name} frame`) ? theme[name] : null);
+    const rows = this.pair
+      ? [
+          drawn.has('out') && row(words.use, theme.out),
+          drawn.has('kin out') && row(this.words.implementedBy, theme.out, { isDashed: true }),
+        ]
+      : [
+          drawn.has('out') && row(words.out, theme.out, { from: self, to: framed('out') }),
+          drawn.has('in') && row(words.in, theme.in, { from: framed('in'), to: self }),
+          drawn.has('kin out') && row(words.kinOut, theme.out, { isDashed: true }),
+          drawn.has('kin in') && row(words.kinIn, theme.in, { isDashed: true }),
+          drawn.has('use') && row(words.use, theme.link),
+          drawn.has('lesser') && row(words.lesser, theme.link, { isDashed: true }),
+        ];
+    $('meaning').replaceChildren(...rows.filter(Boolean));
+    this.placeMeaning();
+  }
+  /** Beside the switches, or above them where it does not fit there. */
+  placeMeaning() {
+    const box = $('meaning');
+    box.hidden = !box.children.length;
+    if (box.hidden) return;
+    const left = $('layers').getBoundingClientRect().right + 12;
+    box.classList.remove('above');
+    box.style.left = `${left}px`;
+    box.style.bottom = '';
+    if (left + box.offsetWidth <= innerWidth - this.covered - 64) return;
+    const below = $('legend').hidden ? $('layers') : $('legend');
+    box.style.left = '';
+    box.style.bottom = `${innerHeight - below.getBoundingClientRect().top + 8}px`;
+    box.classList.add('above');
   }
   /** Where there is little room the switches scroll sideways, and fade out where there are more. */
   showOverflow() {
@@ -622,13 +747,15 @@ class App {
   /** Breadcrumbs, and a panel about where we are when nothing is selected. */
   showPlace() {
     const { view } = this;
-    let place = view.placeIn(view.cam.get());
+    let place = view.placeIn(view.cam.get(), view.anchor);
     // What was picked stays the end of the line until one moves away from it, or further in.
     const picked = view.selected;
     if (picked && this.sees(picked)) {
       const r = view.cam.rect(picked);
       const isBeside = picked.type === 'sym' && place.type === 'sym' && picked.file === place.file;
-      if (isBeside || isPart(picked, place) || (isPart(place, picked) && r.w <= view.cam.w && r.h <= view.cam.h)) place = picked;
+      const isElsewhere = !isPart(picked, place) && !isPart(place, picked) && view.inView(picked) > 0.3;
+      if (isBeside || isElsewhere || isPart(picked, place) || (isPart(place, picked) && r.w <= view.cam.w && r.h <= view.cam.h))
+        place = picked;
     }
     const chain = [];
     for (let n = place; n; n = holderOf(n)) chain.unshift(n);
@@ -662,11 +789,12 @@ class App {
 
   bind() {
     const click = (id, fn) => $(id).addEventListener('click', fn);
-    click('back', () => this.back());
-    click('forward', () => this.forward());
+    click('back', () => this.journey.back());
+    click('forward', () => this.journey.forward());
     click('zin', () => this.zoom(1.8));
     click('zout', () => this.zoom(1 / 1.8));
     click('home', () => this.home());
+    click('picture', () => savePicture(this));
     click('fold', () => this.fold(!this.folded));
     click('peek', () => this.fold(false));
     $('layers').addEventListener('scroll', () => this.showOverflow(), { passive: true });
@@ -677,22 +805,27 @@ class App {
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', mode);
     new MutationObserver(mode).observe(document.documentElement, { attributeFilter: ['data-theme'] });
     addEventListener('resize', () => this.resize());
-    addEventListener('hashchange', () => this.readAddress());
     // The map is painted once by hand, so it has to be told when its fonts arrive.
     Promise.all([
       document.fonts.load(`700 16px ${UI_FONT}`),
       document.fonts.load(`500 16px ${UI_FONT}`),
       document.fonts.load(`16px ${CODE_FONT}`),
     ]).then(
-      () => this.view.redraw(),
+      () => {
+        forgetSettings();
+        this.view.redraw();
+      },
       () => {},
     );
   }
 }
 
-/** Two shapes only, so that everybody with a wide window sees the same map. */
+/** Few shapes only, so that everybody with a wide window sees the same map. */
 function shapeOfWindow() {
-  return innerWidth > innerHeight * 0.9 ? 1.4 : 0.62;
+  if (innerWidth <= NARROW && innerHeight <= SIDEWAYS) return 2.4;
+  const share = innerWidth / innerHeight;
+  if (share > 1.15) return 1.4;
+  return share > 0.72 ? 0.85 : 0.62;
 }
 
 /** Replace the contents of a box, and give the focus back to the control that had it. */

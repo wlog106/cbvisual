@@ -5,7 +5,7 @@ import { addTo, arrange, dirsIn, isProgram, linksOf } from './graph.js';
 
 export const LINE = 1.5; // line pitch of the code font, in em
 export const GLYPH = 0.6; // advance of one character, in em
-const CLASS_SCALE = [1, 0.4, 0.22, 0.35]; // area given to code, tests, generated, docs
+const CLASS_SCALE = [1, 0.4, 0.22, 0.35, 0.22]; // area given to code, tests, generated, docs, other people's code
 const THIN = 3.6; // a box this many times longer than wide is a sliver
 const WORLD = 800;
 const TAB = 4;
@@ -14,13 +14,13 @@ const TAB = 4;
  * `hues` remembers the colour of each area by path, so that it keeps it from one layout to the next.
  * `like` is an earlier map: its folders are divided the same way again, as far as that still works.
  */
-export function layout(root, { aspect = 1.4, hues = new Map(), like = null } = {}) {
+export function layout(root, { aspect = 1.4, hues = new Map(), like = null, areas = null } = {}) {
   weigh(root);
   const r = Math.sqrt(Math.min(2, Math.max(0.55, aspect)));
   const old = new Map();
   if (like) for (const d of [like, ...dirsIn(like)]) old.set(d.path, d.cuts);
   place(root, 0, 0, WORLD * r, WORLD / r, old);
-  paint(root, hues);
+  paint(root, hues, areas);
   return root;
 }
 
@@ -57,7 +57,7 @@ function place(n, x, y, w, h, old) {
   if (n.type === 'file') return setText(n);
   const m = Math.sqrt(w * h);
   const pad = m * 0.012;
-  n.head = n.parent ? Math.min(m * 0.062, h * 0.16) : 0;
+  n.head = n.parent ? Math.min(m * 0.08, h * 0.16) : 0;
   if (!n.kids.length) return;
   n.kids = arrange(n.kids, n.order);
   n.links = linksOf(n.edges);
@@ -210,7 +210,7 @@ function shape(a, b, n) {
 /** Pick the number of columns that lets the text be as large as the box allows. */
 function setText(f) {
   const m = Math.sqrt(f.w * f.h);
-  f.head = Math.min(m * 0.112, f.h * 0.2);
+  f.head = Math.min(m * 0.125, f.h * 0.2);
   const pad = m * 0.02;
   const w = f.w - 2 * pad;
   const h = f.h - f.head - pad;
@@ -231,7 +231,9 @@ function setText(f) {
   const em = Math.min(best.em, 0.055 * m); // a file of three lines need not shout
   // Spread the columns when the text does not need the whole width.
   const spread = Math.min(1.5, w / (best.cols * colW * em));
-  f.text = { x: f.x + pad, y: f.y + f.head, em, per: best.per, cols: best.cols, colW: colW * em * spread, gutter };
+  // How many letters of a line there is room for: more than most lines have where the columns are spread.
+  const room = Math.max(f.wide, Math.floor((colW * spread) / GLYPH) - gutter - 3);
+  f.text = { x: f.x + pad, y: f.y + f.head, em, per: best.per, cols: best.cols, colW: colW * em * spread, gutter, room };
 }
 
 function lineWidths(s) {
@@ -315,10 +317,13 @@ export function boxOf(n) {
 // folder (or file) that owns a colour; everything inside inherits it.
 export const HUES = [28, 78, 128, 178, 232, 282, 338];
 
-function paint(root, hues) {
+/** `areas` are the paths of those of a larger map that this is a part of. */
+function paint(root, hues, areas) {
   const regions = [];
   const divide = (n) => {
-    if (n.type === 'dir' && isGround(n, root)) {
+    // One that folders of another map share a box with may have a longer name here: then it is inside of an area.
+    const isAbove = areas && [...areas].some((path) => path.startsWith(`${n.path}/`));
+    if (n.type === 'dir' && (areas ? n === root || (!areas.has(n.path) && isAbove) : isGround(n, root))) {
       n.region = null;
       n.kids.forEach(divide);
       return;

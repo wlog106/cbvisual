@@ -1,6 +1,8 @@
 // `#if` in C#: which of the branches counts. A project is often built for several versions of .NET; the map
 // shows the newest. What is left out is blanked, so that everything else stays where it was.
 import path from 'node:path';
+import { fitsPath } from '../patterns.js';
+import { lex } from './csharp-lex.js';
 
 /** 'net8.0' -> what the compiler defines for it. */
 function builtIn(target) {
@@ -93,29 +95,30 @@ export function reachOf(files) {
   };
 }
 
-/** *, ** and ? as in a project file. */
-const glob = (pattern) =>
-  new RegExp(
-    `^${pattern
-      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-      .replace(/\*\*\/|\*\*|\*|\?/g, (x) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*' })[x] || '[^/]')}$`,
-    'i',
-  );
 const normal = (p) => path.posix.normalize(p).replace(/^\.\/?/, '');
+const MOST_PATTERNS = 300; // with a * in them; of plain names there may be thousands
+/** A test for paths by a list of patterns. */
+function listed(patterns) {
+  const isPlain = (p) => !/[*?]/.test(p);
+  const names = new Set(patterns.filter(isPlain).map((p) => p.toLowerCase()));
+  const tests = [...new Set(patterns.filter((p) => !isPlain(p)))].slice(0, MOST_PATTERNS).map(fitsPath);
+  return (p) => names.has(p.toLowerCase()) || tests.some((is) => is(p));
+}
 /** (folder of a project, all files) -> those that it takes from other folders, and those of its own that it leaves out. */
 export function sharedIn(files, dir, paths) {
   const [added, left] = [new Set(), new Set()];
   for (const f of madeOf(files, dir))
     for (const { Include, Remove, Exclude } of items(f.src, 'Compile')) {
       const said = (list) =>
-        (list || '').split(';').flatMap((pattern) => {
-          const isHere = pattern.includes('$(MSBuildThisFileDirectory)');
-          const target = pattern.replaceAll('\\', '/').replace('$(MSBuildThisFileDirectory)', './').trim();
-          return !target || target.includes('$(') ? [] : [glob(normal(path.posix.join(isHere ? f.dir : dir, target)))];
-        });
+        listed(
+          (list || '').split(';').flatMap((pattern) => {
+            const isHere = pattern.includes('$(MSBuildThisFileDirectory)');
+            const target = pattern.replaceAll('\\', '/').replace('$(MSBuildThisFileDirectory)', './').trim();
+            return !target || target.includes('$(') ? [] : [normal(path.posix.join(isHere ? f.dir : dir, target))];
+          }),
+        );
       const [yes, no] = [said(Include || Remove), said(Exclude)];
-      if (yes.length)
-        for (const p of paths) if (yes.some((x) => x.test(p)) && !no.some((x) => x.test(p))) (Include ? added : left).add(p);
+      if (Include || Remove) for (const p of paths) if (yes(p) && !no(p)) (Include ? added : left).add(p);
     }
   return { added, left };
 }
@@ -173,7 +176,8 @@ function holds(attributes, target) {
   return !/Configuration|DEBUG|OS\b/i.test(condition) && !/TargetFramework/.test(condition);
 }
 
-const LINE = /^[ \t]*#[ \t]*(if|elif|else|endif|define|undef)\b[ \t]*(.*)$/gm;
+const DIRECTIVE = /[ \t]*#[ \t]*(if|elif|else|endif|define|undef)\b[ \t]*(.*)/y;
+const LINE = /^[ \t]*#[ \t]*(?:if|elif|else|endif)\b/gm;
 const blank = (s) => s.replace(/[^\n]/g, ' ');
 
 /** Blank the branches that do not count, and the lines that divide them. */
@@ -184,18 +188,32 @@ export function choose(src, defined) {
   let out = '';
   let at = 0;
   const isLive = () => open.every((o) => o.live);
-  for (const m of src.matchAll(LINE)) {
-    const text = src.slice(at, m.index);
+  while (at < src.length) {
+    // In a text or a comment such a line is none; but in what does not count, nothing is a text or a comment.
+    let m = null;
+    const read = (from) => {
+      DIRECTIVE.lastIndex = from;
+      return (m = DIRECTIVE.exec(src));
+    };
+    if (isLive()) lex(src, at, { directive: read });
+    else {
+      LINE.lastIndex = at;
+      const next = LINE.exec(src);
+      if (next) read(next.index);
+    }
+    const end = m ? m.index : src.length;
+    const text = src.slice(at, end);
     out += isLive() ? text : blank(text);
+    if (!m) break;
     out += blank(m[0]);
-    at = m.index + m[0].length;
+    at = end + m[0].length;
     const [, word, rest] = m;
     const top = open.at(-1);
     if (word === 'if') {
       const live = truth(rest, known);
       open.push({ live, taken: live });
-    } else if (word === 'define' && isLive()) known.add(rest.trim());
-    else if (word === 'undef' && isLive()) known.delete(rest.trim());
+    } else if (word === 'define') known.add(rest.trim());
+    else if (word === 'undef') known.delete(rest.trim());
     else if (!top) continue;
     else if (word === 'elif') {
       top.live = !top.taken && truth(rest, known);
@@ -205,8 +223,7 @@ export function choose(src, defined) {
       top.taken = true;
     } else if (word === 'endif') open.pop();
   }
-  const text = src.slice(at);
-  return out + (isLive() ? text : blank(text));
+  return out;
 }
 
 /** (A || B) && !C */

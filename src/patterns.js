@@ -92,13 +92,25 @@ function parse(line) {
   // A name alone means that name in any folder; with a slash before or in it, it counts from the top.
   if (!text.replace(/\/+$/, '').includes('/')) words.unshift(ANYWHERE);
   const isInside = words.length > 1 && words.at(-1) === ANYWHERE; // a/** is what is in a, not a
-  return { not, isFolder, isInside, words: words.map((w) => (w === ANYWHERE ? w : wordOf(w))) };
+  if (isInside) words.splice(-1, 0, '*');
+  return { not, isFolder, words: words.map((w) => (w === ANYWHERE ? w : wordOf(w))) };
 }
 /** A word with what makes it quick to say no: the letters that it has to end with. */
 function wordOf(text) {
   const list = parts(text);
   const from = list.findLastIndex((p) => typeof p !== 'string') + 1;
   return { list, end: list.slice(from).join(''), isPlain: from === 0 };
+}
+
+/** A test for paths by a pattern as project files of .NET have it, with *, ** and ?, where a capital is as good as a small letter. */
+export function fitsPath(pattern) {
+  const words = pattern
+    .toLowerCase()
+    .replaceAll('[', '\\[')
+    .split('/')
+    .map((w) => (/^\*{2,}$/.test(w) ? ANYWHERE : parts(w)));
+  const isWord = (word, name) => fits(word, name, isStar, isLetter);
+  return (path) => fits(words, path.toLowerCase().split('/'), (w) => w === ANYWHERE, isWord);
 }
 
 /** A blank at the end counts only when a \ stands before it. */
@@ -125,9 +137,9 @@ const MOST_WORK = 3e9; // some seconds
 export function matcher(patterns, { isChoice = false } = {}) {
   const rules = patterns.map(parse);
   let work = 0;
-  const isMeant = ({ words, isInside }, names) => {
-    if (words.length === 2 && words[0] === ANYWHERE && !isInside) return isWord(words[1], names.at(-1)); // most are like this
-    return fits(isInside ? words.slice(0, -1) : words, isInside ? names.slice(0, -1) : names, (w) => w === ANYWHERE, isWord);
+  const isMeant = ({ words }, names) => {
+    if (words.length === 2 && words[0] === ANYWHERE && words[1] !== ANYWHERE) return isWord(words[1], names.at(-1)); // most are like this
+    return fits(words, names, (w) => w === ANYWHERE, isWord);
   };
   const isWord = ({ list, end, isPlain }, name) => {
     if (isPlain || !name.endsWith(end)) return isPlain && end === name;

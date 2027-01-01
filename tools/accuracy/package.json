@@ -2,9 +2,11 @@
   "name": "cbvisual-accuracy",
   "private": true,
   "type": "module",
-  "description": "The type checkers that arrows are compared with. Kept apart so that nobody else has to install them.",
+  "description": "The type checkers and compilers that arrows are compared with. Kept apart so that nobody else has to install them.",
   "dependencies": {
+    "@vue/compiler-dom": "3.5.49",
     "pyright": "1.1.414",
+    "svelte": "5.64.0",
     "typescript": "5.9.3"
   }
 }

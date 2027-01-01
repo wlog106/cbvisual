@@ -15,6 +15,7 @@ export const SIZES = {
   tablet: [860, 1000],
   phone: [390, 844],
   small: [360, 640],
+  side: [844, 390], // a phone, held sideways
 };
 
 /** With a history that is made up: a checkout in CI has only its last commit. One file has none. */
@@ -76,7 +77,8 @@ export function maps(repos = ['own']) {
       big: () => withProject(fakeRepo({ seed: 5, packages: 70, biggest: 80 }), (d) => modelOf(d, 'made-up')),
     };
     for (const name of repos) writeSingle(await make[name](), path.join(dir, `${name}.html`));
-    state.browser = await chromium.launch();
+    // Letters have the same shape whatever the system makes of fonts.
+    state.browser = await chromium.launch({ args: ['--font-render-hinting=none', '--disable-lcd-text'] });
   });
   after(async () => {
     await state.browser?.close();

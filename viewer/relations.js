@@ -1,6 +1,7 @@
 // What a node uses and is used by, at its own scale: folders are compared with other areas, files
 // with files, symbols with symbols. Pure functions over the graph; the panel and map both use them.
-import { CODE, TEST, fileOf, filesIn, holds, siblings, withMembers, within } from './graph.js';
+import { CLASS_NAME, CODE, TEST, fileOf, filesIn, holds, siblings, withMembers, within } from './graph.js';
+import { isFunction } from './symbols.js';
 
 /** Is this node on the map right now, or in a class of files that is switched off? */
 export function isShown(n, root) {
@@ -8,19 +9,23 @@ export function isShown(n, root) {
 }
 
 /**
- * @returns {{ out: [node, count][], in: [node, count][], subs: node[], bases: node[], hidden: number[] }}
- * most used first; `hidden` counts users that are not on the map, by class of file */
+ * @returns {{ out: [node, count][], in: [node, count][], subs: node[], bases: node[], hidden: number[], away: number[] }}
+ * most used first; `hidden` counts users that are not on the map, `away` what it uses there, by class of file */
 export function relationsOf(graph, root, n) {
   const out = new Map();
   const inn = new Map();
-  const hidden = [new Set(), new Set(), new Set(), new Set()];
+  const [hidden, away] = [0, 0].map(() => CLASS_NAME.map(() => new Set()));
   const add = (m, node, count) => m.set(node, (m.get(node) || 0) + count);
 
   if (n.type === 'sym') {
     // A class or interface answers for its members too.
     const own = new Set(withMembers(n));
     for (const s of own) {
-      for (const [t, count] of s.out) if (!own.has(t) && isShown(t, root)) add(out, t, count);
+      for (const [t, count] of s.out) {
+        if (own.has(t)) continue;
+        if (isShown(t, root)) add(out, t, count);
+        else away[fileOf(t).cls].add(t);
+      }
       for (const [t, count] of s.in) {
         if (own.has(t)) continue;
         if (isShown(t, root)) add(inn, t, count);
@@ -30,6 +35,7 @@ export function relationsOf(graph, root, n) {
   } else if (n.type === 'file') {
     for (const [a, b, count] of graph.fileEdges) {
       if (a === n && b.parent) add(out, b, count);
+      else if (a === n) away[b.cls].add(b);
       if (b !== n) continue;
       if (a.parent) add(inn, a, count);
       else hidden[a.cls].add(a);
@@ -37,6 +43,7 @@ export function relationsOf(graph, root, n) {
   } else {
     for (const [a, b, count] of graph.fileEdges) {
       if (!a.parent && within(b, n) && !a.path.startsWith(`${n.path}/`)) hidden[a.cls].add(a);
+      if (!b.parent && within(a, n) && !b.path.startsWith(`${n.path}/`)) away[b.cls].add(b);
       if (!a.parent || !b.parent) continue;
       const from = within(a, n);
       const to = within(b, n);
@@ -47,7 +54,8 @@ export function relationsOf(graph, root, n) {
   const sorted = (m) => [...m].sort((a, b) => b[1] - a[1]);
   const whole = n.parts?.[0] || n;
   const kin = (list) => (list || []).filter((s) => isShown(s, root));
-  return { out: sorted(out), in: sorted(inn), subs: kin(whole.subs), bases: kin(whole.bases), hidden: hidden.map((s) => s.size) };
+  const [users, used] = [hidden, away].map((sets) => sets.map((s) => s.size));
+  return { out: sorted(out), in: sorted(inn), subs: kin(whole.subs), bases: kin(whole.bases), hidden: users, away: used };
 }
 
 /** The box that stands for a file when seen from folder n: its coloured area, or a sibling of n. */
@@ -81,7 +89,7 @@ function topOf(n) {
 
 /** Symbols of a folder that code outside it uses, most used first. */
 export function publicFace(folder) {
-  const files = new Set(filesIn(folder));
+  const files = new Set(filesIn(folder)); // of a file: itself
   const face = [];
   for (const f of files) {
     if (f.cls === TEST) continue;
@@ -95,6 +103,44 @@ export function publicFace(folder) {
     }
   }
   return face.sort((a, b) => b[1] - a[1]);
+}
+
+/**
+ * How far a change to n may be felt: who uses it through others, not counting tests nor those that use it directly.
+ * @returns {{ others: number, folders: number }} `folders` counts those of all users
+ */
+export function reachOf(graph, root, n) {
+  const own = n.type === 'sym' ? withMembers(n) : filesIn(n).flatMap((f) => [f, ...f.syms]);
+  const seen = new Map([...own].map((x) => [x, 0]));
+  const places = new Set();
+  let others = 0;
+  for (const [x, way] of seen) {
+    // Whoever calls a method of an interface may well end up in what implements it. Who uses a class does not use its heirs.
+    for (const user of [...x.in.map(([u]) => u), ...(isFunction(x) ? x.bases : [])]) {
+      const f = fileOf(user);
+      if (seen.has(user) || f.cls === TEST || !isShown(user, root)) continue;
+      seen.set(user, way + 1);
+      places.add(f.dir);
+      if (way > 0) others++;
+    }
+  }
+  return { others, folders: places.size };
+}
+
+/** What a folder or file is for, in a few words: { doc } as it says itself, or { names } that others use, or null. */
+export function purposeOf(n) {
+  const said = n.doc && (/^.{12,}?[.!?。](?=\s|$)/s.exec(n.doc)?.[0] || n.doc).replace(/\s+/g, ' ');
+  if (said) return { doc: said };
+  const plain = (name) =>
+    name
+      .replace(/\.\w+$/, '')
+      .replace(/[^\p{L}\p{N}]/gu, '')
+      .toLowerCase();
+  const offered = publicFace(n)
+    .map(([s]) => s)
+    .filter((s) => s.up < 0 && s.kind !== 'proto');
+  const names = [...new Set(offered.map((s) => s.name))].slice(0, 3);
+  return names.length > 1 || (names.length && plain(names[0]) !== plain(n.name)) ? { names } : null;
 }
 
 /**
@@ -146,11 +192,39 @@ export function librariesOf(n) {
   return [...total].sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
 
+/** The files below a node that import this package, the ones that name it most first. */
+export function importersOf(n, name) {
+  const files = filesIn(n).filter((f) => f.cls !== TEST && f.ext[name]);
+  return files.sort((a, b) => b.ext[name] - a.ext[name] || a.id - b.id);
+}
+
 /** Where a program starts: what the repository itself says, then every main function. */
 export function entryPoints(graph) {
   const size = (n) => (fileOf(n).parent ? fileOf(n).parent.lines : 0);
   const mains = graph.syms.filter((s) => s.name === 'main' && s.kind === 'func' && s.file.cls === CODE && s.file.lang !== 'bash');
   const named = graph.files.filter((f) => f.entry && f.cls === CODE);
   const said = new Set(named);
-  return [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => size(b) - size(a));
+  // What the project is for comes before the tools it is made with.
+  const rank = (n) =>
+    /(^|\/)(tools?|scripts?|build|ci|examples?|samples?|benchmarks?|docs?|hack)\//i.test(fileOf(n).path) ? 1 : 0;
+  return [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => rank(a) - rank(b) || size(b) - size(a));
+}
+
+const INTO_ONE = 3;
+/**
+ * The first links of a list, heaviest first, but no more than a few into the same box: that everything uses tmux.h
+ * is said with three arrows, and eight of them say nothing about the rest. Only when there is nothing else, more.
+ * `fits` is asked of as few links as possible, as this is done for every frame.
+ */
+export function spreadOut(links, limit, { isSpread = true, fits = () => true } = {}) {
+  const into = new Map();
+  const [first, left] = [[], []];
+  for (const link of links) {
+    if (first.length >= limit) break;
+    if (!fits(link)) continue;
+    const n = into.get(link[1]) || 0;
+    into.set(link[1], n + 1);
+    (n < INTO_ONE || !isSpread ? first : left).push(link);
+  }
+  return [...first, ...left.slice(0, Math.max(0, limit - first.length))].sort((a, b) => b[2] - a[2]);
 }

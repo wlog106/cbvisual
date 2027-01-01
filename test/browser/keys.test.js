@@ -124,6 +124,24 @@ test('a small map that appears under the mouse lets clicks through until the mou
     assert.notEqual(await place(), before, 'now it is used');
   }));
 
+test('the small map does not lie on a box that one flew to, until one moves or asks for it', () =>
+  open({}, async (page) => {
+    const small = ['viewer', 'src/lang', 'src/lang/csharp.js'];
+    for (const path of small) {
+      await page.evaluate((p) => cbv.go(cbv.nodeAt(p)), path);
+      await page.settle();
+      assert.ok(await page.isHidden('#mini'), path);
+    }
+    await page.focus('#map');
+    await press(page, 'm');
+    assert.ok(await page.isVisible('#mini'), 'asked for');
+    await page.evaluate(() => cbv.go(cbv.nodeAt('src/lang/java.js')));
+    await page.settle();
+    assert.ok(await page.isHidden('#mini'));
+    await press(page, 'ArrowLeft');
+    assert.ok(await page.isVisible('#mini'), 'one has moved on');
+  }));
+
 test('the small map appears deep inside, shows where, and leads elsewhere', () =>
   open({}, async (page) => {
     assert.ok(await page.isHidden('#mini'));
@@ -208,7 +226,7 @@ test('Enter where there is nothing inside changes nothing, and history stays', (
   open({}, async (page) => {
     await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'smooth')));
     await page.settle();
-    const past = () => page.evaluate(() => cbv.past.length);
+    const past = () => page.evaluate(() => cbv.journey.past.length);
     const before = await past();
     await press(page, 'Enter', 'Enter');
     assert.equal(await past(), before);
@@ -240,7 +258,7 @@ test('what is spoken is news, in the right language, also for paths and arrows',
     });
     assert.match(await said(), /^How cbvisual\.js reaches parse\.js, \d+ steps$/);
     await page.evaluate(() => cbv.trace(cbv.pair.to, cbv.pair.from));
-    assert.match(await said(), /^Nothing in parse\.js leads to cbvisual\.js/);
+    assert.match(await said(), /^No chain of calls or types leads from parse\.js to cbvisual\.js/);
     await page.evaluate(() => cbv.showArrow(...cbv.root.areaLinks[0]));
     assert.match(await said(), /references? from/);
   }));
@@ -300,10 +318,10 @@ test('the small map is in nobody’s way: wheel, double-click, search results, a
         cbv.go(cbv.graph.syms.find((s) => s.name === 'tokenize'));
         cbv.view.cam.land();
         cbv.minimap.update();
-        const before = cbv.past.length;
+        const before = cbv.journey.past.length;
         const at = { clientX: cx, clientY: cy, pointerId: 1, button: 0, bubbles: true };
         document.getElementById('mini').dispatchEvent(new PointerEvent('pointerdown', at));
-        return cbv.past.length - before;
+        return cbv.journey.past.length - before;
       },
       [px, py],
     );

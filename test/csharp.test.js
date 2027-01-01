@@ -6,14 +6,53 @@ import { analyse, arrowsOf } from '../src/analyse.js';
 import { summarise } from '../src/docs.js';
 import { markEntries } from '../src/entries.js';
 import { choose, symbolsFor } from '../src/lang/csharp-if.js';
+import { codeOf, lex } from '../src/lang/csharp-lex.js';
+import { mend } from '../src/lang/csharp-mend.js';
+import { fitsPath } from '../src/patterns.js';
 import { CLASS, classify } from '../src/scan.js';
-import { docOf } from '../viewer/excerpt.js';
+import { docOf, signature } from '../viewer/excerpt.js';
 import { tokenize } from '../viewer/highlight.js';
-import { check, checked, random, text, withProject } from './helpers.js';
-import { compared, programs } from '../tools/accuracy/csharp-cases.js';
+import { check, checked, mapOf, modelOf, random, rounds, text, withProject } from './helpers.js';
+import { compared, programs } from '../tools/accuracy/cases.js';
 
 const project = (inside = '') =>
   `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup>${inside}</ItemGroup></Project>\n`;
+
+test('C#: what follows the : in a hole is text, whatever it looks like', () => {
+  const holes = [
+    String.raw`$"{ts:h\"h \"m}"`,
+    '$"{d:dd//MM}"',
+    '$"{x:0 /* units}"',
+    '$@"{ts:h""h}"',
+    '$"{(a ? b : c):0.0}"',
+    '$"{global::A.B}"',
+  ];
+  for (const hole of holes) {
+    const src = `class P { string s = ${hole}; // }\n#if NOPE\n  int no;\n#else\n  int yes;\n#endif\n}`;
+    const code = codeOf(src);
+    assert.equal(code.length, src.length, hole);
+    assert.ok(code.includes('; ') && !code.includes('//') && !code.includes('units'), code);
+    const seen = [];
+    lex(src, 0, { directive: (at) => void seen.push(src.slice(at, at + 4)) });
+    assert.deepEqual(seen, ['#if ', '#els', '#end'], hole);
+  }
+});
+
+test('C#: what stands above a method is not in its signature', () =>
+  withProject(
+    { 'A.cs': 'class A {\n  [Obsolete]\n  [Case(1,\n    2)]\n  public int Go(\n    int a)\n  {\n    return a;\n  }\n}\n' },
+    async (dir) => {
+      const { graph } = mapOf(await modelOf(dir));
+      const s = graph.syms.find((x) => x.name === 'Go');
+      assert.equal(signature(s), 'public int Go(\n  int a)');
+    },
+  ));
+
+test('C#: a file made to take long does not', () => {
+  const start = performance.now();
+  for (const bad of ['$', '@', 'extension(', '{*(a*)b', '$"{', '$"{a:', "'"]) mend(bad.repeat(200_000 / bad.length));
+  assert.ok(performance.now() - start < 8000, `${performance.now() - start} ms`);
+});
 
 test('c#: names go by namespace and not by file', () =>
   check(
@@ -386,6 +425,47 @@ test('c#: which branch of #if counts', () => {
   assert.deepEqual(left.split(/\s+/).filter(Boolean), ['new_();', 'end();']);
 });
 
+test('c#: what is said in texts and comments is not code', () => {
+  const on = (src) => choose(src, new Set(['A']));
+  const kept = [
+    'var a = @"\n#if B\n"; b();\n#if A\n#endif\n',
+    'var a = $"{(b ? "x" : @"\n#if B\n")}"; c();\n#if A\n#endif\n',
+    'var a = """\n#if B\n"""; b();\n#if A\n#endif\n',
+    "var a = '\"'; b(); /*\n#if B\n#endif*/ c();\n#if A\n#endif\n",
+  ];
+  for (const src of kept) assert.equal(on(src), src.replace('#if A', '     ').replace(/#endif\n$/, '      \n'));
+  assert.equal(on('#if B\nit\'s "off\n#endif\na();\n').trim(), 'a();', 'and what does not count is not even text');
+  // What is there to help the grammar leaves texts as they are, and everything in its place.
+  const same = [
+    '[Case("sum(1, 2) = 3")] void M() { }',
+    'if (b) // was new List<int>(count)\n{ }',
+    '// use $@"{ and *(int*)p = 1\nvar a = \'"\'; var b = "async = (ref x) => x";',
+    'Go(/*(void*)*/p);',
+  ];
+  for (const src of same) assert.equal(mend(src), src);
+  const marks = 'var s = $"{a}"; var t = "}}}"; var u = $"{{{c}}}";';
+  assert.equal(mend(marks), 'var s = $"{a}"; var t = "}}}"; var u = $"(({c}))";');
+});
+
+test('c#: long lines and odd patterns take no time to speak of', async () => {
+  const of = (src) => [{ path: 'a.cs', dir: '', lang: 'csharp', cls: CLASS.code, src }];
+  const deep = (n) => `${'F(['.repeat(n)}1${'])'.repeat(n)}`;
+  const three = 'void F(int[] a) { } void F(string[] a) { } void F(A[] a) { }';
+  const all = {
+    marks: () => mend(`// ${'$@"{ '.repeat(20000)}\n`),
+    quotes: () => choose(`#if A\n#endif\n${'"" '.repeat(20000)}`, new Set()),
+    numbers: () => arrowsOf(of(`class A { int[] a = new[] { ${'1, '.repeat(20000)} }; }`), []),
+    lists: () => arrowsOf(of(`class A { ${three} void M() { ${deep(12)}; } }`), []),
+    glob: () => fitsPath(`${'**/'.repeat(30)}${'*a'.repeat(30)}.cs`)(`${'aaaa/'.repeat(30)}${'a'.repeat(80)}.txt`),
+  };
+  for (const [name, run] of Object.entries(all)) {
+    const started = process.cpuUsage();
+    await run();
+    const { user } = process.cpuUsage(started);
+    assert.ok(user < 4e6, `${name} takes ${user / 1e6} s`);
+  }
+});
+
 test('c#: classes of files, summaries, entry points', async () => {
   const kind = (p, src = 'class A { }\n') => Object.keys(CLASS).find((k) => CLASS[k] === classify(p, src, true));
   assert.equal(kind('src/Shop/Order.cs'), 'code');
@@ -554,8 +634,14 @@ test('c#: half a file is no reason to stop', async () => {
   const rnd = random(5);
   const sources = checked.filter((f) => f.lang === 'csharp');
   assert.ok(sources.length > 10);
-  for (const [file, src] of programs())
+  for (const [file, src] of programs('csharp'))
     if (file.endsWith('.cs')) sources.push({ path: file, dir: file.slice(0, file.lastIndexOf('/')), lang: 'csharp', cls: CLASS.code, src }); // prettier-ignore
+  // Names that belong to a method and to a field at once.
+  const twice =
+    'partial class A { partial void Go(); int Go; object GetEnumerator; void M() { foreach (var a in this) a.Go(); } }';
+  const open =
+    'class A { void M() { Read<(int a, )>(1); new Bag<(int a, , A b)>(1); x is > 1 ? : 2; } extension() { } extension(A';
+  for (const src of [twice, open]) await arrowsOf([{ path: 'a.cs', dir: '', lang: 'csharp', cls: CLASS.code, src }], []);
   const at = (src) => Math.floor(rnd() * src.length);
   const damaged = (src) => {
     const cut = at(src);
@@ -564,13 +650,13 @@ test('c#: half a file is no reason to stop', async () => {
     if (how < 0.6) return src.slice(0, cut) + src.slice(cut + 1 + Math.floor(rnd() * 20));
     return `${src.slice(0, cut)}${'(){};<>[],.?:=>"$'[Math.floor(rnd() * 17)]}${src.slice(cut)}`;
   };
-  for (let i = 0; i < 40; i++) await arrowsOf(sources.map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
+  for (let i = 0; i < rounds(40); i++) await arrowsOf(sources.map((f) => ({ ...f, src: rnd() < 0.5 ? damaged(f.src) : damaged(damaged(f.src)) })), []); // prettier-ignore
 });
 
 test('c#: arrows go where the compiler says', async () => {
-  const { is, wouldBe } = await compared();
+  const { is, wouldBe } = await compared('csharp');
   const lines = (a, b) => a.split('\n').filter((l) => !b.includes(`${l}\n`)); // prettier-ignore
   const [now, before] = [lines(wouldBe, is), lines(is, wouldBe)];
-  const hint = 'If this is better than before: node tools/accuracy/csharp-cases.js --marks';
+  const hint = 'If this is better than before: node tools/accuracy/cases.js csharp --marks';
   assert.equal(now.join('\n'), before.join('\n'), `The arrows of test/csharp/cases.txt have changed. ${hint}`);
 });

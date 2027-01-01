@@ -3,6 +3,7 @@
 // The rule throughout: a missing arrow is better than a wrong one.
 import { countErrors, parse } from '../parse.js';
 import { Branches, hideMacroWords, joinStatements, macrosDefinedIn, plainDefines, plainTemplates } from './preprocessor.js';
+import { codeOf, isComponent } from './component.js';
 import { World } from './resolve.js';
 import { FAMILY } from './walk.js';
 import { walkC } from './c.js';
@@ -10,7 +11,7 @@ import { walkPython } from './python.js';
 import { walkJavascript } from './javascript.js';
 import { walkRust } from './rust.js';
 import { walkJava } from './java.js';
-import { walkBash } from './bash.js';
+import { parseShell, walkBash } from './bash.js';
 
 const WALK = {
   __proto__: null,
@@ -73,7 +74,15 @@ export function analyseGeneric(table) {
   for (const f of files) {
     const ctx = new Ctx(table, world, f);
     const family = FAMILY[f.lang];
-    table.guard(f, () => WALK[family](family === 'c' ? parseC(f, world, ctx) : parse(f.lang, f.src), ctx));
+    table.guard(f, () => {
+      if (family === 'c') WALK[family](parseC(f, world, ctx), ctx);
+      else if (family === 'sh') WALK[family](parseShell(f), ctx);
+      else {
+        if (isComponent(f)) ctx.code = codeOf(f);
+        WALK[family](parse(f.dialect || f.lang, ctx.code), ctx);
+      }
+      for (const [s, written, name] of f.aliases || []) ctx.want({ s, e: s + written.length }, undefined, name);
+    });
   }
   world.link();
 }
@@ -90,7 +99,7 @@ function isForTools(node, x) {
 
 class Ctx {
   constructor(table, world, f) {
-    Object.assign(this, { table, world, f, from: -1, cls: null, scope: new Scope(null), space: null });
+    Object.assign(this, { table, world, f, code: f.src, from: -1, cls: null, scope: new Scope(null), space: null });
     f.top = new Map(); // name -> symbol id at file level
     f.types = new Map(); // the same for types only: in C, `struct ring` and a function `ring` may both exist
     f.defs = new Map(); // in C: name -> all its definitions, in the order of the file
@@ -101,11 +110,21 @@ class Ctx {
     f.unclear = new Set(); // 'Type.method' written several times, for several traits
     f.rare = new Set(); // Rust: definitions that only a tool sees, #[cfg(miri)]
     f.impls = new Map(); // Rust: 'Type.method' -> [{ id, type, s, e }] the impl blocks that have one
+    f.gives = new Map(); // Java: id of a method -> what it returns
+    f.privates = new Set(); // Java: 'Type.field' that no class inherits
+    f.forPackage = new Set(); // Java: classes that only their package sees
+    f.forms = new Map(); // Java: enum or record -> what each of them is by itself
+    f.baseIn = new Map(); // Java: name of a base -> the classes around those that extend it
     f.objects = new Set(); // Java: constants that no `case` can name, for they are neither numbers nor text
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
+    f.byThisOnly = new Set(); // types whose members nothing reaches but `this`, a template, or what imports them
+    f.parts = new Map(); // export default { go: run }: go -> run
     f.members = new Map(); // type name -> Map(member -> symbol id)
+    f.ofClasses = new Set(); // ids of static methods
+    f.statics = new Map(); // Type.member -> symbol id, where the type has a member of its objects by that name too
     f.fieldTypes = new Map(); // "Type.field", or ".variable" -> its type, in the form of World.typeOf
+    f.assigned = new Set(); // those of them that are known from `this.field = value` alone
     f.returns = new Map(); // "Type.method", or ".function" -> what it returns
     f.spaces = []; // modules and namespaces written inside the file: { name, top, up }
     f.bind = new Map(); // imported name -> { spec, name }  (name null = the module itself)
@@ -117,7 +136,7 @@ class Ctx {
     f.friends = []; // C++: functions that a class defines as its friends: { id, name, cls }
   }
   text(n) {
-    return n ? this.f.src.slice(n.s, n.e) : '';
+    return n ? this.code.slice(n.s, n.e) : '';
   }
   def(name, kind, node, nameNode, owner = null) {
     const { top } = this.f;
@@ -150,6 +169,12 @@ class Ctx {
     fn();
     this.space = this.space.up;
   }
+  /** `id` belongs to the class itself, and its objects have another member of that name. */
+  apart(owner, name, id) {
+    this.f.statics.set(`${owner}.${name}`, id);
+    const m = this.f.members.get(owner);
+    if (m.get(name) === id) m.delete(name);
+  }
   member(owner, name, id) {
     if (!this.f.members.has(owner)) this.f.members.set(owner, new Map());
     const m = this.f.members.get(owner);
@@ -157,14 +182,16 @@ class Ctx {
   }
   /** q: undefined for a bare name, {type}, {ns}, {any: true} for a member access,
    * {types} for a name that one of several classes may own, {tag: true} for a type. */
-  want(node, q, name = this.text(node), args = undefined) {
-    this.f.wants.push({ node, name, q, from: this.from, args, space: this.space });
+  want(node, q, name = this.text(node), args = undefined, given = undefined) {
+    this.f.wants.push({ node, name, q, from: this.from, args, space: this.space, types: given });
   }
   /** Remember how many arguments a method or function takes, to tell overloads apart. */
   overload(owner, name, id, least, most) {
     const key = `${owner || ''}.${name}`;
     if (!this.f.overloads.has(key)) this.f.overloads.set(key, []);
-    this.f.overloads.get(key).push({ id, least, most });
+    const one = { id, least, most };
+    this.f.overloads.get(key).push(one);
+    return one;
   }
   within(sym, fn) {
     const o = this.from;

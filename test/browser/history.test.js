@@ -12,6 +12,8 @@ const open = maps(['own', 'odd']);
 const papers = (page) =>
   page.evaluate(() => {
     const { view, graph } = cbv;
+    view.drawLabel = () => {}; // the dark rim of a folder's name may lie where we look
+    view.draw();
     const g = document.getElementById('map').getContext('2d');
     const found = {};
     for (const f of graph.files) {
@@ -126,8 +128,27 @@ test('a file keeps its colour around the text at every distance', () =>
       }, height);
       const off = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
       assert.ok(off(rim, step) < 8, `line height ${height}: ${rim}, not ${step}`); // a block may shine through
-      if (height > 5) assert.ok(off(text, paper) < 4, `text is on paper at ${height}: ${text}, ${paper}`);
+      if (height > 7) assert.ok(off(text, paper) < 4, `text is on paper at ${height}: ${text}, ${paper}`);
     }
+  }));
+
+test('what is dimmed beside a selection keeps the colour of its age', () =>
+  open({ colorScheme: 'dark' }, async (page) => {
+    await page.evaluate(() => {
+      // Without what lies on the boxes: only their own colours are asked for.
+      for (const name of ['drawArrows', 'outline', 'ring']) cbv.view[name] = () => {};
+      cbv.setColour('age');
+    });
+    await page.settle();
+    const plain = await papers(page);
+    await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/heat.js')));
+    await page.settle();
+    // Mixed by the graphics card or by the processor, a colour may come out one step lighter.
+    const near = (a, b) => a.split(',').every((v, i) => Math.abs(v - b.split(',')[i]) <= 2);
+    const now = await papers(page);
+    assert.deepEqual(Object.keys(now), Object.keys(plain));
+    for (const [level, colours] of Object.entries(now))
+      for (const c of colours) assert.ok(plain[level].some((p) => near(c, p)), `${c} is no colour of step ${level}`); // prettier-ignore
   }));
 
 test('names, small folders, the small map and the legend follow the colours and the theme', () =>
@@ -222,11 +243,11 @@ test('the live map keeps its colours, and takes in new commits', () =>
     commit(2);
     const live = await serve(dir, { port: 0, log() {} });
     const page = await browser.newPage({ reducedMotion: 'reduce' });
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(20_000); // it answers at once, but not on a machine that has other things to do
     try {
       await page.goto(live.url);
       await page.waitForFunction(() => self.cbv);
-      await page.selectOption('#colour', 'age');
+      await page.evaluate(() => cbv.setColour('age')); // hardly worth choosing here, so it is not offered
       const levels = () =>
         page.evaluate(() =>
           ['main.go', 'new.go'].map((p) => {

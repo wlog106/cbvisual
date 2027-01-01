@@ -30,6 +30,52 @@ const faults = (page) =>
     return { labels: placed.length, faults: [...new Set(out)] };
   });
 
+test('no two names in a folder are cut to the same rest, and none to nothing', () =>
+  open({ repo: 'own' }, async (page) => {
+    // Many files with long names that begin and end alike, in a small folder.
+    const cut = () =>
+      page.evaluate(() => {
+        const textOf = (l) => (l.kind === 'centre' ? l.fit.lines.join('') : l.text);
+        const seen = new Map();
+        const bad = [];
+        for (const l of cbv.view.labels) {
+          const text = textOf(l);
+          if (l.kind === 'name' || !text.includes('…')) continue;
+          if (text.replaceAll('…', '').length < 2) bad.push(`${l.node.name}: ${text}`);
+          const key = `${l.node.parent?.path} ${text}`;
+          if (seen.has(key)) bad.push(`${l.node.name} and ${seen.get(key)}: ${text}`);
+          seen.set(key, l.node.name);
+        }
+        return { bad, count: seen.size };
+      });
+    await page.evaluate(() => {
+      const words = ['Before', 'After', 'Around', 'Within'];
+      cbv.graph.files.forEach((f, i) => {
+        if (f.path.startsWith('src/lang/')) f.names = [`${words[i % 4]}TheVeryLongNameThatAllOfThemShare${i}.js`];
+        if (f.path.startsWith('src/lang/')) [f.name] = f.names;
+      });
+    });
+    let count = 0;
+    for (const width of [1440, 1100, 900])
+      for (const k of [1, 0.6, 1.5]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((by) => {
+          cbv.select(null);
+          cbv.view.cam.set(cbv.view.cam.fit(cbv.root));
+          cbv.zoom(by);
+        }, k);
+        await page.settle();
+        for (const name of [null, 'src/lang/walk.js', 'viewer/dom.js']) {
+          await page.evaluate((n) => cbv.select(n && cbv.graph.files.find((f) => f.path === n)), name);
+          await page.settle();
+          const seen = await cut();
+          assert.deepEqual(seen.bad, [], `${width}, ${k}, ${name}`);
+          count += seen.count;
+        }
+      }
+    assert.ok(count > 10, `only ${count} names were cut`);
+  }));
+
 for (const repo of ['own', 'big']) {
   test(`${repo}: labels never collide, from the whole map down to one function`, () =>
     open({ repo }, async (page) => {
@@ -122,4 +168,59 @@ test('everything on the map has a colour from the theme', () =>
       return [...wrong];
     });
     assert.deepEqual(bad, []);
+  }));
+
+test('while zooming in, no name shrinks much, and none is cut at both ends', () =>
+  open({}, async (page) => {
+    const { bad, seen } = await page.evaluate(() => {
+      const { view } = cbv;
+      const { cam } = view;
+      const read = (l) =>
+        l.kind === 'centre' ? { size: l.fit.size, text: l.fit.lines.join('') } : { size: l.size, text: l.text };
+      const out = { bad: [], seen: 0 };
+      for (const n of [...cbv.root.regions].sort((a, b) => b.weight - a.weight).slice(0, 4)) {
+        cam.set(cam.fit(cbv.root));
+        const r = cam.rect(n);
+        let before = new Map();
+        for (let i = 0; i < 24; i++) {
+          view.draw();
+          const now = new Map(view.labels.map((l) => [l.node, read(l)]));
+          for (const [node, { size, text }] of now) {
+            const was = before.get(node);
+            if (/^….*…$/.test(text)) out.bad.push(`${node.name} is written ${text}`);
+            if (was && size < was.size * 0.79) out.bad.push(`${node.name} shrinks from ${was.size} to ${size}`);
+            out.seen++;
+          }
+          before = now;
+          cam.zoomAt(r.x + r.w / 2, r.y + r.h / 2, 1.12);
+        }
+      }
+      return out;
+    });
+    assert.ok(seen > 1000, `${seen} names`);
+    assert.deepEqual(bad, []);
+  }));
+
+test('choosing what most of a large project uses, and asking what nothing names, does not take long', () =>
+  open({ repo: 'big' }, async (page) => {
+    const times = await page.evaluate(() => {
+      const time = (name, fn) => {
+        const t = performance.now();
+        fn();
+        return [name, Math.round(performance.now() - t)];
+      };
+      const top = cbv.graph.syms.reduce((a, b) => (b.weight > a.weight ? b : a));
+      return [
+        time('most used symbol', () => (cbv.select(top), cbv.view.draw())),
+        time('its file', () => (cbv.select(top.file), cbv.view.draw())),
+        time('a folder', () => (cbv.select(cbv.root.kids[0]), cbv.view.draw())),
+        time('nothing', () => (cbv.select(null), cbv.view.draw())),
+        time('nameless', () => cbv.panel.nameless()),
+        time('search', () => {
+          cbv.finder.input.value = 'return';
+          cbv.finder.update();
+        }),
+      ];
+    });
+    for (const [name, ms] of times) assert.ok(ms < 1500, `${name}: ${ms} ms`);
   }));

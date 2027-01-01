@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
-import { SIZES, maps } from './helpers.js';
+import { SIZES, centreOf, maps } from './helpers.js';
 
 const open = maps();
 const AXE = fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
@@ -62,9 +62,9 @@ const boxes = (page) =>
       const r = e.getBoundingClientRect();
       return { name: e.id || e.innerText || e.className, x: r.x, y: r.y, r: r.right, b: r.bottom };
     };
-    const seen = (e) => e.getClientRects().length > 0;
+    const seen = (e) => e.checkVisibility({ visibilityProperty: true });
     return {
-      controls: ['bar', 'find', 'info', 'layers', 'legend', 'zoom', 'mini']
+      controls: ['bar', 'find', 'info', 'layers', 'legend', 'meaning', 'zoom', 'mini']
         .map((id) => document.getElementById(id))
         .filter(seen)
         .map(rect),
@@ -112,6 +112,24 @@ for (const [size, [width, height]] of Object.entries(SIZES)) {
     }));
 }
 
+test('back from the code, the whole map is above the legend', () =>
+  open({}, async (page) => {
+    await page.evaluate(() => cbv.setColour('age'));
+    const bottom = () => page.evaluate(() => cbv.view.cam.sy(cbv.root.y + cbv.root.h));
+    await page.settle();
+    const at = await bottom();
+    await page.evaluate(() => cbv.go(cbv.graph.syms.find((s) => s.name === 'fitName')));
+    await page.settle();
+    await page.evaluate(() => {
+      cbv.setColour('area');
+      cbv.home();
+      cbv.setColour('age');
+    });
+    await page.settle();
+    assert.equal(Math.round(await bottom()), Math.round(at));
+    assert.ok(at < (await page.locator('#legend').boundingBox()).y);
+  }));
+
 test('the switches keep clear of the zoom buttons at every width, also with one more for changes', () =>
   open({}, async (page) => {
     await page.evaluate(() => {
@@ -155,3 +173,144 @@ for (const colorScheme of ['light', 'dark']) {
       assert.deepEqual(await audit(), [], 'list of keys');
     }));
 }
+
+const KEY = {
+  use: 'uses',
+  lesser: 'the weaker of two directions',
+  out: 'it uses',
+  in: 'uses it',
+  'kin out': 'it extends',
+  'kin in': 'extends it',
+};
+/** The rows of the key, and what they should be by the colours and dashes that are really drawn. */
+const keyOf = async (page) => {
+  await page.settle();
+  await page.waitForTimeout(160);
+  return page.evaluate((words) => {
+    const { view } = cbv;
+    const { theme } = view;
+    const box = document.getElementById('meaning');
+    const rows = box.checkVisibility() ? [...box.children].map((e) => e.innerText.trim()) : [];
+    const should = new Set();
+    for (const a of view.arrows) {
+      const own = a.color === theme.out ? 'out' : a.color === theme.in ? 'in' : 'use';
+      if (cbv.pair) should.add(a.dashed ? 'implemented by' : 'uses');
+      else should.add(words[!a.dashed ? own : own === 'use' ? 'lesser' : `kin ${own}`]);
+    }
+    const frames = [...box.querySelectorAll('.frame')].map((e) => e.style.color);
+    return { rows: rows.sort(), should: [...should].sort(), frames: frames.length, isAbove: box.classList.contains('above') };
+  }, KEY);
+};
+
+for (const size of ['desktop', 'laptop'])
+  test(`${size}: the key says what the arrows on the map stand for, and nothing else`, () =>
+    open({ size, colorScheme: size === 'laptop' ? 'dark' : 'light' }, async (page) => {
+      const seen = new Set();
+      const check = async (what) => {
+        const { rows, should, frames } = await keyOf(page);
+        assert.deepEqual(rows, should, what);
+        for (const r of rows) seen.add(r);
+        return frames;
+      };
+      const pick = (path) => page.evaluate((p) => cbv.select(cbv.graph.files.find((f) => f.path === p)), path);
+      await check('the whole map');
+      await pick('viewer/calls.js');
+      assert.ok((await check('a file')) >= 3, 'its own frame, and those at the other ends');
+      await page.evaluate(() => cbv.select(cbv.graph.syms.find((s) => s.name === 'NamesInC')));
+      await check('a class that extends another and is extended');
+      await page.evaluate(() => cbv.go(cbv.findFolder('src')));
+      await check('inside a folder');
+      await page.evaluate(() => cbv.home());
+      await page.evaluate(() => cbv.select(null));
+      await page.evaluate(() => cbv.showArrow(...cbv.root.areaLinks[0]));
+      await check('an arrow');
+      await page.evaluate(() =>
+        cbv.trace(
+          cbv.findFolder('viewer'),
+          cbv.graph.files.find((f) => f.path === 'viewer/theme.js'),
+        ),
+      );
+      await check('a path');
+      await page.evaluate(() => {
+        cbv.home();
+        cbv.select(null);
+        cbv.view.arrowCount = 40;
+        cbv.view.redraw();
+      });
+      await check('many arrows');
+      await page.evaluate(() => (cbv.view.arrowCount = 0));
+      await page.evaluate(() => cbv.view.redraw());
+      await check('none');
+      const spot = await centreOf(page, `graph.files.find((f) => f.path === 'viewer/heat.js')`);
+      await page.mouse.move(...spot);
+      await page.waitForTimeout(200);
+      await check('what the pointer rests on');
+      for (const text of ['uses', 'it uses', 'uses it', 'it extends']) assert.ok(seen.has(text), `${text} was never needed`);
+      await page.evaluate(() => cbv.setColour('age'));
+      await pick('viewer/heat.js');
+      await check('with colours by history');
+      const covers = await page.evaluate(() => {
+        const r = (id) => document.getElementById(id).getBoundingClientRect();
+        const k = r('meaning');
+        const over = (b) => k.left < b.right && b.left < k.right && k.top < b.bottom && b.top < k.bottom;
+        return ['layers', 'legend', 'zoom', 'info', 'mini'].filter((id) => over(r(id)));
+      });
+      assert.deepEqual(covers, []);
+    }));
+
+test('p saves what is on the map as a picture, with a line that says what it is, and leaves the page as it was', () =>
+  open({ colorScheme: 'dark' }, async (page) => {
+    await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/calls.js')));
+    await page.settle();
+    const state = () => page.evaluate(() => [cbv.map.width, cbv.view.dpr, cbv.view.canvas === cbv.map, cbv.view.arrows.length]);
+    const before = await state();
+    for (const how of [() => page.keyboard.press('p'), () => page.click('#picture')]) {
+      const [file] = await Promise.all([page.waitForEvent('download'), how()]);
+      assert.match(file.suggestedFilename(), /^cbvisual.*\.png$/);
+      const bytes = fs.readFileSync(await file.path());
+      assert.equal(bytes.toString('latin1', 1, 4), 'PNG');
+      const [width, height] = [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+      const [w, h] = await page.evaluate(() => [Math.round(cbv.view.cam.w - cbv.covered), Math.round(cbv.view.cam.h)]);
+      assert.deepEqual([width, height], [w * 2, (h + 40) * 2]);
+    }
+    await page.settle();
+    assert.deepEqual(await state(), before);
+  }));
+
+test('on a narrow window the picture says what the colours mean in a line of its own', () =>
+  open({ size: 'phone', hasTouch: true }, async (page) => {
+    await page.evaluate(() => cbv.setColour('age'));
+    await page.settle();
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.evaluate(() => document.getElementById('picture').click()),
+    ]);
+    const height = fs.readFileSync(await file.path()).readUInt32BE(20);
+    const [h, scale] = await page.evaluate(() => [Math.round(cbv.view.cam.h), Math.max(2, cbv.view.dpr)]);
+    assert.equal(height, (h + 80) * scale);
+  }));
+
+test('the whole map stays whole when a kind of file is switched on, also among neighbours', () =>
+  open({}, async (page) => {
+    const isWhole = () =>
+      page.evaluate(() => {
+        const { cam } = cbv.view;
+        return cam.get().every((v, i) => Math.abs(v - cam.fit(cbv.root)[i]) < 1e-6 * Math.max(1, Math.abs(v)));
+      });
+    for (const only of [false, true]) {
+      if (only) await page.evaluate(() => cbv.isolate(cbv.nodeAt('src/scan.js')));
+      await page.evaluate(() => cbv.view.cam.set(cbv.view.cam.fit(cbv.root)));
+      const before = await page.evaluate(() => cbv.root.count);
+      await page.evaluate(() => cbv.setClass(1, !cbv.shown[1]));
+      assert.notEqual(await page.evaluate(() => cbv.root.count), before);
+      assert.ok(await isWhole(), only ? 'among neighbours' : 'the whole repository');
+    }
+  }));
+
+test('the overview names folders in a circle and, when asked, what nothing names', () =>
+  open({}, async (page) => {
+    const ask = page.getByText('Find functions that nothing names');
+    await ask.click();
+    assert.equal(await ask.count(), 0);
+    assert.match(await page.innerText('#card'), /Named nowhere else|Every function is named somewhere/);
+  }));

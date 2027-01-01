@@ -131,7 +131,7 @@ export class Camera {
   fly(to) {
     const [x, y, k] = this.get();
     const path = zoomPath([x, y, this.w / k], [to[0], to[1], this.w / to[2]]);
-    this.trip = { to, path, start: null, ms: Math.min(1500, 320 + path.length * 260) };
+    this.trip = { to, path, start: null, ms: Math.min(900, 280 + path.length * 170) };
   }
   land() {
     if (this.trip) this.set(this.trip.to);

@@ -61,7 +61,7 @@ const strays = (page) =>
       place: cbv.place,
       ...Object.fromEntries((view.trail || []).map((s, i) => [`step ${i}`, s.node])),
       ...Object.fromEntries((view.changes || []).map((f, i) => [`change ${i}`, f])),
-      ...(finder.list.hidden ? {} : Object.fromEntries(finder.hits.map((x, i) => [`hit ${i}`, x.node]))),
+      ...(finder.list.hidden ? {} : Object.fromEntries(finder.hits.filter((x) => x.node).map((x, i) => [`hit ${i}`, x.node]))),
     };
     return Object.keys(held).filter((k) => !known(held[k]));
   });
@@ -87,8 +87,8 @@ test('whatever is done in whatever order, while the code changes, nothing of an 
         cbv.finder.update();
       },
       leave: () => cbv.finder.leave(),
-      back: () => cbv.back(),
-      forward: () => cbv.forward(),
+      back: () => cbv.journey.back(),
+      forward: () => cbv.journey.forward(),
       home: () => cbv.home(),
     };
     for (let i = 0; i < 90; i++) {
@@ -453,7 +453,7 @@ test('the numbers in the panel are those of the model', () =>
           const count = title.querySelector('small:not(.unit)');
           if (count) got[title.firstChild.textContent] = Number(count.textContent.replace(/,/g, ''));
         }
-        const off = [...document.querySelectorAll('#card > .sub')]
+        const off = [...document.querySelectorAll('#card > :is(.sub, .more)')]
           .map((e) => /^([\d,]+) more in/.exec(e.textContent))
           .filter(Boolean);
         return [got['Used by'] || 0, got.Uses || 0, off.reduce((t, m) => t + Number(m[1]), 0)].join();
@@ -462,8 +462,9 @@ test('the numbers in the panel are those of the model', () =>
         if (!on(i)) return;
         const other = refs.filter((r) => r.uf !== r.tf);
         const users = new Set(other.filter((r) => r.tf === i).map((r) => r.uf));
-        const used = new Set(other.filter((r) => r.uf === i && on(r.tf)).map((r) => r.tf));
-        const want = [[...users].filter(on).length, used.size, [...users].filter((u) => !on(u)).length].join();
+        const used = new Set(other.filter((r) => r.uf === i).map((r) => r.tf));
+        const off = [...users, ...used].filter((u) => !on(u)).length;
+        const want = [[...users].filter(on).length, [...used].filter(on).length, off].join();
         const got = read(cbv.graph.files[i]);
         if (got !== want) out.push([f.p, got, want]);
       });
@@ -473,9 +474,9 @@ test('the numbers in the panel are those of the model', () =>
         model.syms.p.forEach((p, j) => p === i && own.add(j));
         const key = (s, f) => (s >= 0 ? s : `file ${f}`);
         const users = new Map(refs.filter((r) => own.has(r.ts) && !own.has(r.us)).map((r) => [key(r.us, r.uf), r.uf]));
-        const used = new Set(refs.filter((r) => own.has(r.us) && !own.has(r.ts) && on(r.tf)).map((r) => key(r.ts, r.tf)));
-        const seen = [...users.values()].filter(on).length;
-        const want = [seen, used.size, users.size - seen].join();
+        const used = new Map(refs.filter((r) => own.has(r.us) && !own.has(r.ts)).map((r) => [key(r.ts, r.tf), r.tf]));
+        const [seen, met] = [users, used].map((m) => [...m.values()].filter(on).length);
+        const want = [seen, met, users.size - seen + used.size - met].join();
         const got = read(cbv.graph.syms[i]);
         if (got !== want) out.push([name, got, want]);
       });
