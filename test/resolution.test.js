@@ -1301,6 +1301,101 @@ test('java: of methods with one name and as many parameters, the one whose types
     },
   ));
 
+test('ts: export * gives on what a file exports, and not what it imports or keeps', () =>
+  check(
+    {
+      'external.ts': 'export class Client {}\n',
+      'client.ts': "import { Client } from './external';\nexport class Nats {}\nfunction own() {}\nnew Client(); own();\n",
+      'marks.ts': 'function Client() {}\nexport { Client };\nexport const own = () => 1, { two } = x;\n',
+      'index.ts': "export * from './client';\nexport * from './marks';\n",
+      'use.ts': "import { Client, own, two, Nats } from './index';\nClient();\nown();\ntwo();\nNats;\n",
+    },
+    {
+      'use.ts:2 Client': 'marks.ts:1',
+      'use.ts:3 own': 'marks.ts:3',
+      'use.ts:4 two': 'marks.ts:3',
+      'use.ts:5 Nats': 'client.ts:2',
+    },
+  ));
+
+test('ts: in static places `this` and `super` are the class', () =>
+  check(
+    {
+      'a.ts': text`
+class X { go() {} }
+class Y { go() {} }
+class Base { static create(): X { return null!; } }
+class A extends Base {
+  static load(): X { return null!; }
+  load(): Y { return null!; }
+  static shared = this.load();
+  static { this.load(); }
+  static again = () => this.load();
+  once = this.load();
+}
+class Kid extends A {
+  create(): Y { return null!; }
+  static load(): X { return super.load(); }
+}
+A.load().go();
+new A().load().go();
+Kid.create().go();
+`,
+    },
+    {
+      'a.ts:7 load': 'a.ts:5',
+      'a.ts:8 load': 'a.ts:5',
+      'a.ts:9 load': 'a.ts:5',
+      'a.ts:10 load': 'a.ts:6',
+      'a.ts:14 load': 'a.ts:5',
+      'a.ts:16 go': 'a.ts:1',
+      'a.ts:17 go': 'a.ts:2',
+      'a.ts:18 create': 'a.ts:3',
+    },
+  ));
+
+test('js: a whole script in { }', () =>
+  check(
+    {
+      'a.js': text`
+{
+  const speed = 1;
+  class Player { play() { start(); } }
+  function start() { return speed; }
+  var made = new Player();
+  exports.start = start;
+}
+made.play();
+`,
+      'b.js': "require('./a').start();\n",
+    },
+    { 'a.js:3 start': 'a.js:4', 'a.js:5 Player': 'a.js:3', 'a.js:8 made': 'a.js:5', 'b.js:1 start': 'a.js:4' },
+  ));
+
+test('sh: text for others holds no functions, and none is lost behind another', () =>
+  check(
+    {
+      'a.zsh': [
+        'deploy() { echo; }',
+        'ssh host "',
+        'deploy() {',
+        '  helper',
+        '}',
+        '"',
+        'cat <<END',
+        'deploy() {',
+        '}',
+        'END',
+        'deploy',
+        'x=($' + '{(f)"$(foo)"})',
+      ].join('\n'),
+      'b.sh': "function a {\n  list | awk '{ print $1 }' | sort\n}\nfunction b {\n  x || y\n}\nb\n",
+      'lib.zsh': 'helper() { :; }\n',
+      'c.plugin.zsh': '0="$' + '{$' + '{(M)0:#/*}:-$PWD/$0}"\nsource "$' + '{0:A:h}/lib.zsh"\nhelper\n',
+    },
+    { 'a.zsh:11 deploy': 'a.zsh:1', 'b.sh:7 b': 'b.sh:4', 'c.plugin.zsh:3 helper': 'lib.zsh:1' },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

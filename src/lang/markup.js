@@ -8,7 +8,8 @@ export const blank = (s) => s.replace(/[^\n\r]/g, ' ');
 function pastPattern(src, i) {
   let before = i - 1;
   while (before > -1 && /\s/.test(src[before])) before--;
-  if (before > -1 && !'({[,=:?!&|;'.includes(src[before])) return i;
+  const isArrow = src[before] === '>' && src[before - 1] === '=';
+  if (before > -1 && !isArrow && !'({[,=:?!&|;'.includes(src[before])) return i;
   if (/^\/(if|each|await|key|snippet)\s*\}/.test(src.slice(i, i + 20))) return i; // the end of a block of Svelte
   let inSet = false;
   for (let j = i + 1; j < src.length && src[j] !== '\n'; j++) {

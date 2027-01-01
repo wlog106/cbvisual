@@ -181,6 +181,7 @@ function markdown(src) {
     .replace(/<h([1-6])\b[\s\S]*?<\/h\1>/gi, '\n\n')
     .replace(/<\/p>/gi, '$&\n\n')
     .replace(/```[\s\S]*?(```|$)/g, '')
+    .replace(/^::: *(warning|danger|caution|attention)[\s\S]*?(^:::[ \t]*$|$(?![\s\S]))/gim, '\n')
     .replace(/^:::.*$/gm, '\n') // ::: tip
     .replace(/^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm, ''); // [logo]: https://x
   for (const p of text.split(/\n\s*\n/)) {

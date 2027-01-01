@@ -186,14 +186,16 @@ const TOOLING = new RegExp(
     '(^|/)\\.[^/]+/',
     '(^|/)docs?/(.*/)?conf\\.py$',
     '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
-    // In a src/ they belong to the program: src/release.config.ts
-    '^(?!(.*/)?src/)(.*/)?[\\w-]+\\.config(\\.[\\w-]+)?\\.[cm]?[jt]s$',
-    '(^|/)(vitest|jest|wdio|karma|protractor)\\.(conf|setup|workspace)\\.[cm]?[jt]s$',
+    // In a src/ they may be about such things: src/release.config.ts
+    '^(?!(.*/)?src/)(.*/)?(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rspack|rollup|rolldown|esbuild|tsup|tsdown|uno|unocss|windi|typedoc|vue|craco|wdio|postcss|svgo|tailwind|playwright|cypress|karma|protractor|metro|next|nuxt|svelte|astro|docusaurus|release|knip|drizzle|histoire|vitepress|orval|forge|electron-builder|turbo|syncpack|size-limit|changelog)(\\.[\\w-]+)?\\.(conf(ig)?|setup|workspace)(\\.[\\w-]+)?\\.[cm]?[jt]s$',
     '(^|/)webpack\\.(dev|prod|common|base|development|production)\\.[cm]?[jt]s$',
     '(^|/)(gulpfile|gruntfile)(\\.babel)?\\.[cm]?[jt]s$',
   ].join('|'),
   'i',
 );
+
+/** Settings of a tool that is not named above: beside a package.json, or at the top. */
+const OF_A_TOOL = /^(?:(.*)\/)?[\w-]+\.config(\.[\w-]+)?\.[cm]?[jt]s$/;
 
 /** Only the comments a file opens with count: code may well talk about generated files. */
 function saysGenerated(src) {
@@ -225,7 +227,8 @@ export function classify(p, src, isCode, { homes, borrowed } = homesOf([])) {
   // com/google/thirdparty is a name that a Java package has
   if (isForeign || (VENDOR.test(p) && !p.endsWith('.java'))) return CLASS.vendor;
   if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test; // also what was generated for them
-  if (isCode && TOOLING.test(p)) return CLASS.docs;
+  const tool = OF_A_TOOL.exec(p);
+  if (isCode && (TOOLING.test(p) || (tool && (!tool[1] || homes.has(tool[1]))))) return CLASS.docs;
   if (GENERATED_NAME.test(p) || (!PROSE.test(p) && saysGenerated(src))) return CLASS.generated;
   return isCode ? CLASS.code : CLASS.docs;
 }

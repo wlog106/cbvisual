@@ -79,7 +79,7 @@ export function namelessIn(graph, root) {
       !s.bases.length &&
       !STARTS.test(s.name) &&
       !AWAITED.test(s.name) &&
-      !(HOOK.test(s.name) && /\.(vue|[jt]sx?)$/.test(file.path)) &&
+      !(HOOK.test(s.name) && file.path.endsWith('.vue')) &&
       PLAIN.test(s.name) &&
       !isMarked(s) &&
       !isAsked(s)

@@ -39,7 +39,8 @@ test('files are put in the right class', () => {
     'src/app.config.ts': CLASS.code,
     'src/release.ts': CLASS.code,
     'ecosystem.config.js': CLASS.docs,
-    'packages/a/i18next.config.ts': CLASS.docs,
+    'app/config/database.config.ts': CLASS.code,
+    'web/playwright.api.config.ts': CLASS.docs,
     'config.js': CLASS.code,
     'src/app/release/release.config.ts': CLASS.code,
     'web/vite.config.build.ts': CLASS.docs,
@@ -92,6 +93,7 @@ test('files are put in the right class', () => {
   };
   for (const [p, cls] of Object.entries(cases)) assert.equal(classify(p, 'x', true), cls, p);
   assert.equal(classify('web/vendor/jq.js', 'x', true, homesOf(['web/package.json'])), CLASS.vendor, 'beside a package.json');
+  assert.equal(classify('packages/a/i18next.config.ts', 'x', true, homesOf(['packages/a/package.json'])), CLASS.docs);
   const own = homesOf(['src/app/vendor/onboarding/license-upload.tsx', 'lib/vendor/fast/LICENSE-MIT.txt']);
   assert.equal(classify('src/app/vendor/list.tsx', 'x', true, own), CLASS.code, 'code about licences is no licence');
   assert.equal(classify('lib/vendor/fast/a.c', 'x', true, own), CLASS.vendor);
@@ -192,6 +194,10 @@ test('summaries are what the author wrote about the thing, and nothing else', ()
   assert.equal(
     about('d.md', 'https://x.org/a/picture.png\n\nMore tools for the library [`axum`].\n'),
     'More tools for the library axum.',
+  );
+  assert.equal(
+    about('e.md', '::: warning\nThis is switched off for now.\n:::\n\nRepairs what is broken in files.\n'),
+    'Repairs what is broken in files.',
   );
   assert.equal(about('b.md', '::: tip\nRead this page before the others.\n:::\n'), 'Read this page before the others.');
   assert.equal(about('env.d.ts', '/// <reference types="vite/client" />\ndeclare const a: string;\n', 'typescript'), '');

@@ -163,18 +163,20 @@ export class World extends NamesInC {
     return id;
   }
 
-  exported1(file, name, seen) {
-    const key = `${file?.id} ${name}`;
+  /** `isStar`: through `export *`, which gives on what the file exports, and not what it imports or keeps. */
+  exported1(file, name, seen, isStar = false) {
+    const key = `${file?.id} ${isStar ? '* ' : ''}${name}`;
     if (!file?.top || seen.has(key)) return null; // files may well re-export each other in circles
     seen.add(key);
     if (name === 'default' && isComponent(file)) return ~file.id; // Card.vue is what `import Card` means
-    const own = file.top.get(name);
+    const isOut = !isStar || !file.out || file.out.has(name);
+    const own = isOut ? file.top.get(name) : undefined;
     if (own !== undefined) return own;
-    const b = file.bind.get(name);
+    const b = isOut ? file.bind.get(name) : undefined;
     if (b?.file && b.file !== file) return b.name ? this.exported1(b.file, b.name, seen) : ~b.file.id;
     for (const s of file.star) {
       if (!s.file || s.file === file || s.reexport === false) continue;
-      const r = this.exported1(s.file, name, seen);
+      const r = this.exported1(s.file, name, seen, true);
       if (r !== null) return r;
     }
     // x.js with its types next to it in x.d.ts
@@ -353,7 +355,13 @@ export class World extends NamesInC {
   ofClass(id) {
     if (!found(id)) return id;
     const { file, recv, name } = this.table.syms[id];
-    return file.statics?.get(`${recv}.${name}`) ?? id;
+    const twin = file.statics?.get(`${recv}.${name}`);
+    if (twin !== undefined || file.ofClasses?.has(id) || !recv) return twin ?? id;
+    for (const b of above(file, recv)) {
+      const up = this.ofClass(this.memberOf(file, b, name));
+      if (found(up) && this.table.syms[up].file.ofClasses?.has(up)) return up; // static in a base, and not here
+    }
+    return id;
   }
   inPathOfRust(f, { name, q }) {
     if (/^(std|core|alloc)(::|$)/.test(q.ns)) return null;
@@ -477,19 +485,28 @@ export class World extends NamesInC {
   }
 
   /** What a class, or one it builds on, declares about a member: `table` is fieldTypes or returns. */
-  declared(f, owner, name, table, depth = 0, seen = new Set()) {
+  declared(
+    f,
+    owner,
+    name,
+    table,
+    depth = 0,
+    seen = new Set(),
+    isStatic = this.isClass(owner?.var && this.typeNamed(f, owner.var)),
+  ) {
     const at = depth < 8 ? this.typeOf(f, owner, depth) : null;
     const id = at && this.typeNamed(at.f, at.type);
     if (!found(id) || seen.has(id)) return null; // broken code may extend itself
     const s = this.table.syms[id];
-    const key = `${keyOf(s)}.${name}`;
+    const ofClass = `${keyOf(s)}.static ${name}`;
+    const key = isStatic && s.file[table].has(ofClass) ? ofClass : `${keyOf(s)}.${name}`;
     const own = s.file[table].get(key) ? { f: s.file, type: s.file[table].get(key) } : null;
     // What a base declares says more than what is assigned here.
     if (own && !(table === 'fieldTypes' && s.file.assigned?.has(key))) return own;
     let guess = own && { ...own, isGuess: true };
     seen.add(id);
     for (const b of above(s.file, keyOf(s))) {
-      const r = this.declared(s.file, b, name, table, depth + 1, seen);
+      const r = this.declared(s.file, b, name, table, depth + 1, seen, isStatic);
       if (r && !r.isGuess) return r;
       guess ||= r;
     }

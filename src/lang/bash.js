@@ -1,5 +1,5 @@
 // Shell scripts: functions and what sources what.
-import { countErrors, field, parse } from '../parse.js';
+import { field, parse } from '../parse.js';
 import { each } from './walk.js';
 
 /** `load test_helper` means test_helper.bash, so does `load common.bash`. */
@@ -12,14 +12,30 @@ function asBash(src) {
   let text = src
     .replace(/\$\{[+=~^]+(?=[\w(])|\$\+(?=\w)/g, (all) => (all[1] === '{' ? `\${${under(all.slice(2))}` : '$_'))
     .replace(/\$\{\((?:[^()\n]|\([^()\n]*\))*\)[=~^]*/g, (all) => `\${${under(all.slice(2))}`)
-    .replace(/(?<=\*[\w./-]*)\([#\w^.:/@-]+\)/g, under);
+    .replace(/(\*[\w./-]*)(\([#\w^.:/@-]+\))/g, (_, glob, flags) => glob + under(flags));
   // name() { command }, without a semicolon at the end
   text = text.replace(/^([ \t]*(?:function[ \t]+)?[\w:.@+-]+[ \t]*(?:\(\))?[ \t]*\{.*[^\s;]) (?=\}[ \t]*$)/gm, '$1;');
   for (let i = 0; i < 4; i++)
-    text = text.replace(/(\$\{[^{}\n]*?"?)\$\{([^{}\n]*)\}/g, (_, before, inner) => `${before}__${inner}_`); // from the inside
+    text = text.replace(
+      /(\$\{[^{}\n]*?"?)\$\{([^{}\n]*)\}/g,
+      (_, before, inner) => `${before}__${inner.includes('$(') ? inner : under(inner)}_`, // from the inside
+    );
   return text;
 }
-const definitions = (n) => n.k.reduce((sum, c) => sum + definitions(c), n.t === 'function_definition' ? 1 : 0);
+/** The places of the names of all functions in a tree. */
+function definitions(n, found = new Set()) {
+  if (n.t === 'function_definition') found.add(field(n, 'name')?.s);
+  for (const c of n.k) definitions(c, found);
+  return found;
+}
+/** A script without what is text for others: <<EOF ... EOF, and '...' or "..." that goes over several lines. */
+function withoutTexts(src) {
+  const gone = (s) => s.replace(/[^\n]/g, ' ');
+  const plain = src.replace(/<<-?[ \t]*(["']?)(\w+)\1[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*$/gm, gone);
+  return plain.replace(/\\[\s\S]|(?<![^\s;])#[^\n]*|'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, (all) =>
+    /^['"]/.test(all) && all.includes('\n') ? gone(all) : all,
+  );
+}
 function moved(n, by) {
   n.s += by;
   n.e += by;
@@ -43,15 +59,17 @@ export function parseShell(f) {
     /\.(zsh|zsh-theme)$|(^|\/)\.?z(shrc|shenv|profile|login)$/.test(f.path) || /^#!.*\bzsh\b|^#(compdef|autoload)\b/.test(f.src);
   const text = isZsh ? asBash(f.src) : f.src;
   const root = parse('bash', text);
-  const begins = [...text.matchAll(BEGINS)];
-  if (definitions(root) >= begins.length || !countErrors(root)) return root; // what stands in a text for others is no function
+  const plain = withoutTexts(text);
+  const begins = [...plain.matchAll(BEGINS)];
+  const known = definitions(root);
+  if (begins.every((m) => known.has(m.index + /^\s*(function[ \t]+)?/.exec(m[0])[0].length))) return root;
   const parts = [];
   let rest = '';
   for (const { index, 0: head, 1: indent } of begins) {
     if (index < rest.length) continue; // in a function
-    const line = text.indexOf('\n', index + head.length - 1);
+    const line = plain.indexOf('\n', index + head.length - 1);
     const isOneLine = line < 0 || /\}\s*(#.*)?$/.test(text.slice(index + head.length, line));
-    const close = isOneLine ? line : text.indexOf(`\n${indent}}`, index + head.length - 1) + indent.length + 2;
+    const close = isOneLine ? line : plain.indexOf(`\n${indent}}`, index + head.length - 1) + indent.length + 2;
     const end = close <= index ? text.length : close;
     rest += text.slice(rest.length, index) + text.slice(index, end).replace(/[^\n]/g, ' ');
     parts.push(...asFunction(text.slice(index, end), index));

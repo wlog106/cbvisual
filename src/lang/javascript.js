@@ -1,5 +1,6 @@
 // JavaScript, TypeScript and JSX.
 import { field, child } from '../parse.js';
+import { isComponent } from './component.js';
 import { SKIP, each } from './walk.js';
 
 const NOTHING = { k: [] };
@@ -331,8 +332,8 @@ class JavascriptWalk {
           this.x.f.bases.set(name, this.baseNames(h));
           this.body(h);
         }
-        const old = this.cls;
-        this.cls = name;
+        const old = [this.cls, this.isStatic];
+        [this.cls, this.isStatic] = [name, false];
         const methods = field(n, 'body').k.filter((m) => m.t === 'method_definition');
         const written = new Set(methods.map((m) => this.x.text(field(m, 'name'))));
         const ofObjects = new Set(methods.filter((m) => !STATIC.test(this.x.text(m))).map((m) => this.x.text(field(m, 'name'))));
@@ -343,9 +344,11 @@ class JavascriptWalk {
           if (m.t === 'method_definition') {
             const ms = this.x.def(this.x.text(mid), 'method', m, mid, name);
             const isStatic = STATIC.test(this.x.text(m));
+            if (isStatic) this.x.f.ofClasses.add(ms);
             if (isStatic && ofObjects.has(this.x.text(mid))) {
               this.x.apart(name, this.x.text(mid), ms);
-              this.x.within(ms, () => this.inStatic(() => this.fnInner(m)));
+              this.returns(m, `${name}.static ${this.x.text(mid)}`);
+              this.x.within(ms, () => this.inStatic(() => this.fnInner(m, `${name}.static ${this.x.text(mid)}`)));
               continue;
             }
             this.returns(m, `${name}.${this.x.text(mid)}`);
@@ -353,7 +356,9 @@ class JavascriptWalk {
               this.x.f.fieldTypes.set(`${name}.${this.x.text(mid)}`, this.x.f.returns.get(`${name}.${this.x.text(mid)}`));
             const read = () => this.fnInner(m, `${name}.${this.x.text(mid)}`);
             this.x.within(ms, () => (isStatic ? this.inStatic(read) : read()));
-          } else if (/field_definition$/.test(m.t) && mid) {
+          } else if (m.t === 'class_static_block') this.inStatic(() => this.body(m));
+          else if (/field_definition$/.test(m.t) && mid) {
+            this.isStatic = STATIC.test(this.x.text(m));
             this.decorators(m);
             if (mid.t === 'computed_property_name') this.body(mid); // [Field.NAME]: string
             if (ty) this.body(ty);
@@ -368,10 +373,11 @@ class JavascriptWalk {
               this.returns(v, `${name}.${this.x.text(mid)}`);
               this.x.within(ms, () => this.fnInner(v, `${name}.${this.x.text(mid)}`));
             } else if (v) this.body(v);
+            this.isStatic = false;
           } else if (/^(abstract_)?method_signature$/.test(m.t)) this.promised(m, name, written);
           else this.body(m);
         }
-        this.cls = old;
+        [this.cls, this.isStatic] = old;
       }),
     );
   }
@@ -535,7 +541,11 @@ class JavascriptWalk {
         return undefined;
       }
       case 'statement_block':
-        if (n.p.t === 'program') return this.body(n); // { const own = 1; }
+        if (n.p.t === 'program') {
+          // What the markup of a component does, or a whole script in { }: of that, only const and let are its own.
+          if (isComponent(this.x.f)) return this.body(n);
+          return each(n, (c) => (c.t === 'lexical_declaration' ? this.body(c) : this.top(c)));
+        }
       // falls through
       case 'ambient_declaration':
       case 'ERROR':
@@ -593,6 +603,9 @@ class JavascriptWalk {
     }
   }
   exported(n) {
+    const { f } = this.x;
+    const out = f.out || new Set();
+    if (!/^export\s*=/.test(this.x.text(n))) f.out = out;
     const src = field(n, 'source'),
       d = field(n, 'declaration'),
       v = field(n, 'value');
@@ -600,6 +613,7 @@ class JavascriptWalk {
       const spec = this.str(src),
         c = child(n, 'export_clause'),
         whole = child(n, 'namespace_export');
+      if (whole) out.add(this.x.text(whole.k[0]));
       if (whole) this.x.f.bind.set(this.x.text(whole.k[0]), { spec, name: null, node: src });
       else if (!c) this.x.f.star.push({ spec, node: src });
       else
@@ -607,14 +621,18 @@ class JavascriptWalk {
           const nm = field(i, 'name'),
             a = field(i, 'alias') || nm;
           if (!nm) continue;
+          out.add(this.x.text(a));
           this.x.f.bind.set(this.x.text(a), { spec, name: this.x.text(nm), node: src });
           this.x.want(nm, undefined, this.x.text(a));
         }
       return;
     }
     const before = this.x.f.syms.length;
-    if (d) this.top(d, n);
-    else if (v) {
+    if (d) {
+      this.top(d, n);
+      if (field(d, 'name')) out.add(this.plain(field(d, 'name')));
+      for (const s of f.syms.slice(before)) if (s.parent < 0) out.add(s.name);
+    } else if (v) {
       if (v.t === 'identifier') {
         this.x.use(v);
         this.x.f.dflt = this.x.text(v);
@@ -629,9 +647,13 @@ class JavascriptWalk {
           const nm = field(i, 'name');
           if (!nm) continue;
           this.x.use(nm);
+          out.add(this.x.text(field(i, 'alias') || nm));
         }
       // From the text: the grammar does not know that a word like `true` may be an alias.
-      for (const [, name, as] of this.x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) (this.x.f.alias ||= []).push([as, name]);
+      for (const [, name, as] of this.x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) {
+        (this.x.f.alias ||= []).push([as, name]);
+        out.add(as);
+      }
     }
     if (/^export\s+default\b/.test(this.x.f.src.slice(n.s, n.s + 30)) && this.x.f.syms[before])
       this.x.f.top.set('default', this.x.f.syms[before].id);
@@ -785,6 +807,12 @@ class JavascriptWalk {
       p = field(n, 'property');
     this.body(o);
     const called = n.p.t === 'call_expression' && n.p.k[0] === n;
+    const file = this.req(o);
+    if (file) {
+      const name = this.x.text(o); // require('./a').start()
+      if (!this.x.f.bind.has(name)) this.x.f.bind.set(name, { spec: this.str(file), name: null, node: file });
+      return this.x.want(p, { ns: name, called });
+    }
     if (this.x.text(p) === 'constructor') return undefined; // x.constructor is a class, and every object has it
     if (p.t === 'private_property_identifier') return this.x.want(p, { type: this.cls }); // #x is never anybody else's
     if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined) {
@@ -792,7 +820,7 @@ class JavascriptWalk {
       return this.x.want(p, { ns: this.x.text(o), called });
     }
     const t = this.valueType(o);
-    if (t) return this.x.want(p, { type: t, called, isStatic: o.t === 'this' && this.isStatic });
+    if (t) return this.x.want(p, { type: t, called, isStatic: /^(this|super)$/.test(o.t) && this.isStatic });
     return called ? this.x.want(p, { any: true }) : undefined;
   }
   declared(n) {

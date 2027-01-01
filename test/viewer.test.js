@@ -362,6 +362,7 @@ test('folders in a circle, and functions that nothing names', () =>
         'class D {\n  public void Deconstruct(out int a)\n  {\n    a = 1;\n  }\n  public static D operator +(D a, D b)\n  {\n    return a;\n  }\n}\n',
       'c/V.vue':
         '<script>\nexport default {\n  beforeUnmount() {\n    return 1;\n  },\n  methods: {},\n};\nexport function beforeMount() {\n  return 1;\n}\n</script>\n',
+      'c/hook.js': 'function updated() {\n  return 1;\n}\n',
       'README.md': '## Options\n\n## config\n',
       'c/keep.js':
         'export class Keep {\n  get(key) {\n    return this[key];\n  }\n  parseOptions(n) {\n    return n;\n  }\n}\nnew Keep().get(1);\n',
@@ -380,7 +381,7 @@ test('folders in a circle, and functions that nothing names', () =>
         namelessIn(graph, root)
           .map((s) => s.name)
           .sort(),
-        ['forgotten', 'lonely', 'parseOptions', 'quite_alone'],
+        ['forgotten', 'lonely', 'parseOptions', 'quite_alone', 'updated'],
       );
     },
   ));

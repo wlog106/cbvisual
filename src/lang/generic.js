@@ -114,6 +114,7 @@ class Ctx {
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
     f.members = new Map(); // type name -> Map(member -> symbol id)
+    f.ofClasses = new Set(); // ids of static methods
     f.statics = new Map(); // Type.member -> symbol id, where the type has a member of its objects by that name too
     f.fieldTypes = new Map(); // "Type.field", or ".variable" -> its type, in the form of World.typeOf
     f.assigned = new Set(); // those of them that are known from `this.field = value` alone

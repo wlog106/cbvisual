@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codeOf } from '../src/lang/component.js';
-import { random, rounds } from './helpers.js';
+import { analyse } from '../src/analyse.js';
+import { random, rounds, withProject } from './helpers.js';
 
 const PIECES = [
   ...'{}<>"\'`/()[]$:;,.= \n\r',
@@ -79,4 +80,11 @@ test('awkward text is read quickly, or not at all', () => {
       const took = performance.now() - start;
       assert.ok(took < 3000, `${Math.round(took)} ms for ${src.slice(0, 20)}`);
     }
+});
+
+test('one long line in a script for zsh', async () => {
+  const src = `go() { :; }\nx="${'Ab9/'.repeat(30_000)}"\ngo\n`;
+  const start = performance.now();
+  await withProject({ 'a.zsh': src }, (dir) => analyse(dir));
+  assert.ok(performance.now() - start < 3000);
 });

@@ -44,7 +44,7 @@ const PROJECTS = {
     sha256: '84efd155bed93270286e793fc951be270b536cbd5b0eeb111f0fa3967201d698',
     keep: ['src', 'package.json'],
     options: { customConditions: ['@zod/source'] },
-    limits: { precision: 99.9, recall: 95.5 },
+    limits: { precision: 99.9, recall: 96 },
   },
   nest: {
     lang: 'ts', // decorators, and members of a class apart from those of its objects
