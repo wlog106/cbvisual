@@ -1,7 +1,9 @@
 // Vue and Svelte: one file with a script, markup and styles. What the markup names is turned into code that
 // follows the script, every letter at its own place, so that the walker for JavaScript finds it all:
 //   <Card title={$t('hi')} on:click={open} />   becomes    ;Card;      (  t('hi'))         (open)
-const SCRIPT = /<script\b(?:"[^"]*"|'[^']*'|[^>"'])*>([\s\S]*?)<\/script\s*>/dgi;
+import { Unreadable, limits } from '../parse.js';
+
+const SCRIPT = /<script\b(?:"[^"]*"|'[^']*'|[^<>"'])*>([\s\S]*?)<\/script\s*>/dgi;
 const NO_CODE = /<!--[\s\S]*?(?:-->|$)|<style\b[\s\S]*?(?:<\/style\s*>|$)/gi;
 export const isComponent = (f) => f.lang === 'vue' || f.lang === 'svelte';
 const blank = (s) => s.replace(/[^\n\r]/g, ' ');
@@ -40,9 +42,15 @@ class Sheet {
     this.src = src;
     this.out = [...blank(src)];
     if (this.out.length !== src.length) this.out = blank(src).split('');
+    this.end = Date.now() + limits.patience;
     this.own = []; // names that the markup itself gives, like the item of a loop: { name, from, to }
   }
+  /** Text that was made to be awkward is not worth waiting for. */
+  hurry() {
+    if (Date.now() > this.end) throw new Unreadable('takes too long to parse');
+  }
   keep(from, to) {
+    this.hurry();
     for (let i = from; i < to; i++) this.out[i] = this.src[i];
   }
   /** Code from a to b, as a statement of its own if it can be one. There is a sign before it and one after it. */
@@ -73,11 +81,14 @@ class Sheet {
   text() {
     let text = this.out.join('');
     for (const { name, block } of this.own) {
+      this.hurry();
+      const from = Math.max(0, block.from);
+      const to = Math.max(from, block.to);
       const plain = name.replaceAll('$', '\\$');
       const inside = text
-        .slice(block.from, block.to)
+        .slice(from, to)
         .replace(new RegExp(`(?<![\\w$]|(?<!\\.\\.)\\.)${plain}(?![\\w$])`, 'g'), '_'.repeat(name.length));
-      text = text.slice(0, block.from) + inside + text.slice(block.to);
+      text = text.slice(0, from) + inside + text.slice(to);
     }
     return text;
   }
@@ -144,7 +155,12 @@ function svelte(sheet, markup) {
 }
 
 function vue(sheet, markup) {
-  for (const m of markup.matchAll(/\{\{([\s\S]*?)\}\}/g)) sheet.code(m.index + 2, m.index + 2 + m[1].length);
+  for (let from = markup.indexOf('{{'); from >= 0;) {
+    const to = markup.indexOf('}}', from + 2);
+    if (to < 0) break;
+    sheet.code(from + 2, to);
+    from = markup.indexOf('{{', to + 2);
+  }
   for (const m of markup.matchAll(/\s(v-[\w-]+|(?=[:@#]))([^\s=>"']*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
     const value = m[3] ?? m[4];
     const end = m.index + m[0].length - 1;
@@ -166,7 +182,7 @@ function vue(sheet, markup) {
 function elementAt(markup, at) {
   const from = markup.lastIndexOf('<', at);
   const [name] = /^[\w.-]*/.exec(markup.slice(from + 1)) || [''];
-  const shape = new RegExp(`<(/?)${name.replaceAll('.', '\\.')}(?![\\w.-])(?:"[^"]*"|'[^']*'|[^>"'])*>`, 'g');
+  const shape = new RegExp(`<(/?)${name.replaceAll('.', '\\.')}(?![\\w.-])(?:"[^"]*"|'[^']*'|[^<>"'])*>`, 'g');
   shape.lastIndex = from;
   let open = 0;
   for (let m = shape.exec(markup); m; m = shape.exec(markup)) {

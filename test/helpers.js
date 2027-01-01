@@ -76,6 +76,7 @@ export function check(files, expect) {
  */
 export const rounds = (count) => count * (Number(process.env.CBV_ROUNDS) || 1);
 export function random(seed) {
+  if (!Number.isInteger(seed)) throw new Error('random(seed) gives a function that gives numbers');
   let s = (seed + (Number(process.env.CBV_SEED) || 0)) >>> 0;
   return () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
