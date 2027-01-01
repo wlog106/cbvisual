@@ -2,6 +2,9 @@
 import { field } from '../parse.js';
 import { each } from './walk.js';
 
+/** `load test_helper` means test_helper.bash, so does `load common.bash`. */
+const nameOf = (spec, word) => (word === 'load' && !/\.(ba)?sh$/.test(spec) ? `${spec}.bash` : spec);
+
 export function walkBash(root, x) {
   const loads = /\.(bats|bash)$/.test(x.f.path); // `load` is a word of the test framework bats
   /** trap cleanup EXIT, trap 'cleanup; exit 1' INT */
@@ -26,7 +29,7 @@ export function walkBash(root, x) {
         w = nm?.k[0],
         t = x.text(nm);
       if ((t === 'source' || t === '.' || (t === 'load' && loads)) && n.k[1])
-        x.f.star.push({ spec: x.text(n.k[1]).replace(/^["']|["']$/g, ''), node: n.k[1] });
+        x.f.star.push({ spec: nameOf(x.text(n.k[1]).replace(/^["']|["']$/g, ''), t), node: n.k[1] });
       else if (w?.t === 'word') x.want(w);
       if (t === 'trap' && n.k.length > 2) handler(n.k[1]);
     }

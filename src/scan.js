@@ -38,6 +38,8 @@ const CODE_EXT = {
   sh: 'bash',
   bash: 'bash',
   bats: 'bash',
+  zsh: 'bash',
+  'zsh-theme': 'bash',
 };
 const TEXT_EXT = new Set(
   (
@@ -59,7 +61,7 @@ const LICENSED = /^((?:.*\/)?(?:deps|externals?|extern))\/[^/]+\/(licen[cs]e|cop
 // Tests are hidden at first, so real code taken for a test would vanish from the map: a folder called
 // `spec` may just as well hold a specification, and one called `testing` a library.
 const TEST_DIR =
-  /(^|\/)(tests?|testdata|__tests__|__mocks__|fixtures|mocks)\/|^(e2e|specs?|t)\/|(^|\/)[\w.-]*(unit|integration|functional|acceptance|performance|smoke|regression)[-_.]?tests?\//i;
+  /(^|\/)(tests?|test[-_]?(files|data|fixtures|assets|resources)|__tests__|__mocks__|fixtures|mocks)\/|^(e2e|specs?|t)\/|(^|\/)[\w.-]*(unit|integration|functional|acceptance|performance|smoke|regression)[-_.]?tests?\//i;
 const TEST_NAME = new RegExp(
   [
     '_test\\.[a-z]+$', // a_test.go
@@ -182,7 +184,7 @@ const TOOLING = new RegExp(
     '(^|/)docs?/(.*/)?conf\\.py$',
     '^docs?/', // examples and themes of the manual
     '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
-    '(^|/)(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rollup|esbuild|tsup|postcss|tailwind|playwright|cypress|karma|metro|next|nuxt|svelte|astro|docusaurus|release|knip)(\\.[\\w-]+)?\\.conf(ig)?\\.[cm]?[jt]s$',
+    '(^|/)(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rollup|esbuild|tsup|tsdown|unocss|windi|typedoc|vue|craco|wdio|postcss|tailwind|playwright|cypress|karma|metro|next|nuxt|svelte|astro|docusaurus|release|knip)(\\.[\\w-]+)?\\.conf(ig)?\\.[cm]?[jt]s$',
     '(^|/)(gulpfile|gruntfile)\\.[cm]?[jt]s$',
   ].join('|'),
   'i',
@@ -217,9 +219,9 @@ export function classify(p, src, isCode, { homes, borrowed } = homesOf([])) {
   const isForeign = (vendor && homes.has(vendor[1] || '')) || borrowed.some((dir) => p.startsWith(`${dir}/`));
   // com/google/thirdparty is a name that a Java package has
   if (isForeign || (VENDOR.test(p) && !p.endsWith('.java'))) return CLASS.vendor;
-  if (isCode && TOOLING.test(p)) return TEST_DIR.test(p) ? CLASS.test : CLASS.docs;
+  if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test; // also what was generated for them
+  if (isCode && TOOLING.test(p)) return CLASS.docs;
   if (GENERATED_NAME.test(p) || (!PROSE.test(p) && saysGenerated(src))) return CLASS.generated;
-  if (TEST_DIR.test(p) || TEST_NAME.test(p)) return CLASS.test;
   return isCode ? CLASS.code : CLASS.docs;
 }
 

@@ -864,6 +864,44 @@ load data
     { 'main.sh:4 cleanup': 'main.sh:1', 'main.sh:5 note': 'main.sh:2', 'main.sh:6 load': 'main.sh:3', 'main.sh:6 data': null },
   ));
 
+test('sh: a script is ours only if its whole name fits, and the variable before it may mean this place', () =>
+  check(
+    {
+      'lib/nvm.zsh': 'one() { :; }\n',
+      'other/keys.zsh': 'two() { :; }\n',
+      'lib/all.sh': 'three() { :; }\n',
+      'top.sh': 'four() { :; }\n',
+      'bin/part.sh': 'five() { :; }\n',
+      'test/helper.bash': 'six() { :; }\n',
+      'bin/main.sh': text`
+. "$NVM_DIR/nvm.sh"
+. "$fzf_shell/keys.zsh"
+COMMON="$HOME/app/lib"
+. "$COMMON/all.sh"
+. "$ROOT/top.sh"
+. "$(cd "$(dirname "$0")" && pwd)/part.sh"
+one; two; three; four; five
+`,
+      'bin/up.sh': text`
+source "$(dirname "$0")/../lib/all.sh"
+three
+`,
+      'test/a.bats': text`
+load helper
+six
+`,
+    },
+    {
+      'bin/main.sh:7 one': null,
+      'bin/main.sh:7 two': null,
+      'bin/main.sh:7 three': 'lib/all.sh:1',
+      'bin/main.sh:7 four': 'top.sh:1',
+      'bin/main.sh:7 five': 'bin/part.sh:1',
+      'bin/up.sh:2 three': 'lib/all.sh:1',
+      'test/a.bats:2 six': 'test/helper.bash:1',
+    },
+  ));
+
 test('java: a field and a method of one name are two things', () =>
   check(
     {

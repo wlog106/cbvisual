@@ -52,6 +52,10 @@ test('files are put in the right class', () => {
     'types/index.d.ts': CLASS.code,
     '.github/scripts/release.js': CLASS.docs,
     'docs/source/conf.py': CLASS.docs,
+    'plugins/git/git.plugin.zsh': CLASS.code,
+    'web/__tests__/ducks/_generated.ts': CLASS.test,
+    'axum-extra/test_files/index.js': CLASS.test,
+    'web/tsdown.config.ts': CLASS.docs,
     'docs/examples/array.cpp': CLASS.docs,
     'docs/tests/a.py': CLASS.test,
     'src/docs/render.ts': CLASS.code,
@@ -191,6 +195,11 @@ test('summaries are what the author wrote about the thing, and nothing else', ()
   assert.equal(
     about('a.c', '/* $Id: a.c,v 1.2 2001/01/01 x Exp $\n * Draws the window. */\n\nint x;\n', 'c'),
     'Draws the window.',
+  );
+  assert.equal(about('lib.rs', '//! Extra for [`shop`] and [carts](a::b).\n\nfn a() {}\n', 'rust'), 'Extra for shop and carts.');
+  assert.equal(
+    about('README.md', '# A\n\nThere are two components:\n\n- one\n\nIt is like [Fish][1] in a bowl.\n', null),
+    'It is like Fish in a bowl.',
   );
   const headed = '"""\nshop.cart\n~~~~~~~~~\n\nKeeps what was chosen.\n"""\n';
   assert.equal(about('cart.py', headed, 'python'), 'Keeps what was chosen.');

@@ -175,11 +175,33 @@ export class Places {
     }
     return null;
   }
-  /** source ./lib.sh, . "$DIR/lib.sh" */
+  /** source ./lib.sh, . "$DIR/lib.sh", . "$(dirname "$0")/lib.sh" */
   inShell(f, spec) {
     const P = this.table.byPath;
-    const s = spec.replace(/^["']|["']$/g, '').replace(/^\$\{?\w+\}?\//, '');
-    return P.get(join(f.dir, s)) || this.bySuffix(f, s.replace(/\.[^./]+$/, ''), 'sh');
+    const way = spec.replace(/["']/g, '');
+    const lead = /^(\$\(.*\)|\$\{.*?\}|\$\w+)\//s.exec(way)?.[0] || '';
+    const rest = way.slice(lead.length);
+    if (/[$`*]/.test(rest) || !rest) return null;
+    const beside = !/show-toplevel/.test(lead) && P.get(join(f.dir, rest));
+    if (beside) return beside;
+    const want = rest.replace(/^(\.\.?\/)+/, '');
+    const all = (
+      this.stem.get(
+        want
+          .split('/')
+          .pop()
+          .replace(/\.[^.]+$/, ''),
+      ) || []
+    ).filter((x) => `/${x.path}`.endsWith(`/${want}`));
+    if (want.includes('/')) return nearest(f, all);
+    // $DIR/nvm.sh may well be on the disk of whoever runs it. Above the script it is ours, or where the variable says.
+    const variable = /\w+/.exec(lead)?.[0];
+    const said = variable ? [variable, ...f.src.matchAll(new RegExp(`\\b${variable}=(.*)`, 'g'))].join(' ').toLowerCase() : '';
+    const words = new Set(said.match(/[a-z\d-]+/g));
+    return nearest(
+      f,
+      all.filter((x) => !x.dir || `${f.dir}/`.startsWith(`${x.dir}/`) || words.has(x.dir.split('/').pop().toLowerCase())),
+    );
   }
   /** use crate::a::b, mod a */
   inRust(f, spec) {

@@ -13,7 +13,7 @@ const DECLARATION =
   /^(export\s+)?(default\s+)?(async\s+)?(function|class|interface|type|const|let|var|enum|struct|union|static|public|pub|fn|impl|trait|template|typedef|inline|void|int|bool|char)\b/;
 // Ends of words that end no sentence: e.g. and U.S.
 const SHORT_FORM = /(^|[\s(])(e\.g|i\.e|cf|vs|approx|incl|resp|dr|mr|mrs|ms|st|[A-Z](\.[A-Z])*)\.$/i;
-const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge/i;
+const PLEA = /coffee|sponsor|donat|patreon|star this|star us|follow us|join (us|our)|badge|\bappreciate\b/i;
 const TAG =
   /<\/?(p|a|b|i|u|em|code|pre|tt|strong|ul|ol|li|dl|dt|dd|br|hr|h\d|div|span|table|tr|td|th|blockquote|sup|sub|img)\b[^<>]*>/gi;
 const ENTITY = { nbsp: ' ', lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
@@ -77,7 +77,7 @@ export function summarise(f) {
         ? /^(\/\/\/[^/]|\/\*\*[^*])/.test(m[0])
         : f.src.length > 1500 && DECLARATION.test(after.replace(/^\n/, ''));
     const isNamesake = (after.slice(0, 300).split(/[({=]/)[0].match(/\w+/g) || []).some((w) => sameWord(w, stemOf(f)));
-    const text = isNext && !isNamesake ? '' : comment(m[0]);
+    const text = isNext && !isNamesake ? '' : comment(m[0], f.lang === 'rust');
     if (text) return text;
     rest = after;
   }
@@ -141,8 +141,8 @@ function firstOf(all) {
   return p ? sentence(p) : '';
 }
 
-/** The first paragraph of a comment, unless the comment is a licence. */
-function comment(raw) {
+/** The first paragraph of a comment, unless the comment is a licence. `isLinked`: [this] is a link in it, as in Rust. */
+function comment(raw, isLinked = false) {
   if (LEGAL.test(raw)) return '';
   const lines = raw
     .replace(/^\/\*+!?|\*+\/\s*$/g, '')
@@ -150,6 +150,7 @@ function comment(raw) {
     .split('\n')
     .map((l) => l.replace(/^\s*(\/\/[/!]?|\*(?!\/)|#+)\s?/, '').trim())
     .map((l) => l.replace(/^[@\\]brief\s+/, '').replace(/^[\s|_\\/]*[|_\\/]{2,}[\s|_\\/]*/, '')) // big letters made of lines
+    .map((l) => (isLinked ? l.replace(/\[(`?[a-z][^\]]*)\](?:\([^)]*\)|\[[^\]]*\])?/gi, '$1').replace(/`/g, '') : l))
     .filter((l) => !/^[@\\]\w+/.test(l)); // @file, @author, @date
   if (lines.some((l) => DIRECTIVE.test(l)) || lines.filter((l) => CODE_LINE.test(l)).length * 2 > lines.length) return '';
   for (const p of lines.join('\n').split(/\n\s*\n/)) {
@@ -170,12 +171,12 @@ function markdown(src) {
       .replace(/^#{1,6}[^\n]*\n?/gm, '')
       .replace(/^[^\n]+\n(={3,}|-{3,})[ \t]*(\n|$)/gm, '') // a title with a line under it
       .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
       .replace(/<[^>]+>/g, '')
       .replace(/[*_`]/g, '')
       .trim();
     if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
-    if (words.length < 20 || /^[|>\-=[+\d]/.test(words) || PLEA.test(words) || LEGAL.test(words)) continue;
+    if (words.length < 20 || /^[|>\-=[+\d]|:$/.test(words) || PLEA.test(words) || LEGAL.test(words)) continue;
     return sentence(words);
   }
   return '';
