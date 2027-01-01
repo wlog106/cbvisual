@@ -9,6 +9,8 @@ const OTHER = { other: true };
 const FUNCTION =
   /^(arrow_function|function_expression|generator_function|method_definition|function_declaration|generator_function_declaration)$/;
 
+const STATIC = /^(?:(?:public|protected|private|override)\s+)*static\s+(?!\()/;
+
 /** What the code of one file says, one kind of thing at a time. `x` keeps what it finds. */
 class JavascriptWalk {
   constructor(x) {
@@ -18,6 +20,7 @@ class JavascriptWalk {
     this.returned = [];
     this.isScript = this.x.f.lang === 'javascript';
     this.cls = null;
+    this.isStatic = false;
   }
   run(root) {
     if (this.isScript) this.commentImports();
@@ -302,6 +305,14 @@ class JavascriptWalk {
     for (const d of n.k) if (d.t === 'decorator') this.body(d);
   }
 
+  /** There `this` is the class. */
+  inStatic(read) {
+    const old = this.isStatic;
+    this.isStatic = true;
+    read();
+    this.isStatic = old;
+  }
+
   klass(n, ext, nameNode) {
     const id = nameNode || field(n, 'name');
     if (!id) return each(n, (c) => this.body(c));
@@ -319,17 +330,26 @@ class JavascriptWalk {
         }
         const old = this.cls;
         this.cls = name;
-        const written = new Set(field(n, 'body').k.map((m) => m.t === 'method_definition' && this.x.text(field(m, 'name'))));
+        const methods = field(n, 'body').k.filter((m) => m.t === 'method_definition');
+        const written = new Set(methods.map((m) => this.x.text(field(m, 'name'))));
+        const ofObjects = new Set(methods.filter((m) => !STATIC.test(this.x.text(m))).map((m) => this.x.text(field(m, 'name'))));
         for (const m of field(n, 'body').k) {
           const mid = field(m, 'name') || field(m, 'property'),
             v = field(m, 'value'),
             ty = field(m, 'type');
           if (m.t === 'method_definition') {
             const ms = this.x.def(this.x.text(mid), 'method', m, mid, name);
+            const isStatic = STATIC.test(this.x.text(m));
+            if (isStatic && ofObjects.has(this.x.text(mid))) {
+              this.x.apart(name, this.x.text(mid), ms);
+              this.x.within(ms, () => this.inStatic(() => this.fnInner(m)));
+              continue;
+            }
             this.returns(m, `${name}.${this.x.text(mid)}`);
             if (/^\s*(?:(?:static|public|protected|private|override)\s+)*get\s/.test(this.x.text(m)))
               this.x.f.fieldTypes.set(`${name}.${this.x.text(mid)}`, this.x.f.returns.get(`${name}.${this.x.text(mid)}`));
-            this.x.within(ms, () => this.fnInner(m, `${name}.${this.x.text(mid)}`));
+            const read = () => this.fnInner(m, `${name}.${this.x.text(mid)}`);
+            this.x.within(ms, () => (isStatic ? this.inStatic(read) : read()));
           } else if (/field_definition$/.test(m.t) && mid) {
             this.decorators(m);
             if (mid.t === 'computed_property_name') this.body(mid); // [Field.NAME]: string
@@ -669,7 +689,10 @@ class JavascriptWalk {
           const name = this.x.text(field(l, 'property'));
           this.x.f.fields.add(name);
           const t = this.cls && field(l, 'object').t === 'this' && this.valueType(field(n, 'right'));
-          if (t && !this.x.f.fieldTypes.has(`${this.cls}.${name}`)) this.x.f.fieldTypes.set(`${this.cls}.${name}`, t);
+          if (t && !this.x.f.fieldTypes.has(`${this.cls}.${name}`)) {
+            this.x.f.fieldTypes.set(`${this.cls}.${name}`, t);
+            this.x.f.assigned.add(`${this.cls}.${name}`);
+          }
         }
         if (l.t === 'identifier') this.givenLater(this.x.text(l), field(n, 'right'));
         return each(n, (c) => this.body(c));
@@ -757,13 +780,14 @@ class JavascriptWalk {
       p = field(n, 'property');
     this.body(o);
     const called = n.p.t === 'call_expression' && n.p.k[0] === n;
+    if (this.x.text(p) === 'constructor') return undefined; // x.constructor is a class, and every object has it
     if (p.t === 'private_property_identifier') return this.x.want(p, { type: this.cls }); // #x is never anybody else's
     if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined) {
       // A module, a class, or a variable of the file: which one is known once all files are read.
       return this.x.want(p, { ns: this.x.text(o), called });
     }
     const t = this.valueType(o);
-    if (t) return this.x.want(p, { type: t, called });
+    if (t) return this.x.want(p, { type: t, called, isStatic: o.t === 'this' && this.isStatic });
     return called ? this.x.want(p, { any: true }) : undefined;
   }
   declared(n) {

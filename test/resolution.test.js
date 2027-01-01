@@ -997,6 +997,65 @@ export function go(c: Mail, b: Box) { c.ask(); c.tell('a'); b.open(1); }
     },
   ));
 
+test('js: this.constructor is a class and not the method with that name', () =>
+  check(
+    { 'a.js': 'export class A {\n  constructor() {}\n  copy() {\n    return new this.constructor();\n  }\n}\n' },
+    { 'a.js:4 constructor': null },
+  ));
+
+test('ts: what a class has itself and what its objects have under the same name', () =>
+  check(
+    {
+      'log.ts': text`
+export class Logger {
+  log(a: string) { this.print(a); Logger.print(a); }
+  static log(a: string) { this.print(a); new Logger().print(a); }
+  static print(a: string) {}
+  print(a: string) {}
+  only() {}
+}
+`,
+      'a.ts': text`
+import { Logger } from './log';
+const own = new Logger();
+export function go(it: Logger) {
+  Logger.log('a');
+  it.log('b');
+  own.log('c');
+  it.only();
+}
+`,
+    },
+    {
+      'log.ts:2 print': ['log.ts:5', 'log.ts:4'],
+      'log.ts:3 print': ['log.ts:4', 'log.ts:5'],
+      'a.ts:4 log': 'log.ts:3',
+      'a.ts:5 log': 'log.ts:2',
+      'a.ts:6 log': 'log.ts:2',
+      'a.ts:7 only': 'log.ts:6',
+    },
+  ));
+
+test('ts: the type that a base declares for a field counts more than what is assigned to it', () =>
+  check(
+    {
+      'base.ts': text`
+export interface Writer { write(): void }
+export class Json implements Writer { write() {} }
+export class Base { protected out: Writer; }
+`,
+      'a.ts': text`
+import { Base, Json, Writer } from './base';
+export class Mail extends Base {
+  constructor(given?: Writer) { super(); this.out = given || new Json(); this.mine = new Json(); }
+  send() { this.out.write(); }
+  tell() { this.mine.write(); }
+}
+`,
+    },
+    { 'a.ts:4 write': 'base.ts:1', 'a.ts:5 write': 'base.ts:2' },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

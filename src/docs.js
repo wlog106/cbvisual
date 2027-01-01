@@ -5,7 +5,7 @@ import { untagged } from '../viewer/excerpt.js';
 const LEGAL =
   /copyright\s*(\(c\)|©|\d{4}|holder|notice)|\(c\)\s*(copyright|\d{4})|©|spdx-|all rights reserved|redistribution|permission is hereby granted|\blicensed (under|to|by)|\bunder (the|an?) [^\n]{0,40}licen[sc]e|\b(see|read) [^\n]{0,30}licen[sc]e|\b(mit|bsd|apache|isc|mozilla|gnu)\b[^\n]{0,30}licen[sc]e/i;
 const DIRECTIVE =
-  /code generated|^\W*(this (file|code) (is|was|has been) )?auto(matically |-)?generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|USER CODE (BEGIN|END)/i;
+  /code generated|^\W*(this (file|code) (is|was|has been) )?auto(matically |-)?generated|do not edit|go:build|^\s*\+build|eslint|prettier|\bcoding[:=]|-\*-|vim:|@ts-|shellcheck|^!|\bpragma\b|language-server|<reference |USER CODE (BEGIN|END)/i;
 const EMPTY_WORDS =
   /^(private |public |standard |system |local )?(includes?|imports?|defines?|header( files?)?|globals?|constants|macros|types|variables|dependenc(y|ies)|compiler specifics?|(tuning|compile[- ]time) parameters?|configuration|utilit(y|ies)|helpers?|prototypes?|declarations?|definitions?|implementations?|interfaces?|typedefs?|debug(ging)?)\W*$/i;
 const CODE_LINE = /[;{}]\s*$|^(use|import|from|#\s*include|const|let|var|return)\b.*[;:({]/;

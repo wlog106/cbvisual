@@ -113,7 +113,9 @@ class Ctx {
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
     f.members = new Map(); // type name -> Map(member -> symbol id)
+    f.statics = new Map(); // Type.member -> symbol id, where the type has a member of its objects by that name too
     f.fieldTypes = new Map(); // "Type.field", or ".variable" -> its type, in the form of World.typeOf
+    f.assigned = new Set(); // those of them that are known from `this.field = value` alone
     f.returns = new Map(); // "Type.method", or ".function" -> what it returns
     f.spaces = []; // modules and namespaces written inside the file: { name, top, up }
     f.bind = new Map(); // imported name -> { spec, name }  (name null = the module itself)
@@ -157,6 +159,12 @@ class Ctx {
     this.f.spaces.push(this.space);
     fn();
     this.space = this.space.up;
+  }
+  /** `id` belongs to the class itself, and its objects have another member of that name. */
+  apart(owner, name, id) {
+    this.f.statics.set(`${owner}.${name}`, id);
+    const m = this.f.members.get(owner);
+    if (m.get(name) === id) m.delete(name);
   }
   member(owner, name, id) {
     if (!this.f.members.has(owner)) this.f.members.set(owner, new Map());

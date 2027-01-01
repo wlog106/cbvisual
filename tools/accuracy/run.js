@@ -44,7 +44,25 @@ const PROJECTS = {
     sha256: '84efd155bed93270286e793fc951be270b536cbd5b0eeb111f0fa3967201d698',
     keep: ['src', 'package.json'],
     options: { customConditions: ['@zod/source'] },
-    limits: { precision: 99.5, recall: 95 },
+    limits: { precision: 99.9, recall: 95.5 },
+  },
+  nest: {
+    lang: 'ts', // decorators, and members of a class apart from those of its objects
+    url: github('nestjs/nest', 'v10.4.15'),
+    sha256: '87f8ad8b701109c0810270bf4eee0b2831a82351042e4bdf1e35d8efb549df6f',
+    keep: ['packages', 'sample', 'tsconfig.json', 'package.json'],
+    options: {
+      experimentalDecorators: true,
+      paths: { '@nestjs/*': ['packages/*'] },
+    },
+    limits: { precision: 99.9, recall: 98.5 },
+  },
+  umami: {
+    lang: 'ts', // a React application with names for its paths
+    url: github('umami-software/umami', 'v3.5.1'),
+    sha256: '2117dea1855704e55ea22bf9a95dbfb7054384b8ff8d755287c0a9f812dbd316',
+    options: { paths: { '@/*': ['src/*'] } },
+    limits: { precision: 99.9, recall: 99.5 },
   },
   carbon: {
     lang: 'ui', // Svelte 4

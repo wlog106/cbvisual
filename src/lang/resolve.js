@@ -256,7 +256,10 @@ export class World extends NamesInC {
     if (q.made) return this.constructorOf(f, q.made);
     if (q.types) return this.ofTypes(f, fam, want);
     // A known type that has no such member: a plain field, or somebody else's class. No arrow.
-    if (q.type) return this.memberOf(f, q.type, name);
+    if (q.type) {
+      const id = this.memberOf(f, q.type, name);
+      return q.isStatic ? this.ofClass(id) : id;
+    }
     return this.onlyOwner(fam, name);
   }
   /** What the classes and namespaces have that the use stands in. */
@@ -313,7 +316,13 @@ export class World extends NamesInC {
     if (part) return this.exported(b.file, part);
     const via = this.exported(b.file, b.name);
     if (via !== null && via < 0) return this.exported(this.table.files[~via], name);
-    return this.memberOf(b.file, b.name, name) ?? this.memberOf(f, { var: q.ns }, name);
+    return this.ofClass(this.memberOf(b.file, b.name, name)) ?? this.memberOf(f, { var: q.ns }, name);
+  }
+  /** Logger.log and not the log of a logger, if there are both. */
+  ofClass(id) {
+    if (!found(id)) return id;
+    const { file, recv, name } = this.table.syms[id];
+    return file.statics?.get(`${recv}.${name}`) ?? id;
   }
   inPathOfRust(f, { name, q }) {
     if (/^(std|core|alloc)(::|$)/.test(q.ns)) return null;
@@ -332,7 +341,7 @@ export class World extends NamesInC {
   inValue(f, fam, { name, q }) {
     // The class itself, else a variable: of a type that is known, or else of any.
     const own = f.top.get(q.ns);
-    const r = this.memberOf(f, q.ns, name) ?? this.memberOf(f, { var: q.ns }, name);
+    const r = this.ofClass(this.memberOf(f, q.ns, name)) ?? this.memberOf(f, { var: q.ns }, name);
     if (r !== null || (fam === 'js' && !q.called)) return r;
     const declared = own !== undefined && f.fieldTypes.has(`.${q.ns}`);
     const isClass = own !== undefined && /^(class|interface|type)$/.test(this.table.syms[own].kind);
@@ -442,14 +451,18 @@ export class World extends NamesInC {
     const id = at && this.typeNamed(at.f, at.type);
     if (!found(id) || seen.has(id)) return null; // broken code may extend itself
     const s = this.table.syms[id];
-    const own = s.file[table].get(`${keyOf(s)}.${name}`);
-    if (own) return { f: s.file, type: own };
+    const key = `${keyOf(s)}.${name}`;
+    const own = s.file[table].get(key) ? { f: s.file, type: s.file[table].get(key) } : null;
+    // What a base declares says more than what is assigned here.
+    if (own && !(table === 'fieldTypes' && s.file.assigned?.has(key))) return own;
+    let guess = own && { ...own, isGuess: true };
     seen.add(id);
     for (const b of above(s.file, keyOf(s))) {
       const r = this.declared(s.file, b, name, table, depth + 1, seen);
-      if (r) return r;
+      if (r && !r.isGuess) return r;
+      guess ||= r;
     }
-    return null;
+    return guess;
   }
 
   submodule(f, fam, b, name) {

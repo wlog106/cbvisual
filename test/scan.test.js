@@ -180,6 +180,7 @@ test('odd files do not stop the scan', () =>
 
 test('summaries are what the author wrote about the thing, and nothing else', () => {
   const about = (name, src, lang = null) => summarise({ path: name, src, lang });
+  assert.equal(about('env.d.ts', '/// <reference types="vite/client" />\ndeclare const a: string;\n', 'typescript'), '');
   const readme = [
     '<p align="center"><img src="x.png"></p>',
     '# nanoMODBUS',
