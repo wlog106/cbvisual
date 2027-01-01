@@ -965,6 +965,38 @@ export class App {
     },
   ));
 
+test('ts: a method that is only promised is there to be called', () =>
+  check(
+    {
+      'a.ts': text`
+export abstract class Client {
+  protected abstract send(what: string): Answer;
+  ask() { return this.send('x').text(); }
+  tell(a: string): void;
+  tell(a: number): void;
+  tell(a: any) {}
+}
+export class Answer { text() {} }
+`,
+      'lib.d.ts': 'export declare class Box {\n  open(key: string): void;\n  open(key: number): void;\n}\n',
+      'b.ts': text`
+import { Client } from './a';
+import { Box } from './lib';
+export class Mail extends Client {
+  protected send(what: string) { return null!; }
+}
+export function go(c: Mail, b: Box) { c.ask(); c.tell('a'); b.open(1); }
+`,
+    },
+    {
+      'a.ts:3 send': 'a.ts:2',
+      'a.ts:3 text': 'a.ts:8',
+      'b.ts:6 ask': 'a.ts:3',
+      'b.ts:6 tell': 'a.ts:6',
+      'b.ts:6 open': 'lib.d.ts:2',
+    },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

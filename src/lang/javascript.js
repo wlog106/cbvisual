@@ -319,6 +319,7 @@ class JavascriptWalk {
         }
         const old = this.cls;
         this.cls = name;
+        const written = new Set(field(n, 'body').k.map((m) => m.t === 'method_definition' && this.x.text(field(m, 'name'))));
         for (const m of field(n, 'body').k) {
           const mid = field(m, 'name') || field(m, 'property'),
             v = field(m, 'value'),
@@ -344,11 +345,23 @@ class JavascriptWalk {
               this.returns(v, `${name}.${this.x.text(mid)}`);
               this.x.within(ms, () => this.fnInner(v, `${name}.${this.x.text(mid)}`));
             } else if (v) this.body(v);
-          } else this.body(m);
+          } else if (/^(abstract_)?method_signature$/.test(m.t)) this.promised(m, name, written);
+          else this.body(m);
         }
         this.cls = old;
       }),
     );
+  }
+
+  /** abstract run(): void, and what stands for a method in a .d.ts file. Before the method itself it is one of its overloads. */
+  promised(m, owner, written) {
+    const id = field(m, 'name');
+    const name = this.x.text(id);
+    if (!id || written.has(name)) return this.body(m);
+    const key = `${owner}.${name}`;
+    const known = this.x.f.members.get(owner)?.get(name);
+    if (known === undefined) this.returns(m, key);
+    return this.x.within(known ?? this.x.def(name, 'method', m, id, owner), () => this.fnInner(m, key));
   }
 
   /** What an interface or an object type promises: methods are things to point at, fields have types. */
