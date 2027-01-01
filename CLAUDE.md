@@ -25,7 +25,7 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   map, `src/patterns.js` reads patterns as in `.gitignore`. `src/docs.js` finds their one-line summary,
   `src/entries.js` the files that start a program.
 - `src/lang/go.js` is a small type inferer for Go. The other languages share `generic.js` (scopes, what each file defines
-  and imports), `locate.js` (which file an import means) and `resolve.js` (what a name means, once all files are read;
+  and imports), `locate.js` (which file an import means, with `tsconfig.js`) and `resolve.js` (what a name means, once all files are read;
   `resolve-c.js` for C and C++). `c.js`, `python.js`, `javascript.js`,
   `java.js`, `rust.js` and `bash.js` walk the syntax trees; `preprocessor.js` decides which `#if` branch counts. When a
   name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.

@@ -46,7 +46,13 @@ export function search(graph, root, query, limit = 40) {
   };
   const pathed = words[0].includes('/');
   const dotted = words[0].includes('.');
-  if (!line) for (const d of dirsIn(root)) add(d, pathed ? d.path : d.name, d.path, 14);
+  if (!line)
+    for (const d of dirsIn(root)) {
+      // servlet/src/com/google/inject/servlet is called servlet, and may be looked for by any part of that.
+      const way = d.parent?.path ? d.path.slice(d.parent.path.length + 1) : d.path;
+      const isShort = words.length === 1 && d.name.toLowerCase().includes(words[0]);
+      add(d, pathed ? d.path : isShort ? d.name : way, d.path, 14);
+    }
   for (const f of graph.files) {
     // README is what people type for README.md; of several with one name the largest is meant.
     const isNamed = words.length === 1 && f.name.replace(/\.[^.]+$/, '').toLowerCase() === words[0];

@@ -218,6 +218,9 @@ function findNames(d, ending) {
   );
   for (const k of d.kids) {
     k.names = names.get(k.name);
+    // src/…/servlet is cut already. Where there is no room for it, its end says more than its start.
+    const end = k.name.includes('/…/') && k.name.split('/').pop();
+    if (end && !d.kids.some((x) => x !== k && x.name.split('/').pop() === end)) k.names = [...k.names, end];
     if (k.type === 'dir') findNames(k, ending);
   }
 }

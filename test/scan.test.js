@@ -38,6 +38,10 @@ test('files are put in the right class', () => {
     '.lintstagedrc.js': CLASS.docs,
     'src/app.config.ts': CLASS.code,
     'src/release.ts': CLASS.code,
+    'src/app/release/release.config.ts': CLASS.code,
+    'web/vite.config.build.ts': CLASS.docs,
+    'jest.setup.js': CLASS.docs,
+    'webpack.dev.js': CLASS.docs,
     'api/v1/api.pb.go': CLASS.generated,
     'external/api.go': CLASS.code,
     'spec/parser_spec.rb': CLASS.test,
@@ -204,6 +208,9 @@ test('summaries are what the author wrote about the thing, and nothing else', ()
   const shown =
     '<p><a href="x"><img src="y"></a></p>\n<h3>Every site on time</h3>\n<p align="center">Clocks is a [set] of clocks.</p>\n<p>\n<b>By</b></p>\n';
   assert.equal(about('README.md', shown, null), 'Clocks is a set of clocks.');
+  for (const mark of ['$RCSfile: a.c,v $', 'From: $NetBSD: a.c 3 $', 'Last modified: $Date$ by $Author$', '$Rev: 12 $'])
+    assert.equal(about('a.c', `/* ${mark} */\n\nint x;\n`, 'c'), '', mark);
+  assert.equal(about('a.py', '"""$Id$\n\nCounts sheep."""\n', 'python'), 'Counts sheep.');
   const headed = '"""\nshop.cart\n~~~~~~~~~\n\nKeeps what was chosen.\n"""\n';
   assert.equal(about('cart.py', headed, 'python'), 'Keeps what was chosen.');
   assert.equal(about('cart.py', '"""\n=======\nA shop\n=======\n"""\n', 'python'), 'A shop');

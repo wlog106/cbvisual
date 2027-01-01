@@ -150,7 +150,7 @@ export class Finder {
       app.panel.chip(n),
       h('b', {}, app.panel.name(n)),
       h('span', {}, app.words.kinds[n.kind || n.type]),
-      where !== n.name && n.type !== 'dir' && h('small', {}, h('bdi', {}, where)),
+      (n.type === 'dir' ? where !== app.panel.name(n) : where !== n.name) && h('small', {}, h('bdi', {}, where)),
     );
   }
   move(to) {

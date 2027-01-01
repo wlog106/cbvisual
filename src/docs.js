@@ -128,10 +128,21 @@ function ofComment({ about }) {
   return /<summary>/.test(text) ? comment(untagged(text)) : '';
 }
 
+const MARK = /\$([A-Z]\w+:[^$\n]*|Id|Header|Rev|Revision|Date|Author|Source|RCSfile|Log|URL|\w+BSD)\$/g;
+/** Without what CVS and Subversion write, $OpenBSD$ or $Id: a.c 12 $, and the few words before it: "Last modified: $Date$" */
+function withoutMarks(text) {
+  return text.replace(/^.*\$[A-Z].*$/gm, (line) => {
+    const rest = line.replace(MARK, '');
+    return rest === line || (rest.match(/\p{L}{2,}/gu) || []).length > 4 ? rest : rest.replace(/[\p{L}\d:,.]+/gu, '');
+  });
+}
+
 /** The first paragraph of a docstring that is not about rights. */
 function firstOf(all) {
   // In many a docstring the first thing is a title with a line under it, often only the name of the module.
-  const text = all.replace(/^[^\n]+\n([=~^*#-])\1{2,}[ \t]*$/gm, '').replace(/^([=~^*#-])\1{2,}[ \t]*$/gm, '');
+  const text = withoutMarks(all)
+    .replace(/^[^\n]+\n([=~^*#-])\1{2,}[ \t]*$/gm, '')
+    .replace(/^([=~^*#-])\1{2,}[ \t]*$/gm, '');
   const title = /^[^\n]+(?=\n([=~^*#-])\1{2,}[ \t]*$)/m.exec(all)?.[0] || '';
   const p = (text.trim() || title)
     .trim()
@@ -144,9 +155,8 @@ function firstOf(all) {
 /** The first paragraph of a comment, unless the comment is a licence. `isLinked`: [this] is a link in it, as in Rust. */
 function comment(raw, isLinked = false) {
   if (LEGAL.test(raw)) return '';
-  const lines = raw
+  const lines = withoutMarks(raw)
     .replace(/^\/\*+!?|\*+\/\s*$/g, '')
-    .replace(/\$(Id|Header|Revision|Date|Author|Source|Log|\w+BSD)(:[^$\n]*)?\$/g, '') // what CVS writes: $OpenBSD$
     .split('\n')
     .map((l) => l.replace(/^\s*(\/\/[/!]?|\*(?!\/)|#+)\s?/, '').trim())
     .map((l) => l.replace(/^[@\\]brief\s+/, '').replace(/^[\s|_\\/]*[|_\\/]{2,}[\s|_\\/]*/, '')) // big letters made of lines

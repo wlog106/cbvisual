@@ -9,7 +9,7 @@ import { docOf, importLine, signature } from '../viewer/excerpt.js';
 import { titleOf } from '../viewer/symbols.js';
 import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { CLASS_NAME, namesOf, tailsOf } from '../viewer/graph.js';
-import { clip, clipInside, fitLine, fitName } from '../viewer/labels.js';
+import { clip, clipInside, clipName, fitLine, fitName } from '../viewer/labels.js';
 import { HUES, widthOf } from '../viewer/layout.js';
 import { circlesOf, namelessIn } from '../viewer/doubts.js';
 import { callsIn, runOf } from '../viewer/calls.js';
@@ -649,6 +649,19 @@ test('a folder is called by what it is, not by all the way to it', () =>
         ['servlet', 'servlet/src/com/google/inject/servlet'],
         ['src/…/shop', 'src/main/java/com/shop'],
       ]);
+      // Found by what it is called on the map, and by any part of the way to it.
+      for (const [query, to] of [
+        ['shop', 'src/main/java/com/shop'],
+        ['inject', 'servlet/src/com/google/inject/servlet'],
+        ['google inject', 'servlet/src/com/google/inject/servlet'],
+      ])
+        // prettier-ignore
+        assert.equal(search({ files: [], syms: [] }, root, query)[0]?.node.path, to, query);
+      const shop = root.kids.find((k) => k.name === 'src/…/shop');
+      assert.deepEqual([shop.names[0], shop.names.at(-1)], ['src/…/shop', 'shop']);
+      const g = { measureText: (s) => ({ width: [...s].length }) };
+      assert.equal(fitLine(g, shop.names, 7), 'shop');
+      assert.doesNotMatch(clipName(g, 'src/…/throwingproviders', 9), /….?…/);
     },
   ));
 
@@ -661,4 +674,9 @@ test('what everything uses does not take all the arrows, unless there are no oth
   assert.deepEqual(counts(2), [90, 80]);
   assert.deepEqual(counts(0), []);
   assert.equal(counts(99).length, links.length);
+  const inside = spreadOut(links, 5, { isSpread: false });
+  assert.deepEqual(inside, links.slice(0, 5), 'inside a folder nothing says that stronger ones are left out');
+  const asked = [];
+  spreadOut(links, 2, { fits: (link) => asked.push(link) });
+  assert.equal(asked.length, 2, 'no more links are looked at than are needed');
 });

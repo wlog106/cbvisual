@@ -393,3 +393,40 @@ test('on a phone, a tap is answered in one line that opens the panel', () =>
     assert.ok(await page.isVisible('#card h1'));
     assert.equal(await page.isVisible('#layers'), false, 'the sheet takes its place');
   }));
+
+test('the card of a folder has the name that the folder has on the map', () =>
+  open({ repo: 'big' }, async (page) => {
+    const wrong = await page.evaluate(() => {
+      const out = [];
+      const look = (d) => {
+        for (const k of d.kids) {
+          if (k.type !== 'dir') continue;
+          cbv.select(k);
+          const title = document.querySelector('#card h1, #card h2')?.textContent;
+          if (!title?.endsWith(k.name)) out.push([k.path, k.name, title]);
+          look(k);
+        }
+      };
+      look(cbv.root);
+      return out;
+    });
+    assert.deepEqual(wrong, []);
+  }));
+
+test('the slider for the arrows stays where it is while it is moved', () =>
+  open({ repo: 'big' }, async (page) => {
+    const places = await page.evaluate(() => {
+      const slider = document.getElementById('arrows');
+      const seen = new Set();
+      const said = new Set();
+      for (let n = 0; n <= Number(slider.max); n++) {
+        slider.value = n;
+        slider.dispatchEvent(new Event('input'));
+        seen.add(Math.round(slider.getBoundingClientRect().top));
+        said.add(document.getElementById('arrows-about').textContent);
+      }
+      return { seen: [...seen], said: [...said] };
+    });
+    assert.equal(places.seen.length, 1, String(places.seen));
+    assert.ok(places.said.includes(''));
+  }));

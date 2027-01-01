@@ -614,11 +614,13 @@ export class Panel {
     if (!all.length) return [];
     const most = Math.min(all.length, MANY_ARROWS);
     const count = h('label', { class: 'sub', for: 'arrows' });
+    const about = h('div', { class: 'sub', id: 'arrows-about' }); // below the slider, which must not move under the hand
     const say = () => {
       const n = Math.min(view.arrowCount, all.length);
       const drawn = new Set(spreadOut(all, n));
       const missed = all.slice(0, n).find((link) => !drawn.has(link));
-      count.replaceChildren(words.arrowCount(n, all.length), missed ? `. ${words.arrowSpread(missed[1].name)}` : '');
+      count.textContent = words.arrowCount(n, all.length);
+      about.textContent = missed ? words.arrowSpread(missed[1].name) : '';
     };
     say();
     const slider = h('input', { type: 'range', id: 'arrows', min: 0, max: most, title: words.arrowCountLabel });
@@ -649,7 +651,7 @@ export class Panel {
     };
     return [
       this.section(words.arrows, all, make, { max: 6, unit: words.counted, total: false }),
-      all.length > 6 && [count, slider],
+      all.length > 6 && [count, slider, about],
     ];
   }
   /** What is behind one arrow. */
@@ -685,7 +687,7 @@ function wayTo(n) {
 
 /** For names that say too little: core/api instead of api. */
 function lastTwo(n) {
-  return n.path.split('/').slice(-2).join('/');
+  return n.parent?.path ? `${n.parent.name}/${n.name}` : n.name;
 }
 
 /**

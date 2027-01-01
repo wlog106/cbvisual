@@ -214,15 +214,17 @@ const INTO_ONE = 3;
 /**
  * The first links of a list, heaviest first, but no more than a few into the same box: that everything uses tmux.h
  * is said with three arrows, and eight of them say nothing about the rest. Only when there is nothing else, more.
+ * `fits` is asked of as few links as possible, as this is done for every frame.
  */
-export function spreadOut(links, limit) {
+export function spreadOut(links, limit, { isSpread = true, fits = () => true } = {}) {
   const into = new Map();
   const [first, left] = [[], []];
   for (const link of links) {
     if (first.length >= limit) break;
+    if (!fits(link)) continue;
     const n = into.get(link[1]) || 0;
     into.set(link[1], n + 1);
-    (n < INTO_ONE ? first : left).push(link);
+    (n < INTO_ONE || !isSpread ? first : left).push(link);
   }
   return [...first, ...left.slice(0, Math.max(0, limit - first.length))].sort((a, b) => b[2] - a[2]);
 }

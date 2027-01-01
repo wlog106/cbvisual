@@ -52,7 +52,7 @@ export function clipName(g, name, width) {
   if (cut === name) return name;
   const parts = wordsIn(name);
   while (parts.length && parts.join('').length >= cut.length) parts.pop();
-  const whole = parts.join('').replace(/[._/-]+$/, '');
+  const whole = parts.join('').replace(/[._/…-]+$/, '');
   return whole.length >= cut.length * 0.6 ? `${whole}…` : cut;
 }
 

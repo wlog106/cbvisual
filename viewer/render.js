@@ -305,7 +305,7 @@ export class View extends Marks {
       // One set or the other: both at half their strength look like ghosts.
       const alpha = smooth(0.5, 0.62, grown * chain.slice(i + 1).reduce((left, next) => left * (1 - next.grown), 1));
       const limit = i ? standouts(links, this.arrowCount) : this.arrowCount;
-      this.wantLinks(links, alpha * strength, { limit, passing: i ? 1 : 1 - closer });
+      this.wantLinks(links, alpha * strength, { limit, passing: i ? 1 : 1 - closer, isSpread: !i });
     });
   }
   drawFresh() {
@@ -580,7 +580,7 @@ export class View extends Marks {
    */
   tellApart(labels) {
     const textOf = (l) => (l.kind === 'centre' ? l.fit.lines.join('') : l.kind === 'head' ? l.text : '');
-    const isCut = (l) => Boolean(l.node.parent) && textOf(l).includes('…');
+    const isCut = (l) => Boolean(l.node.parent) && textOf(l) !== l.node.name && textOf(l).includes('…');
     const inFolders = Map.groupBy(labels.filter(isCut), (l) => l.node.parent);
     const gone = new Set();
     for (const all of inFolders.values()) {

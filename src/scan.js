@@ -184,8 +184,10 @@ const TOOLING = new RegExp(
     '(^|/)docs?/(.*/)?conf\\.py$',
     '^docs?/', // examples and themes of the manual
     '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
-    '(^|/)(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rollup|esbuild|tsup|tsdown|unocss|windi|typedoc|vue|craco|wdio|postcss|tailwind|playwright|cypress|karma|metro|next|nuxt|svelte|astro|docusaurus|release|knip)(\\.[\\w-]+)?\\.conf(ig)?\\.[cm]?[jt]s$',
-    '(^|/)(gulpfile|gruntfile)\\.[cm]?[jt]s$',
+    // In a src/ they may be about such things: src/release.config.ts
+    '^(?!(.*/)?src/)(.*/)?(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rspack|rollup|rolldown|esbuild|tsup|tsdown|uno|unocss|windi|typedoc|vue|craco|wdio|postcss|svgo|tailwind|playwright|cypress|karma|metro|next|nuxt|svelte|astro|docusaurus|release|knip|drizzle)(\\.[\\w-]+)?\\.(conf(ig)?|setup|workspace)(\\.[\\w-]+)?\\.[cm]?[jt]s$',
+    '(^|/)webpack\\.(dev|prod|common|base|development|production)\\.[cm]?[jt]s$',
+    '(^|/)(gulpfile|gruntfile)(\\.babel)?\\.[cm]?[jt]s$',
   ].join('|'),
   'i',
 );

@@ -67,21 +67,19 @@ export class Marks {
    * somewhere else, or goes there, only crosses out what is being looked at. `passing` is how much
    * is left of an arrow that crosses the main area without having anything to do with it.
    */
-  wantLinks(list, alpha, { limit, passing = 1 }) {
+  wantLinks(list, alpha, { limit, passing = 1, isSpread = false }) {
     if (alpha < 0.02 || !list.length) return;
     const { theme, main } = this;
     const most = Math.log2(1 + list[0][2]);
     const aside = main ? 1 - smooth(0.35, 0.6, main.share) * (1 - passing) : 1;
-    const strengths = new Map();
-    for (const link of list) {
-      const [a, b] = link;
+    const strengthOf = ([a, b]) => {
       const seen = Math.min(this.inView(a), this.inView(b));
-      const strength = alpha * smooth(0.1, 0.5, seen) * (a === main?.n || b === main?.n ? 1 : aside);
-      if (strength >= 0.02) strengths.set(link, strength);
-    }
-    for (const link of spreadOut([...strengths.keys()], limit)) {
+      return alpha * smooth(0.1, 0.5, seen) * (a === main?.n || b === main?.n ? 1 : aside);
+    };
+    const fits = (link) => strengthOf(link) >= 0.02;
+    for (const link of spreadOut(list, limit, { isSpread, fits })) {
       const [a, b, weight, lesser] = link;
-      const strength = strengths.get(link);
+      const strength = strengthOf(link);
       const share = (Math.log2(1 + weight) / most) ** 2;
       const slim = Math.min(1, Math.max(0.7, this.cam.w / 900)); // on a phone everything is smaller
       this.want(a, b, {
