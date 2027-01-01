@@ -830,6 +830,37 @@ impl Tr for Conn { fn go(&self) { self.send() } }
     },
   ));
 
+test('ts: tsconfig.json says what a name in an import stands for', () =>
+  check(
+    {
+      'server/tsconfig.json': '{ // where imports start\n "compilerOptions": { "baseUrl": "./", }, }',
+      'server/src/main.ts': "import { one } from 'src/one';\none();\n",
+      'server/src/one.ts': 'export function one() {}\n',
+      'one.ts': 'export function one() {}\n',
+      'tsconfig.base.json':
+        '{ "compilerOptions": { "paths": { "@shop/*": ["libs/*/index.ts"], "@shop/cart": ["libs/basket.ts"], "~": ["top"] } } }',
+      'libs/list/index.ts': 'export function list() {}\n',
+      'libs/cart/index.ts': 'export function cart() {}\n',
+      'libs/basket.ts': 'export function cart() {}\n',
+      'app/tsconfig.json': '{ "extends": "../tsconfig.base", "references": [] }',
+      'app/a.ts': text`
+import { list } from '@shop/list';
+import { cart } from '@shop/cart';
+import { one } from 'src/one';
+list(); cart(); one();
+`,
+      'web/src/lib/util/b.ts': 'export function b() {}\n',
+      'web/src/routes/page.ts': "import { b } from '$lib/util/b';\nb();\n",
+    },
+    {
+      'server/src/main.ts:2 one': 'server/src/one.ts:1',
+      'app/a.ts:4 list': 'libs/list/index.ts:1',
+      'app/a.ts:4 cart': 'libs/basket.ts:1',
+      'app/a.ts:4 one': null,
+      'web/src/routes/page.ts:2 b': 'web/src/lib/util/b.ts:1',
+    },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

@@ -165,6 +165,8 @@ function markdown(src) {
   const text = src
     .replace(HTML_FILE, '')
     .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<h([1-6])\b[\s\S]*?<\/h\1>/gi, '\n\n')
+    .replace(/<\/p>/gi, '$&\n\n')
     .replace(/```[\s\S]*?(```|$)/g, '');
   for (const p of text.split(/\n\s*\n/)) {
     const words = plain(p)
@@ -172,6 +174,7 @@ function markdown(src) {
       .replace(/^[^\n]+\n(={3,}|-{3,})[ \t]*(\n|$)/gm, '') // a title with a line under it
       .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
       .replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
+      .replace(/\[([\p{L}\d .-]+)\]/gu, '$1') // [WSGI], with the address at the end of the file
       .replace(/<[^>]+>/g, '')
       .replace(/[*_`]/g, '')
       .trim();

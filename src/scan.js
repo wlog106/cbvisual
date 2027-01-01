@@ -57,7 +57,7 @@ const VENDOR = /(^|\/)((third|3rd)[-_]?party|node_modules|bower_components|_vend
 const MANIFEST = /(^|\/)(go\.mod|package\.json|composer\.json|Cargo\.toml|Gemfile|pyproject\.toml|setup\.py)$/;
 // What tools leave in such a folder, and the licence that somebody else's code brings along: deps/lua/COPYRIGHT
 const LEFT_THERE = /^(?:(.*)\/)?vendor\/(modules\.txt|autoload\.php|vendor\.json)$/;
-const LICENSED = /^((?:.*\/)?(?:deps|externals?|extern))\/[^/]+\/(licen[cs]e|copying|copyright)[^/]*$/i;
+const LICENSED = /^((?:.*\/)?(?:deps|externals?|extern|vendor))\/[^/]+\/([\w.]*-)?(licen[cs]e|copying|copyright)[^/]*$/i;
 // Tests are hidden at first, so real code taken for a test would vanish from the map: a folder called
 // `spec` may just as well hold a specification, and one called `testing` a library.
 const TEST_DIR =

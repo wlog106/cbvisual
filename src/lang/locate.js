@@ -1,5 +1,6 @@
 // Which file an import means, for each family of languages.
 import path from 'node:path';
+import { TsConfigs } from './tsconfig.js';
 import { FAMILY, common } from './walk.js';
 
 const join = (...a) => path.posix.normalize(path.posix.join(...a)).replace(/^\.\/?/, '');
@@ -35,6 +36,7 @@ export class Places {
       if (!this.stem.has(key)) this.stem.set(key, []);
       this.stem.get(key).push(f);
     }
+    this.tsConfigs = new TsConfigs(table.manifests);
     this.pkgJson = new Map();
     this.pkgMain = new Map(); // folder -> the files its package.json opens with
     this.privateImports = []; // [folder, entries of "imports" in its package.json]
@@ -120,7 +122,16 @@ export class Places {
       }
       return null;
     }
+    const said = this.tsConfigs.locate(f, spec, tryAll);
+    if (said) return said;
     if (spec[0] === '#') return this.privateImport(spec, (dir, to) => tryAll(join(dir, to)));
+    if (/^\$lib(\/|$)/.test(spec)) {
+      // SvelteKit's own name for src/lib; the settings that say so are only made when it is built.
+      for (let d = f.dir; ; d = d.includes('/') ? d.slice(0, d.lastIndexOf('/')) : '') {
+        const x = tryAll(join(d, 'src/lib', spec.slice(5)));
+        if (x || !d) return x;
+      }
+    }
     for (const [name, dir] of this.pkgJson) {
       if (spec !== name && !spec.startsWith(`${name}/`)) continue;
       const rest = spec.slice(name.length + 1);

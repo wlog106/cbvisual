@@ -201,6 +201,9 @@ test('summaries are what the author wrote about the thing, and nothing else', ()
     about('README.md', '# A\n\nThere are two components:\n\n- one\n\nIt is like [Fish][1] in a bowl.\n', null),
     'It is like Fish in a bowl.',
   );
+  const shown =
+    '<p><a href="x"><img src="y"></a></p>\n<h3>Every site on time</h3>\n<p align="center">Clocks is a [set] of clocks.</p>\n<p>\n<b>By</b></p>\n';
+  assert.equal(about('README.md', shown, null), 'Clocks is a set of clocks.');
   const headed = '"""\nshop.cart\n~~~~~~~~~\n\nKeeps what was chosen.\n"""\n';
   assert.equal(about('cart.py', headed, 'python'), 'Keeps what was chosen.');
   assert.equal(about('cart.py', '"""\n=======\nA shop\n=======\n"""\n', 'python'), 'A shop');
