@@ -12,6 +12,11 @@ import { page } from './emit.js';
 import { listFiles } from './scan.js';
 
 const PAUSE = 700; // ms between two looks at the files, at least
+/**
+ * How long to wait before the next look: looking should take no more than a fifth of the time. One look that took long
+ * because the machine was busy says nothing, so the quicker one of the last two counts; nor does drawing the map anew.
+ */
+export const pauseAfter = (took, before) => Math.max(PAUSE, Math.min(took, before) * 4);
 
 /** Changes when any file does. Asking the file system beats watching it: no limits, no missed events. */
 function fingerprint(root) {
@@ -82,10 +87,13 @@ export async function serve(root, { port, log, ...rest }) {
 
   let timer;
   let trouble = '';
+  let before = 0;
   const look = async () => {
     const t = Date.now();
+    let took = 0;
     try {
       const now = fingerprint(root);
+      took = Date.now() - t;
       if (now !== seen) {
         ({ model } = await build(root, options));
         [data, version] = pack(model);
@@ -99,7 +107,8 @@ export async function serve(root, { port, log, ...rest }) {
       if (e.message !== trouble) log(`Could not redraw: ${e.message}`);
       trouble = e.message;
     }
-    timer = setTimeout(look, Math.max(PAUSE, (Date.now() - t) * 4));
+    timer = setTimeout(look, pauseAfter(took, before));
+    before = took;
   };
   timer = setTimeout(look, PAUSE);
   return {

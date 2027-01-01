@@ -7,7 +7,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { changesSince as changesAmong, listNew, listTracked } from '../src/git.js';
 import { changedLines } from '../src/diff.js';
-import { build, serve } from '../src/serve.js';
+import { build, pauseAfter, serve } from '../src/serve.js';
 import { random, rounds, withProject } from './helpers.js';
 
 const run = (dir, ...args) =>
@@ -236,3 +236,9 @@ test('the live map redraws when a file changes, and answers only to its own name
       live.close();
     }
   }));
+
+test('the live map looks again soon, also after one look that took long', () => {
+  assert.equal(pauseAfter(20, 20), 700);
+  assert.equal(pauseAfter(3000, 20), 700, 'the machine was busy');
+  assert.equal(pauseAfter(500, 600), 2000, 'a large folder');
+});
