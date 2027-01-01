@@ -25,12 +25,17 @@ for (const engine of (process.env.CBV_ENGINES || 'chromium').split(','))
         page.setDefaultTimeout(10_000);
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+        // For a picture of WebKit, Playwright writes a style into the page, which the page refuses, as it should.
+        let isShooting = false;
+        const isOurs = (m) => m.type() === 'error' && !(isShooting && /^Refused to apply a stylesheet/.test(m.text()));
+        page.on('console', (m) => isOurs(m) && errors.push(m.text()));
         const shoot = async (name) => {
           if (!RECORDS) return;
           fs.mkdirSync(RECORDS, { recursive: true });
-          // 'initial': to hide the caret it would write a style into the page, which the page refuses.
-          await page.screenshot({ path: path.join(RECORDS, `${engine}-${colorScheme}-${name}.png`), caret: 'initial' });
+          isShooting = true;
+          await page.screenshot({ path: path.join(RECORDS, `${engine}-${colorScheme}-${name}.png`) });
+          await settle(); // so that what it says has arrived
+          isShooting = false;
         };
         const settle = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         await page.goto(pathToFileURL(map).href);

@@ -34,7 +34,7 @@ after(() => {
   );
 });
 
-/** How much of two pictures differs, both seen from four times as far. */
+/** How much of two pictures differs, both seen from four times as far, by how much at most, and where most. */
 const difference = (page, pictures) =>
   page.evaluate(
     async ([all, far]) => {
@@ -49,10 +49,19 @@ const difference = (page, pictures) =>
           return g.getImageData(0, 0, canvas.width, canvas.height);
         }),
       );
-      if (a.width !== b.width || a.height !== b.height) return 1;
-      let off = 0;
-      for (let i = 0; i < a.data.length; i += 4) if ([0, 1, 2].some((k) => Math.abs(a.data[i + k] - b.data[i + k]) > far)) off++;
-      return (off * 4) / a.data.length;
+      if (a.width !== b.width || a.height !== b.height) return { share: 1, worst: 255, places: 'its size' };
+      const cells = new Map();
+      let [off, worst] = [0, 0];
+      for (let i = 0; i < a.data.length; i += 4) {
+        const by = Math.max(...[0, 1, 2].map((k) => Math.abs(a.data[i + k] - b.data[i + k])));
+        worst = Math.max(worst, by);
+        if (by <= far) continue;
+        off++;
+        const [x, y] = [(i / 4) % a.width, Math.floor(i / 4 / a.width)].map((v) => Math.floor(v / 25) * 100);
+        cells.set(`${x},${y}`, (cells.get(`${x},${y}`) || 0) + 1);
+      }
+      const most = [...cells].sort((p, q) => q[1] - p[1]).slice(0, 8);
+      return { share: (off * 4) / a.data.length, worst, places: most.map(([at, n]) => `${at} (${n})`).join(', ') };
     },
     [pictures.map((x) => x.toString('base64')), FAR],
   );
@@ -66,10 +75,13 @@ for (const [name, options, scene] of SCENES)
       const now = await page.screenshot({ animations: 'disabled', type: 'jpeg', quality: 70 });
       const known = path.join(DIR, `${name}.jpg`);
       if (isWriting) return fs.writeFileSync(known, now);
-      const share = await difference(page, [fs.readFileSync(known), now]);
+      const { share, worst, places } = await difference(page, [fs.readFileSync(known), now]);
       if (share > MOST && process.env.CBV_RECORDS) {
         fs.mkdirSync(process.env.CBV_RECORDS, { recursive: true });
         fs.writeFileSync(path.join(process.env.CBV_RECORDS, `look-${name}.jpg`), now);
       }
-      assert.ok(share <= MOST, `${(100 * share).toFixed(2)} % of ${name}.jpg looks different`);
+      assert.ok(
+        share <= MOST,
+        `${(100 * share).toFixed(2)} % of ${name}.jpg looks different, by ${worst} at most; near ${places}`,
+      );
     }));

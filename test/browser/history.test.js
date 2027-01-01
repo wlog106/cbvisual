@@ -141,7 +141,12 @@ test('what is dimmed beside a selection keeps the colour of its age', () =>
     const plain = await papers(page);
     await page.evaluate(() => cbv.select(cbv.graph.files.find((f) => f.path === 'viewer/heat.js')));
     await page.settle();
-    assert.deepEqual(await papers(page), plain);
+    // Mixed by the graphics card or by the processor, a colour may come out one step lighter.
+    const near = (a, b) => a.split(',').every((v, i) => Math.abs(v - b.split(',')[i]) <= 2);
+    const now = await papers(page);
+    assert.deepEqual(Object.keys(now), Object.keys(plain));
+    for (const [level, colours] of Object.entries(now))
+      for (const c of colours) assert.ok(plain[level].some((p) => near(c, p)), `${c} is no colour of step ${level}`); // prettier-ignore
   }));
 
 test('names, small folders, the small map and the legend follow the colours and the theme', () =>
