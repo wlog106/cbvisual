@@ -55,10 +55,13 @@ class GoAnalysis {
   constructor(table) {
     this.table = table;
   }
-  readImport(f, im) {
+  /** The folder that an import means: in this repository, or else where a copy of it would be kept. */
+  dirOf(f, im) {
     const home = moduleOf(f.dir, this.modules)?.dir;
-    const dir = resolveImport(im.path, this.modules) ?? `${home ? `${home}/` : ''}vendor/${im.path}`;
-    const target = this.dirPkg.get(dir);
+    return resolveImport(im.path, this.modules) ?? `${home ? `${home}/` : ''}vendor/${im.path}`;
+  }
+  readImport(f, im) {
+    const target = this.dirPkg.get(this.dirOf(f, im));
     const alias = im.alias || target?.name || guessName(im.path);
     if (im.alias === '.') {
       if (target) f.go.dot.push(target);
@@ -208,9 +211,17 @@ class GoAnalysis {
         }
       }
     }
+    // Of thousands of types only those are asked that have the rarest of the names at all.
+    const having = new Map();
+    for (const c of this.concrete)
+      for (const name of this.namesIn(c.m)) {
+        if (!having.has(name)) having.set(name, []);
+        having.get(name).push(c);
+      }
     for (const { m, pkg, wants } of this.interfaces) {
       const names = [...wants.keys()];
-      for (const c of this.concrete) {
+      const few = names.map((name) => having.get(name) || []).reduce((a, b) => (b.length < a.length ? b : a));
+      for (const c of few) {
         const pairs = [];
         const fits = names.every((name) => {
           const want = wants.get(name);
@@ -565,6 +576,28 @@ class GoAnalysis {
     return out;
   }
 
+  /** Every name that select() and embedsKnown() could find on a type, and perhaps more. */
+  namesIn(m) {
+    const found = new Set();
+    const seen = new Set();
+    const open = [this.memberType(m)];
+    for (const t of open) {
+      if (!t || seen.has(t.k === NAMED ? t.m : t)) continue;
+      seen.add(t.k === NAMED ? t.m : t);
+      if (t.k === NAMED) {
+        for (const name of t.m.methods.keys()) found.add(name);
+        open.push(this.resolve(t.m.type));
+        continue;
+      }
+      for (const name of (t.fields || t.methods)?.keys() || []) found.add(name);
+      for (const e of t.embeds || []) {
+        for (const name of KNOWN[`${e.pkg}.${e.name}`] || []) found.add(name);
+        open.push(this.resolve(e));
+      }
+    }
+    return found;
+  }
+
   /** Does a struct get this method from a well-known type it embeds? */
   embedsKnown(m, name) {
     const u = this.under(m.type);
@@ -578,9 +611,8 @@ class GoAnalysis {
     const ref = (n, target, from) => this.table.ref(f, n, target, from);
 
     for (const im of f.go.rawImports) {
-      const dir = resolveImport(im.path, this.modules),
-        t = dir === null ? null : this.dirPkg.get(dir);
-      if (t) (f.pkgImports ||= []).push([im.node.s, im.node.e - im.node.s, dir]);
+      const dir = this.dirOf(f, im);
+      if (this.dirPkg.get(dir)) (f.pkgImports ||= []).push([im.node.s, im.node.e - im.node.s, dir]);
     }
 
     class Env {
