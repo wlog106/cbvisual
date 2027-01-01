@@ -135,11 +135,13 @@ function asPattern(e) {
 function inVue(src, see) {
   let hasSetup = false;
   const expr = (e, known) => {
-    if (!hasSetup || !e || e.isStatic || !e.loc) return; // else names are those of the component, and not the script's
+    if (!e || e.isStatic || !e.loc) return;
     const from = e.loc.start.offset;
+    // Without setup, names are those of the component, and not the script's.
+    const tell = hasSetup ? see : (name, at) => see(name, at, true);
     if (e.ast === null || e.ast === undefined) {
-      if (/^[\w$]+$/.test(e.content) && !/^\d/.test(e.content) && !known.has(e.content)) see(e.content, from);
-    } else if (e.ast) uses(e.ast.type === 'File' ? e.ast.program.body : e.ast, known, see, from - 1);
+      if (/^[\w$]+$/.test(e.content) && !/^\d/.test(e.content) && !known.has(e.content)) tell(e.content, from);
+    } else if (e.ast) uses(e.ast.type === 'File' ? e.ast.program.body : e.ast, known, tell, from - 1);
   };
   const patternOf = (e) =>
     e?.ast ? given(e.ast.params?.[0] || e.ast.expression?.params?.[0]) : /^[\w$]+$/.test(e?.content || '') ? [e.content] : [];
@@ -187,8 +189,12 @@ export function compareComponents(table) {
   for (const f of table.files) {
     if (f.lang !== 'vue' && f.lang !== 'svelte') continue;
     const truth = new Map(); // place -> name
+    const byThis = new Set(); // places of names that stand for this.name
     try {
-      (f.lang === 'vue' ? inVue : inSvelte)(f.src, (name, at) => truth.set(at, name));
+      (f.lang === 'vue' ? inVue : inSvelte)(f.src, (name, at, isOwn) => {
+        truth.set(at, name);
+        if (isOwn) byThis.add(at);
+      });
     } catch (e) {
       unread.push(`${f.path}: ${e.message.split('\n')[0]}`);
       continue;
@@ -209,12 +215,19 @@ export function compareComponents(table) {
         const alias = /^\s+as\s+([\w$]+)/.exec(f.src.slice(at + len));
         meant.set(alias ? alias[1] : f.src.slice(at, at + len), to);
       }
+    const own = new Map(f.syms.filter((s) => s.recv === 'default').map((s) => [s.name, s.id]));
+    for (const [name, is] of f.parts || []) if (!own.has(name) && meant.has(is)) own.set(name, meant.get(is));
     const plain = (name) => (f.lang === 'svelte' && name[0] === '$' ? name.slice(1) : name);
     const placed = new Map([...truth].map(([at, name]) => [at + (plain(name) === name ? 0 : 1), plain(name)]));
     for (const [at, name] of placed) {
-      if (!meant.has(name)) continue;
+      const to = (byThis.has(at) ? own : meant).get(name);
+      if (to === undefined) {
+        // What a base or a mixin has is further away than this looks.
+        if (ours.has(at) && byThis.has(at) && !f.bases.has('default')) wrong.push(where(at));
+        continue;
+      }
       all++;
-      if (ours.get(at)?.[1] === meant.get(name)) right++;
+      if (ours.get(at)?.[1] === to) right++;
       else missing.push(where(at));
     }
     for (const at of ours.keys()) {

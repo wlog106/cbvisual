@@ -14,6 +14,7 @@ class Sheet {
     this.out = blank(src).split('');
     this.end = Date.now() + limits.patience;
     this.own = []; // names that the markup itself gives, like the item of a loop, and the block they hold in
+    this.tagsAt = new Set(); // where a tag names a component
     this.aliases = []; // <my-card> for MyCard: [place, as it is written, name]
   }
   /** Text that was made to be awkward is not worth waiting for. */
@@ -128,8 +129,10 @@ class Sheet {
 /** Tags of components, as names: <Card>, <my-card> in Vue, <Form.Row>. */
 function components(sheet, tags, isVue, script) {
   for (const { name, from, nameEnd } of tags) {
-    if (/^[A-Z][\w.]*$/.test(name) || (/^[a-z]\w*(\.\w+)+$/.test(name) && !isVue)) sheet.name(from + 1, nameEnd);
-    else if (isVue && name.includes('-')) {
+    if (/^[A-Z][\w.]*$/.test(name) || (/^[a-z]\w*(\.\w+)+$/.test(name) && !isVue)) {
+      sheet.tagsAt.add(from + 1);
+      sheet.name(from + 1, nameEnd);
+    } else if (isVue && name.includes('-')) {
       const whole = name.replace(/(^|-)(\w)/g, (_, _dash, letter) => letter.toUpperCase());
       if (script.has(whole)) sheet.aliases.push([from + 1, name, whole]);
     }
@@ -248,10 +251,13 @@ export function codeOf(f) {
   }
   const words = new Set(scripts.flatMap(({ from, to }) => f.src.slice(from, to).match(/\w+/g) || []));
   components(sheet, tags, isVue, words);
-  // Without <script setup> a template sees what the component has, and nothing of what the script imports.
   if (!isVue) svelte(sheet, markup, tags);
-  else if (scripts.some((s) => /\ssetup\b/.test(s.attrs))) vue(sheet, markup, tags);
+  else vue(sheet, markup, tags);
   let out = sheet.text();
+  // Without <script setup> a template sees what the component has, and nothing of what the script imports.
+  f.byThis = isVue && !scripts.some((s) => /\ssetup\b/.test(s.attrs));
+  f.scripts = scripts;
+  f.tagsAt = sheet.tagsAt;
   f.aliases = sheet.aliases;
   f.dialect = scripts.some((s) => /\slang\s*=\s*["']?[jt]sx\b/.test(s.attrs)) ? 'tsx' : f.lang;
   for (const { from, to } of scripts)

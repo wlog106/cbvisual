@@ -168,7 +168,8 @@ export class World extends NamesInC {
     const key = `${file?.id} ${isStar ? '* ' : ''}${name}`;
     if (!file?.top || seen.has(key)) return null; // files may well re-export each other in circles
     seen.add(key);
-    if (name === 'default' && isComponent(file)) return ~file.id; // Card.vue is what `import Card` means
+    // Card.vue is what `import Card` means, and api.js for its `export default { ... }`.
+    if (name === 'default' && (isComponent(file) || file.isObject)) return ~file.id;
     const isOut = !isStar || !file.out || file.out.has(name);
     const own = isOut ? file.top.get(name) : undefined;
     if (own !== undefined) return own;
@@ -343,13 +344,18 @@ export class World extends NamesInC {
   /** b.name, where b is what an import is called here. */
   inImported(f, fam, b, { name, q }) {
     if (!b.file) return null;
-    if (!b.name) return this.exported(b.file, name) ?? this.submodule(f, fam, b, name);
-    // import u from './utils', where utils says: export default { name }
-    const part = b.name === 'default' && b.file.parts?.get(name);
-    if (part) return this.exported(b.file, part);
+    if (!b.name) return this.exported(b.file, name) ?? this.ofObject(b.file, name) ?? this.submodule(f, fam, b, name);
     const via = this.exported(b.file, b.name);
-    if (via !== null && via < 0) return this.exported(this.table.files[~via], name);
+    if (via !== null && via < 0) return this.ofFile(this.table.files[~via], name);
     return this.ofClass(this.memberOf(b.file, b.name, name)) ?? this.memberOf(f, { var: q.ns }, name);
+  }
+  /** What `export default { name() {}, go: run }` has, or a component of Vue that is written so. */
+  ofObject(file, name, seen) {
+    if (!file.isObject) return null;
+    return this.memberOf(file, 'default', name, 1, seen);
+  }
+  ofFile(file, name, seen) {
+    return this.ofObject(file, name, seen) ?? (file.isObject && !isComponent(file) ? null : this.exported(file, name));
   }
   /** Logger.log and not the log of a logger, if there are both. */
   ofClass(id) {
@@ -437,6 +443,11 @@ export class World extends NamesInC {
   }
 
   stepType(f, type, depth) {
+    if (type.in === 'default' && f.isObject) {
+      const own = f.fieldTypes.get(`default.${type.field}`);
+      const part = f.parts.get(type.field);
+      return own || part ? { f, type: own || { var: part } } : null;
+    }
     if (type.in !== undefined) {
       const known = this.declared(f, type.in, type.field, 'fieldTypes', depth);
       return known || (FAMILY[f.lang] === 'java' ? this.classAt(this.memberOf(f, type.in, type.field, depth)) : null);
@@ -461,6 +472,11 @@ export class World extends NamesInC {
     if (type.call !== undefined) {
       if (typeof type.call !== 'string') {
         const { in: owner, field: name } = type.call;
+        if (owner === 'default' && f.isObject) {
+          const own = f.returns.get(`default.${name}`);
+          const part = f.parts.get(name);
+          return own || part ? { f, type: own || { call: part } } : null;
+        }
         const made = this.declared(f, owner, name, 'returns', depth);
         if (made?.type.self) return { f, type: owner };
         if (made?.type.promise?.self) return { f, type: { promise: owner } };
@@ -533,7 +549,7 @@ export class World extends NamesInC {
     }
     const id = this.typeNamed(f, type);
     let file = f;
-    if (id !== null && id < 0) return this.exported(this.table.files[~id], name);
+    if (id !== null && id < 0) return this.ofFile(this.table.files[~id], name, seen);
     if (id !== null) {
       file = this.table.syms[id].file;
       type = keyOf(this.table.syms[id]);
@@ -545,6 +561,8 @@ export class World extends NamesInC {
     const own = file.members?.get(type)?.get(name);
     if (own !== undefined && this.table.syms[own].kind === 'proto') return this.bodyOf(f, own) ?? own;
     if (own !== undefined) return own;
+    const part = type === 'default' && file.parts?.get(name); // { go: run }
+    if (part) return this.exported(file, part);
     if (FAMILY[file.lang] === 'c') {
       // struct Store::Writer { } stands outside the class, often in another file.
       const outside = (this.memberNames.get(`c ${name}`) || []).filter((s) => {

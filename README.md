@@ -92,7 +92,7 @@ some of these packages for every change:
 | Language | Compared with | On | Arrows that are right | Uses that have one |
 | --- | --- | --- | --- | --- |
 | Go | the Go type checker | CrowdSec, Hugo, Prometheus, x/tools | 100.0% | 99.7 to 99.97% |
-| Markup of Vue and Svelte | their own compilers | Immich, koel, Carbon, Bits UI, Flowbite and 3 more | 100.0% | 99.9% |
+| Markup of Vue and Svelte | their own compilers | Immich, koel, Uptime Kuma, Carbon, Bits UI, Flowbite and 3 more | 100.0% | 99.9% |
 | TypeScript, JavaScript | the TypeScript checker | zod, RxJS, Svelte, ESLint and 5 more | 99.4% | 95.5% |
 | Python | pyright | httpx, Jinja, Rich, Scrapy, Flask, Requests | 99.8% | 96.0% |
 | Rust | rustdoc | regex, jiff, winnow, bytes, hashbrown and 6 more | 99.9% | 92.2% |

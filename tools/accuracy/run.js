@@ -84,6 +84,13 @@ const PROJECTS = {
     at: 'resources/assets',
     limits: { precision: 100, recall: 100 },
   },
+  kuma: {
+    lang: 'ui', // Vue, most of it without setup
+    url: github('louislam/uptime-kuma', '2.0.2'),
+    sha256: '07858154906db26d6a00e4601b16d766e6080157f6c5872e1b4714eb383e8a26',
+    at: 'src',
+    limits: { precision: 100, recall: 100 },
+  },
   jinja2: {
     lang: 'py',
     url: pypi('jinja2', '3.1.6'),

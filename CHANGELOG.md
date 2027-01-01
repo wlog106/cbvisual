@@ -17,7 +17,8 @@ What one notices when using it. Every commit says more.
   files that change often while many others use them.
 - **Save a picture** of what is on the map (`p`).
 - A small key explains the arrows and frames that are on the map. Colours by last change and by number of commits.
-- **Vue and Svelte** components are code like any other: what their markup uses has its arrows.
+- **Vue and Svelte** components are code like any other: what their markup uses has its arrows, with
+  `<script setup>` or without. Stores of Pinia have their actions.
 - TypeScript projects get the arrows that their `tsconfig.json` has names for (`@/x`, `src/x`).
 - TypeScript: what stands in a decorator is used; `abstract` methods are there to be called; `Logger.log` is not the `log` of a
   logger.

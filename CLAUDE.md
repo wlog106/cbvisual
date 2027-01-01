@@ -28,7 +28,7 @@ This is a pure vibe coding project. The owner looks at the result, not at the co
   and imports), `locate.js` (which file an import means, with `tsconfig.js`) and `resolve.js` (what a name means, once all files are read;
   `resolve-c.js` for C and C++, `resolve-java.js` for overloads in Java). `c.js`, `python.js`, `javascript.js`,
   `java.js`, `rust.js` and `bash.js` walk the syntax trees; `preprocessor.js` decides which `#if` branch counts, `component.js` (with `markup.js`) turns
-  the markup of Vue and Svelte into code that `javascript.js` can read. When a
+  the markup of Vue and Svelte into code that `javascript.js` can read, and `options.js` reads `methods: {}` and the like. When a
   name cannot be settled, no arrow is drawn: a missing arrow is better than a wrong one.
 - C# goes by namespace and not by file, so it has two passes of its own: `csharp-declare.js` reads what there is,
   `csharp.js` what the code says, with `csharp-calls.js` for overloads, `csharp-types.js` for what can be given for what,

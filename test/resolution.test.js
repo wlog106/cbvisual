@@ -1106,7 +1106,127 @@ export default { components: { Card }, methods: { save() { save() } } }
 </script>
 `,
     },
-    { 'A.vue:1 save': null, 'A.vue:1 Card': 'Card.vue', 'A.vue:5 save': 'api.ts:1' },
+    { 'A.vue:1 save': 'A.vue:5', 'A.vue:1 Card': 'Card.vue', 'A.vue:5 save': 'api.ts:1' },
+  ));
+
+test('vue: a component without setup, and what its template sees of it', () =>
+  check(
+    {
+      'util.js': 'export function total() {}\nexport function fmt() {}\n',
+      'mix.js': 'export default { methods: { shared() {} } }\n',
+      'Base.vue': '<script>\nexport default { methods: { basic() {}, over() {} } }\n</script>\n',
+      'store.js': text`
+export const useCart = defineStore('cart', {
+  getters: { count() { return this.sum(); } },
+  actions: { add() { this.sum(); }, sum() {} },
+});
+`,
+      'A.vue': text`
+<template>
+  <p @click="open(1)" :x="title" @x="basic(); shared(); over()" />
+  <p v-for="open in list">{{ open }} {{ fmt(title) }} {{ total }}</p>
+  <a @click="cart.add()">{{ both }}</a>
+</template>
+<script>
+import Base from './Base.vue'
+import mix from './mix'
+import { total, fmt } from './util'
+import { useCart } from './store'
+export default {
+  extends: Base,
+  mixins: [mix],
+  data() { return { total: 1 } },
+  setup(props) {
+    const cart = useCart()
+    return { cart }
+  },
+  computed: {
+    title() { return this.both },
+    both: { get() { return this.title }, set(v) { this.open(v) } },
+  },
+  watch: {
+    both() { this.open() },
+    title: 'open',
+    deep: { handler: 'over', deep: true },
+  },
+  methods: {
+    fmt,
+    open: function () { total() },
+    over() { this.basic(); useCart().sum() },
+  },
+}
+</script>
+`,
+    },
+    {
+      'store.js:2 sum': 'store.js:3',
+      'store.js:3 sum': 'store.js:3',
+      'A.vue:2 open': 'A.vue:30',
+      'A.vue:2 title': 'A.vue:20',
+      'A.vue:2 basic': 'Base.vue:2',
+      'A.vue:2 shared': 'mix.js:1',
+      'A.vue:2 over': 'A.vue:31',
+      'A.vue:3 open': null,
+      'A.vue:3 fmt': 'util.js:2',
+      'A.vue:3 total': null,
+      'A.vue:4 cart': 'A.vue:16',
+      'A.vue:4 add': 'store.js:3',
+      'A.vue:4 both': 'A.vue:21',
+      'A.vue:20 both': 'A.vue:21',
+      'A.vue:21 title': 'A.vue:20',
+      'A.vue:21 open': 'A.vue:30',
+      'A.vue:24 open': 'A.vue:30',
+      'A.vue:25 open': 'A.vue:30',
+      'A.vue:26 over': 'A.vue:31',
+      'A.vue:30 total': 'util.js:1',
+      'A.vue:31 basic': 'Base.vue:2',
+      'A.vue:31 sum': 'store.js:3',
+    },
+  ));
+
+test('vue: setup() that returns what the template may use', () =>
+  check(
+    {
+      'B.vue': text`
+<template><a @click="go">{{ twice }} {{ hidden }}</a></template>
+<script lang="ts">
+export default defineComponent({
+  setup() {
+    function go() {}
+    const hidden = 1;
+    const two = computed(() => hidden);
+    return { go, twice: two }
+  },
+  methods: { stop(): void { this.go() } },
+})
+</script>
+`,
+    },
+    {
+      'B.vue:1 go': 'B.vue:5',
+      'B.vue:1 twice': 'B.vue:7',
+      'B.vue:1 hidden': null,
+      'B.vue:7 hidden': 'B.vue:6',
+      'B.vue:10 go': 'B.vue:5',
+    },
+  ));
+
+test('js: export default { ... } is the file, and has what stands in it', () =>
+  check(
+    {
+      'api.js': 'function x() {}\nexport default { first() {}, second() { this.first(); }, x };\n',
+      'b.js': "import api from './api'\napi.second();\napi.x();\nuse(api);\n",
+      'c.ts': 'interface Kind { }\nconst all = { one() {} } as const satisfies Record<string, Kind>;\nall.one();\n',
+    },
+    {
+      'api.js:2 first': 'api.js:2',
+      'b.js:1 api': 'api.js',
+      'b.js:2 second': 'api.js:2',
+      'b.js:3 x': 'api.js:1',
+      'b.js:4 api': 'api.js',
+      'c.ts:2 Kind': 'c.ts:1',
+      'c.ts:3 one': 'c.ts:2',
+    },
   ));
 
 test('vue: a script in TSX', () =>

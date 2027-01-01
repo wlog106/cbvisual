@@ -363,6 +363,8 @@ test('folders in a circle, and functions that nothing names', () =>
       'c/V.vue':
         '<script>\nexport default {\n  beforeUnmount() {\n    return 1;\n  },\n  methods: {},\n};\nexport function beforeMount() {\n  return 1;\n}\n</script>\n',
       'c/hook.js': 'function updated() {\n  return 1;\n}\n',
+      'c/mixin.js':
+        'export default {\n  created() {\n    return 1;\n  },\n  watch: {\n    shown_now() {\n      return 1;\n    },\n  },\n};\n',
       'README.md': '## Options\n\n## config\n',
       'c/keep.js':
         'export class Keep {\n  get(key) {\n    return this[key];\n  }\n  parseOptions(n) {\n    return n;\n  }\n}\nnew Keep().get(1);\n',

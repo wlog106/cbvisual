@@ -1,6 +1,7 @@
 // JavaScript, TypeScript and JSX.
 import { field, child } from '../parse.js';
 import { isComponent } from './component.js';
+import { objectIn, readOptions } from './options.js';
 import { SKIP, each } from './walk.js';
 
 const NOTHING = { k: [] };
@@ -25,7 +26,12 @@ class JavascriptWalk {
   }
   run(root) {
     if (this.isScript) this.commentImports();
-    each(root, (n) => this.top(n));
+    const { byThis, scripts } = this.x.f;
+    each(root, (n) => {
+      this.isTemplate = byThis && !scripts.some(({ from, to }) => from <= n.s && n.s < to);
+      this.top(n);
+    });
+    this.isTemplate = false;
     if (this.x.f.dflt && this.x.f.top.has(this.x.f.dflt)) this.x.f.top.set('default', this.x.f.top.get(this.x.f.dflt));
     const { top, bind, alias } = this.x.f;
     for (const [as, name] of alias || [])
@@ -80,6 +86,7 @@ class JavascriptWalk {
         return (this.x.f.bases.get(this.cls) || [])[0];
       case 'identifier': {
         const t = this.x.typeOf(this.x.text(v));
+        if (t === undefined && this.isTemplate) return { in: 'default', field: this.x.text(v) };
         return t === undefined ? { var: this.x.text(v) } : t;
       }
       case 'new_expression': {
@@ -108,7 +115,8 @@ class JavascriptWalk {
       }
       case 'call_expression': {
         const fn = field(v, 'function');
-        if (fn.t === 'identifier') return this.x.typeOf(this.x.text(fn)) === undefined ? { call: this.x.text(fn) } : null;
+        if (fn.t === 'identifier' && this.x.typeOf(this.x.text(fn)) !== undefined) return null;
+        if (fn.t === 'identifier') return { call: this.isTemplate ? { in: 'default', field: this.x.text(fn) } : this.x.text(fn) };
         if (fn.t !== 'member_expression') return null;
         const o = field(fn, 'object');
         const isModule = o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined && this.x.f.bind.has(this.x.text(o));
@@ -275,18 +283,40 @@ class JavascriptWalk {
 
   /** Functions in an object literal that is a module's interface, or a value of its own. */
   objectMembers(obj, owner) {
-    for (const p of obj.k) {
-      const key = p.t === 'pair' ? field(p, 'key') : field(p, 'name');
-      const v = p.t === 'pair' ? field(p, 'value') : null;
-      if (key && (p.t === 'method_definition' || this.isFn(v))) {
-        const s = this.x.def(this.plain(key), 'method', p, key, owner);
-        this.x.within(s, () => this.fnInner(v || p));
-      } else {
-        if (p.t === 'shorthand_property_identifier') (this.x.f.parts ||= new Map()).set(this.x.text(p), this.x.text(p));
-        else if (v?.t === 'identifier') (this.x.f.parts ||= new Map()).set(this.plain(key), this.x.text(v));
-        this.body(p);
-      }
+    const old = [this.cls, this.isStatic];
+    [this.cls, this.isStatic] = [owner, false];
+    if (owner === 'default') this.x.f.isObject = true;
+    if (!readOptions(this, obj, owner)) for (const p of obj.k) this.property(p, owner);
+    [this.cls, this.isStatic] = old;
+  }
+  /** {}, {} as X, or defineStore('cart', {}) for `owner`. */
+  made(v, owner) {
+    if (!v) return;
+    const obj = objectIn(v, (n) => this.x.text(n));
+    if (!obj) return void this.body(v);
+    this.objectMembers(obj, owner);
+    if (v.t === 'object') return;
+    const around = (n) => {
+      if (n === obj) return;
+      if (n.s <= obj.s && obj.e <= n.e) each(n, around);
+      else this.body(n);
+    };
+    around(v);
+    if (/\bdefineStore$/.test(this.x.text(field(v, 'function')))) this.x.f.returns.set(`.${owner}`, owner);
+  }
+  property(p, owner) {
+    const key = p.t === 'pair' ? field(p, 'key') : field(p, 'name');
+    const v = p.t === 'pair' ? field(p, 'value') : null;
+    if (key && (p.t === 'method_definition' || this.isFn(v))) {
+      const s = this.x.def(this.plain(key), 'method', p, key, owner);
+      const at = `${owner}.${this.plain(key)}`;
+      this.returns(v || p, at);
+      this.x.within(s, () => this.fnInner(v || p, at));
+      return;
     }
+    if (owner === 'default' && p.t === 'shorthand_property_identifier') this.x.f.parts.set(this.x.text(p), this.x.text(p));
+    else if (owner === 'default' && v?.t === 'identifier') this.x.f.parts.set(this.plain(key), this.x.text(v));
+    this.body(p);
   }
 
   /** A property name without its quotes. */
@@ -589,13 +619,7 @@ class JavascriptWalk {
           const t = this.typeOf(ty) || this.valueType(v);
           if (t && t.var !== this.x.text(id)) this.x.f.fieldTypes.set(`.${this.x.text(id)}`, t);
           if (this.isFn(v)) this.returns(v, `.${this.x.text(id)}`);
-          this.x.within(s, () =>
-            this.isFn(v)
-              ? this.fnInner(v, `.${this.x.text(id)}`)
-              : v?.t === 'object'
-                ? this.objectMembers(v, this.x.text(id))
-                : v && this.body(v),
-          );
+          this.x.within(s, () => (this.isFn(v) ? this.fnInner(v, `.${this.x.text(id)}`) : this.made(v, this.x.text(id))));
         }
         return;
       default:
@@ -638,7 +662,7 @@ class JavascriptWalk {
         this.x.f.dflt = this.x.text(v);
       } else if (/class/.test(v.t) && field(v, 'name')) this.klass(v, n, field(v, 'name'));
       else if (/class/.test(v.t) || this.isFn(v)) this.anonymous(v, n);
-      else if (v.t === 'object') this.objectMembers(v, 'default');
+      else if (objectIn(v, (c) => this.x.text(c))) this.made(v, 'default');
       else this.body(v);
     } else {
       const c = child(n, 'export_clause');
@@ -655,7 +679,7 @@ class JavascriptWalk {
         out.add(as);
       }
     }
-    if (/^export\s+default\b/.test(this.x.f.src.slice(n.s, n.s + 30)) && this.x.f.syms[before])
+    if (/^export\s+default\b/.test(f.src.slice(n.s, n.s + 30)) && f.syms[before] && !f.isObject)
       this.x.f.top.set('default', this.x.f.syms[before].id);
     return;
   }
@@ -727,6 +751,8 @@ class JavascriptWalk {
       case 'identifier':
       case 'shorthand_property_identifier':
       case 'type_identifier':
+        if (this.isTemplate && !this.x.f.tagsAt.has(n.s))
+          return void (this.x.typeOf(this.x.text(n)) === undefined && this.x.want(n, { type: 'default' }));
         return this.x.use(n);
       case 'member_expression':
         return this.reached(n);
@@ -815,7 +841,7 @@ class JavascriptWalk {
     }
     if (this.x.text(p) === 'constructor') return undefined; // x.constructor is a class, and every object has it
     if (p.t === 'private_property_identifier') return this.x.want(p, { type: this.cls }); // #x is never anybody else's
-    if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined) {
+    if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined && (!this.isTemplate || this.x.f.tagsAt.has(o.s))) {
       // A module, a class, or a variable of the file: which one is known once all files are read.
       return this.x.want(p, { ns: this.x.text(o), called });
     }
