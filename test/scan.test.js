@@ -185,6 +185,14 @@ test('summaries are what the author wrote about the thing, and nothing else', ()
   const about = (name, src, lang = null) => summarise({ path: name, src, lang });
   const colon = 'Stores may use each other. Mind the following:';
   assert.equal(about('a.md', `# Stores\n\n${colon}\n\n- this is the first thing to know\n`), 'Stores may use each other.');
+  assert.equal(
+    about('c.md', '[logo]: https://x/y?token=1\n[ci]: https://x\n\nA framework for programs on servers.\n'),
+    'A framework for programs on servers.',
+  );
+  assert.equal(
+    about('d.md', 'https://x.org/a/picture.png\n\nMore tools for the library [`axum`].\n'),
+    'More tools for the library axum.',
+  );
   assert.equal(about('b.md', '::: tip\nRead this page before the others.\n:::\n'), 'Read this page before the others.');
   assert.equal(about('env.d.ts', '/// <reference types="vite/client" />\ndeclare const a: string;\n', 'typescript'), '');
   const readme = [

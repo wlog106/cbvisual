@@ -181,18 +181,20 @@ function markdown(src) {
     .replace(/<h([1-6])\b[\s\S]*?<\/h\1>/gi, '\n\n')
     .replace(/<\/p>/gi, '$&\n\n')
     .replace(/```[\s\S]*?(```|$)/g, '')
-    .replace(/^:::.*$/gm, '\n'); // ::: tip
+    .replace(/^:::.*$/gm, '\n') // ::: tip
+    .replace(/^ {0,3}\[[^\]\n]+\]:[ \t]*\S.*$/gm, ''); // [logo]: https://x
   for (const p of text.split(/\n\s*\n/)) {
     const words = plain(p)
       .replace(/^#{1,6}[^\n]*\n?/gm, '')
       .replace(/^[^\n]+\n(={3,}|-{3,})[ \t]*(\n|$)/gm, '') // a title with a line under it
       .replace(/!\[[^\]]*\](\([^)]*\)|\[[^\]]*\])/g, '')
       .replace(/\[([^\]]*)\](\([^)]*\)|\[[^\]]*\])/g, '$1')
-      .replace(/\[([\p{L}\d .-]+)\]/gu, '$1') // [WSGI], with the address at the end of the file
+      .replace(/\[([\p{L}\d `_.-]+)\]/gu, '$1') // [WSGI], with the address at the end of the file
       .replace(/<[^>]+>/g, '')
       .replace(/[*_`]/g, '')
       .trim();
     if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
+    if (/^([\p{L} ]+:\s*)?https?:\S+$/u.test(words)) continue; // an address says nothing by itself
     if (ALPHABETS.filter((a) => a.test(words)).length > 2) continue; // names of languages: Deutsch 中文 Русский
     if (
       words.length < 20 ||
