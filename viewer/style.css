@@ -109,6 +109,7 @@ label:has(input:focus-visible) {
 #find,
 #layers,
 #legend,
+#tour,
 #meaning,
 #zoom,
 #info,
@@ -116,7 +117,7 @@ label:has(input:focus-visible) {
 #tip {
   position: fixed;
 }
-:is(#bar, #find, #layers, #legend, #meaning, #zoom, #info, #only, #offline, #missing, #peek, #tip) {
+:is(#bar, #find, #layers, #legend, #tour, #meaning, #zoom, #info, #only, #offline, #missing, #peek, #tip) {
   background: var(--panel);
   border-radius: 6px;
   box-shadow:
@@ -758,6 +759,58 @@ body.folded #legend {
   box-shadow: 0 0 0 1px var(--edge);
   forced-color-adjust: none;
 }
+/* ---- the tour: a card in the place of the legend ---- */
+#tour {
+  left: var(--gap);
+  bottom: calc(40px + 2 * var(--gap));
+  width: 440px;
+  max-width: calc(100% - var(--side) - 184px - 4 * var(--gap)); /* beside #mini */
+  padding: 12px 16px 14px;
+  z-index: 2;
+}
+#tour[hidden],
+body.touring #legend {
+  display: none;
+}
+body.folded #tour {
+  max-width: calc(100% - 184px - 3 * var(--gap));
+}
+#tour h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 30px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+#tour h2 small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--mute);
+}
+#tour p {
+  margin: 4px 0 0;
+  min-height: 3lh; /* so that the buttons stay where they are, for most of it */
+  overflow-wrap: anywhere;
+}
+#tour .close {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+#tour .actions {
+  justify-content: flex-end;
+}
+#tour button:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+.actions .next,
+.actions .tour {
+  background: var(--ink);
+  color: var(--panel);
+  font-weight: 700;
+}
 /* What the arrows and frames stand for: in the row of #layers, where there is room. */
 #meaning {
   left: var(--gap);
@@ -1050,6 +1103,18 @@ kbd {
   body:not(.folded) :is(#layers, #legend),
   body.peeking #layers {
     display: none;
+  }
+  /* The tour says more than the line about what was tapped. */
+  body.touring :is(#layers, #peek),
+  body.touring.folded.peeking #peek,
+  body.touring:not(.folded) #tour {
+    display: none;
+  }
+  body.folded #tour {
+    bottom: var(--gap);
+    width: auto;
+    right: calc(44px + 2 * var(--gap));
+    max-width: none;
   }
   body.folded #legend {
     bottom: calc(44px + 2 * var(--gap));

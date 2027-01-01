@@ -17,6 +17,7 @@ import { Journey } from './journey.js';
 import { Keys } from './keys.js';
 import { Minimap } from './minimap.js';
 import { savePicture } from './picture.js';
+import { Tour } from './tour.js';
 
 const NARROW = 860; // below this the panel is a sheet at the bottom; the same number is in style.css
 const PANEL = 352;
@@ -63,6 +64,7 @@ class App {
     this.input = new Input(this);
     this.keys = new Keys(this);
     this.minimap = new Minimap(this);
+    this.tour = new Tour(this);
     this.bind();
     this.setArrowCount();
     this.setInset();
@@ -117,7 +119,8 @@ class App {
   setInset() {
     const sheet = innerWidth <= NARROW;
     this.covered = sheet || this.folded ? 0 : PANEL;
-    const legend = this.view.heat && (!sheet || this.folded) ? $('legend').offsetHeight + 14 : 0;
+    const above = this.tour?.isOn ? $('tour') : this.view.heat ? $('legend') : null;
+    const legend = above && (!sheet || this.folded) ? above.offsetHeight + 14 : 0;
     if (sheet) {
       const isShort = innerHeight <= SIDEWAYS;
       const top = (isShort ? 58 : 104) + (this.only ? 48 : 0);
@@ -249,6 +252,10 @@ class App {
   /** Select a node and fly to it, or to a line of it. */
   go(n, line = n.type === 'sym' ? n.line : null) {
     this.journey.remember();
+    this.lead(n, line);
+  }
+  /** The same, as a part of something longer that Back undoes at once. */
+  lead(n, line = n.type === 'sym' ? n.line : null) {
     const node = this.reveal(n);
     if (innerWidth <= NARROW) this.fold(true);
     this.select(node, { line });
@@ -267,7 +274,9 @@ class App {
     const ends = [from, to].map((n) => this.nameOf(n));
     this.reveal(from);
     this.reveal(to);
-    const pair = this.findPair(...ends.map((id) => this.findNamed(id) || this.root));
+    this.showPath(this.findPair(...ends.map((id) => this.findNamed(id) || this.root)));
+  }
+  showPath(pair) {
     this.showPair(pair, pair.steps ? pair.steps.map((s) => s.node) : [pair.from, pair.to]);
   }
   findPair(from, to) {
@@ -280,7 +289,7 @@ class App {
   }
   showPair(pair, nodes) {
     this.select(null, { pair });
-    if (innerWidth <= NARROW && 'steps' in pair) this.fold(false);
+    if (innerWidth <= NARROW && 'steps' in pair) this.fold(this.tour.isOn); // what the tour says would be under the sheet
     if (nodes) this.view.fly(this.view.cam.fit(around(nodes), null, 0.72));
   }
   /** Make sure a node is on the map, switching on what hides it. Returns the node on that map. */
@@ -309,6 +318,12 @@ class App {
     if (n) this.select(this.findNamed(this.only));
     this.setInset();
     this.view.fly(this.view.cam.fit(this.root));
+  }
+  showAll() {
+    this.rebuild(() => {
+      this.only = null;
+      this.build();
+    });
   }
   home() {
     this.journey.remember();
@@ -458,6 +473,7 @@ class App {
     document.documentElement.lang = this.language === 'zh' ? 'zh-Hant' : 'en';
     this.finder.label();
     this.keys.label();
+    this.tour.write();
     this.map.setAttribute('aria-label', [words.map, words.mapKeys].join(words.stop));
     $('mini').title = words.mini;
     $('hits').setAttribute('aria-label', words.hits);
@@ -549,6 +565,7 @@ class App {
     const whole = unseen || this.isWhole();
     const stop = this.here();
     if (unseen) document.body.classList.toggle('folded', innerWidth <= NARROW);
+    else if (this.tour.isOn && innerWidth <= NARROW) document.body.classList.add('folded'); // the sheet would hide the tour
     this.setInset();
     this.view.resize();
     if (unseen) this.setArrowCount();
@@ -692,7 +709,7 @@ class App {
     box.style.left = `${left}px`;
     box.style.bottom = '';
     if (left + box.offsetWidth <= innerWidth - this.covered - 64) return;
-    const below = $('legend').hidden ? $('layers') : $('legend');
+    const below = this.tour.isOn ? $('tour') : $('legend').hidden ? $('layers') : $('legend');
     box.style.left = '';
     box.style.bottom = `${innerHeight - below.getBoundingClientRect().top + 8}px`;
     box.classList.add('above');

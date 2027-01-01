@@ -352,6 +352,7 @@ export class Input {
     if (e.key.toLowerCase() === 'm') return app.minimap.toggle();
     if (e.key.toLowerCase() === 'c') return app.nextColour();
     if (e.key.toLowerCase() === 'p') return savePicture(app);
+    if (e.key.toLowerCase() === 't') return app.tour.start();
     const page = view.cam.h * 0.7;
     const pan = {
       ArrowLeft: [90, 0],
@@ -376,6 +377,7 @@ export class Input {
     else if (e.key === '-') app.zoom(1 / 1.8);
     else if (e.key === '0') app.home();
     else if (e.key === 'Escape' && app.finder.from) app.finder.leave();
+    else if (e.key === 'Escape' && !view.selected && !app.pair) app.tour.end();
     else if (e.key === 'Escape') app.select(null);
   }
   /** From box to box. With nothing selected Tab goes on to the buttons, as it does after the last box. */

@@ -2,6 +2,9 @@
 import { num } from './dom.js';
 
 const some = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
+/** a, b and c */
+const listOf = (names, and) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(and === 'and' ? ', ' : '、')} ${and} ${names.at(-1)}`;
 /** The day of a time in seconds. The same everywhere: a commit has one date, wherever it is looked at. */
 const dayOf = (time, locale) =>
   new Date(time * 1000).toLocaleDateString(locale, { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
@@ -154,10 +157,57 @@ export const EN = {
     ['m', 'Show or hide the small map'],
     ['c', 'Colour by area, last change or commits'],
     ['p', 'Save what you see as a picture'],
+    ['t', 'Be shown around'],
     ['/', 'Search'],
     ['Alt+← Alt+→', 'Back and forward'],
     ['?', 'This list'],
   ],
+  tour: 'Tour',
+  tourStart: 'Show me around',
+  tourNext: 'Next',
+  tourBack: 'Previous',
+  tourEnd: 'End the tour',
+  stops: {
+    whole: {
+      title: 'The whole',
+      text: (files, names) =>
+        `${some(files, 'file', 'files')} on one map, and the more code, the larger the box. ${names.length > 1 ? `The largest parts are ${listOf(names, 'and')}. ` : ''}Arrows point from what uses something to what it uses.`,
+    },
+    start: {
+      title: 'Where it starts',
+      text: (name, path, uses) =>
+        `${name === 'main' ? `main in ${path}` : path} is where a program of this repository starts.${uses.length ? ` From there it goes on to ${listOf(uses, 'and')}.` : ''}`,
+    },
+    door: {
+      title: 'The front door',
+      text: (name, path, uses) =>
+        `Nothing here starts by itself. Tests and examples use ${path} more than any other file.${uses.length ? ` It builds on ${listOf(uses, 'and')}.` : ''}`,
+    },
+    way: {
+      title: 'From there, deeper in',
+      text: (from, to, n) =>
+        `${from} reaches ${to} in ${some(n, 'step', 'steps')}, and so do many other parts of the code. The numbers on the map show the way.`,
+    },
+    leaned: {
+      title: 'What much of it stands on',
+      text: (name, n, byFile) =>
+        `${byFile ? some(n, 'file uses', 'files use') : some(n, 'folder uses', 'folders use')} ${name}. A change here is felt far away.`,
+    },
+    type: {
+      title: 'What it all turns on',
+      text: (name, n) => `${some(n, 'file works', 'files work')} with ${name}. Once you know it, the rest is easier to read.`,
+    },
+    large: {
+      title: 'The largest part left',
+      text: (name, percent, why) =>
+        `${name} has ${percent} % of the lines.${why ? ` ${why.doc || `Others use its ${listOf(why.names, 'and')}.`}` : ''}`,
+    },
+    end: {
+      title: 'Now it is your turn',
+      text: () =>
+        'Double-click a box to go in. Click it, or an arrow, to see what is behind it. Search finds every name and every word.',
+    },
+  },
   goTo: 'Go to definition',
   trace: 'Find a path…',
   traceTo: (name) => `Where to, from ${name}?`,
@@ -340,10 +390,54 @@ export const ZH = {
     ['m', '顯示或隱藏小地圖'],
     ['c', '切換顏色：區域、最近改動、commit 數'],
     ['p', '把目前的畫面存成圖片'],
+    ['t', '開始導覽'],
     ['/', '搜尋'],
     ['Alt+← Alt+→', '上一步、下一步'],
     ['?', '這份列表'],
   ],
+  tour: '導覽',
+  tourStart: '帶我逛一圈',
+  tourNext: '下一站',
+  tourBack: '上一站',
+  tourEnd: '結束導覽',
+  stops: {
+    whole: {
+      title: '整個專案',
+      text: (files, names) =>
+        `${num(files)} 個檔案都在這張圖上，面積越大程式碼越多。${names.length > 1 ? `最大的部分是 ${listOf(names, '和')}。` : ''}箭頭從使用方指向被使用的程式碼。`,
+    },
+    start: {
+      title: '從哪裡開始',
+      text: (name, path, uses) =>
+        `這個 repo 的程式從 ${name === 'main' ? `${path} 的 main` : path} 開始執行。${uses.length ? `接著會用到 ${listOf(uses, '和')}。` : ''}`,
+    },
+    door: {
+      title: '大門',
+      text: (name, path, uses) =>
+        `這裡沒有自己會執行的程式。測試和範例最常用到的檔案是 ${path}。${uses.length ? `它建立在 ${listOf(uses, '和')} 之上。` : ''}`,
+    },
+    way: {
+      title: '從那裡走進深處',
+      text: (from, to, n) => `從 ${from} 走 ${num(n)} 步會到 ${to}，很多地方都會用到它。地圖上的數字就是順序。`,
+    },
+    leaned: {
+      title: '最多人依靠的部分',
+      text: (name, n, byFile) => `有 ${num(n)} 個${byFile ? '檔案' : '資料夾'}用到 ${name}。改動這裡，影響會傳得很遠。`,
+    },
+    type: {
+      title: '一切圍繞著它',
+      text: (name, n) => `有 ${num(n)} 個檔案在處理 ${name}。認識了它，其他程式碼會好讀很多。`,
+    },
+    large: {
+      title: '剩下最大的一塊',
+      text: (name, percent, why) =>
+        `${name} 佔了 ${percent}% 的行數。${why ? why.doc || `其他地方會用到它的 ${listOf(why.names, '和')}。` : ''}`,
+    },
+    end: {
+      title: '換你了',
+      text: () => '點兩下方塊就飛進去。點一下方塊或箭頭，看它背後的關聯。搜尋可以找到每個名稱和每個字。',
+    },
+  },
   goTo: '跳到定義',
   trace: '找路徑…',
   traceTo: (name) => `從 ${name} 要到哪裡？`,

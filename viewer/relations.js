@@ -129,7 +129,7 @@ export function reachOf(graph, root, n) {
 
 /** What a folder or file is for, in a few words: { doc } as it says itself, or { names } that others use, or null. */
 export function purposeOf(n) {
-  const said = n.doc && (/^.{12,}?[.!?。](?=\s|$)/s.exec(n.doc)?.[0] || n.doc).replace(/\s+/g, ' ');
+  const said = n.doc && (/^.{12,}?(?<!\s\p{Lu})[.!?。](?=\s|$)/su.exec(n.doc)?.[0] || n.doc).replace(/\s+/g, ' ');
   if (said) return { doc: said };
   const plain = (name) =>
     name
@@ -198,16 +198,45 @@ export function importersOf(n, name) {
   return files.sort((a, b) => b.ext[name] - a.ext[name] || a.id - b.id);
 }
 
-/** Where a program starts: what the repository itself says, then every main function. */
+const WAYS = 40; // programs whose way through the code is looked at; a repository can have hundreds
+/**
+ * Where a program starts: what the repository itself says, and every main function. Those from which the most code is
+ * reached come first: beside the program there is often a file that can be run to try it out.
+ */
 export function entryPoints(graph) {
+  if (graph.entries) return graph.entries;
   const size = (n) => (fileOf(n).parent ? fileOf(n).parent.lines : 0);
   const mains = graph.syms.filter((s) => s.name === 'main' && s.kind === 'func' && s.file.cls === CODE && s.file.lang !== 'bash');
   const named = graph.files.filter((f) => f.entry && f.cls === CODE);
   const said = new Set(named);
-  // What the project is for comes before the tools it is made with.
-  const rank = (n) =>
-    /(^|\/)(tools?|scripts?|build|ci|examples?|samples?|benchmarks?|docs?|hack)\//i.test(fileOf(n).path) ? 1 : 0;
-  return [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => rank(a) - rank(b) || size(b) - size(a));
+  const all = [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => isAside(a) - isAside(b) || size(b) - size(a));
+  const reach = new Map(all.slice(0, WAYS).map((n) => [n, filesFrom(n)]));
+  return (graph.entries = all.sort(
+    (a, b) => isAside(a) - isAside(b) || isSaid(b) - isSaid(a) || (reach.get(b) ?? 0) - (reach.get(a) ?? 0) || size(b) - size(a),
+  ));
+}
+const SAID = 2;
+const isSaid = (n) => fileOf(n).entry === SAID;
+const EXAMPLE = /(^|\/)(examples?|samples?|demos?|bench(marks?)?|docs?|perf[\w-]*)\//i;
+const TOOLING = /(^|\/)(x?tasks?|tools?|scripts?|build|ci|hack|extra)\//i;
+/** Is it a tool or an example, and not what the project is for? */
+export function isAside(n) {
+  const path = n.type === 'dir' ? `${n.path}/` : fileOf(n).path;
+  return EXAMPLE.test(path) || (!isSaid(n) && TOOLING.test(path));
+}
+/** How many files of code are reached from a file or function, through whatever is used on the way. */
+export function filesFrom(n) {
+  const seen = new Set(n.type === 'sym' ? [n] : [n, ...n.syms]);
+  const files = new Set();
+  for (const x of seen)
+    for (const [t] of x.out) {
+      const f = fileOf(t);
+      if (f.cls !== CODE) continue;
+      files.add(f);
+      seen.add(t);
+      for (const s of t.subs || []) seen.add(s);
+    }
+  return files.size;
 }
 
 const INTO_ONE = 3;

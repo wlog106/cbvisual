@@ -225,6 +225,7 @@ export class Places {
       stem = f.path.split('/').pop().replace(/\.rs$/, '');
     const own = /^(mod|lib|main)$/.test(stem) ? f.dir : `${f.dir}/${stem}`;
     let base;
+    let root = null; // of another crate, when it is not called lib.rs
     if (seg[0] === 'crate') {
       base = crate;
       seg = seg.slice(1);
@@ -241,7 +242,7 @@ export class Places {
     else {
       const lib = this.crates().get(seg[0]);
       if (lib === undefined) return null;
-      base = lib;
+      ({ base, root } = lib);
       seg = seg.slice(1);
     }
     for (let n = seg.length; n >= 0; n--) {
@@ -249,7 +250,8 @@ export class Places {
       const b = join(base || '.', ...seg.slice(0, n));
       const x =
         (n && (P.get(`${b}.rs`) || P.get(`${b}/mod.rs`))) ||
-        (!n && (P.get(join(b, 'lib.rs')) || P.get(join(b, 'main.rs')) || P.get(join(b, 'mod.rs')) || P.get(`${b}.rs`)));
+        (!n &&
+          (P.get(root) || P.get(join(b, 'lib.rs')) || P.get(join(b, 'main.rs')) || P.get(join(b, 'mod.rs')) || P.get(`${b}.rs`)));
       if (x) return x;
     }
     return null;
@@ -259,11 +261,21 @@ export class Places {
     this._crates = new Map();
     for (const f of this.table.manifests) {
       if (!f.path.endsWith('Cargo.toml')) continue;
-      const m = /\[package\][^[]*?\bname\s*=\s*"([^"]+)"/.exec(f.src);
-      if (m) this._crates.set(m[1].replace(/-/g, '_'), f.dir ? `${f.dir}/src` : 'src');
+      const [pack, lib] = ['package', 'lib'].map((name) => tableIn(f.src, name));
+      const name = lib('name') || pack('name');
+      if (!name) continue;
+      const root = join(f.dir || '.', lib('path') || 'src/lib.rs');
+      this._crates.set(name.replace(/-/g, '_'), { base: root.replace(/\/?[^/]*$/, ''), root });
     }
     return this._crates;
   }
+}
+
+/** What the table [name] of a TOML file gives for a key, if that is a text. Lists in it may have brackets too. */
+function tableIn(src, name) {
+  const body =
+    new RegExp(`^\\[${name}\\][^\\n]*\\n([\\s\\S]*?)(?=^\\s*\\[[^\\n]*\\]\\s*$|$(?![\\s\\S]))`, 'm').exec(src)?.[1] || '';
+  return (key) => new RegExp(`^\\s*${key}\\s*=\\s*["']([^"']+)["']`, 'm').exec(body)?.[1];
 }
 
 /** What an import is called that leads out of this repository. */

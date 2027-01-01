@@ -23,6 +23,7 @@ import { findPath, meetingPoint, mentionOf } from './trace.js';
 
 const SHORT = 8; // rows shown before "Show more"
 const LONG = 200; // and how many more each time after that
+const FEW_FILES = 4; // fewer need nobody to show one around
 const MANY_ARROWS = 40; // more on the map at once cannot be told apart
 
 export class Panel {
@@ -563,6 +564,9 @@ export class Panel {
       this.heading(graph.model.name),
       this.facts(words.files(root.count), words.lines(root.lines), graph.model.commit && words.commit(graph.model.commit)),
       this.prose(root.doc),
+      !app.tour.isOn &&
+        root.count >= FEW_FILES &&
+        h('div', { class: 'actions' }, h('button', { class: 'tour', onclick: () => app.tour.start() }, words.tourStart)),
       langs.length > 1 &&
         langs[0][1] < total * 0.9 &&
         h(

@@ -539,6 +539,32 @@ test('where programs start', async () => {
     }),
     ['lib/a.js'],
   );
+  assert.deepEqual(
+    await entries({
+      'package.json':
+        '{"main": "lib.js", "scripts": {"start": "node --run start-server", "start-server": "NODE_ENV=x node --import=tsx server/main.js", "lint": "node tools/lint.js", "dev": "vite"}}',
+      'lib.js': 'a();\n',
+      'server/main.js': 'b();\n',
+      'tools/lint.js': 'c();\n',
+    }),
+    ['lib.js', 'server/main.js'],
+    'what the scripts run, when they are about starting',
+  );
+});
+
+test('a README: the quotation at its top says what the project is, and a note about the README nothing', () => {
+  const about = (src) => summarise({ path: 'README.md', src, lang: null });
+  assert.equal(about('# ky\n\n> Ky is a tiny HTTP client\n\nIt targets browsers and others.\n'), 'Ky is a tiny HTTP client');
+  for (const note of ['> [!NOTE]\n> This is for the next version of it.', '> **Note:** This holds the core of it only.'])
+    assert.equal(about(`# a\n\n${note}\n\nA framework with elegant syntax.\n`), 'A framework with elegant syntax.');
+  assert.equal(
+    about('This document serves as a guide to it.\n\n## What is it?\n\nIt is a fast cache for everybody.\n'),
+    'It is a fast cache for everybody.',
+  );
+  assert.equal(
+    about('Please send bug reports to David M. Gay.\n\nIt is a fast cache for everybody.\n'),
+    'It is a fast cache for everybody.',
+  );
 });
 
 test('input that once took minutes, or for ever', async () => {

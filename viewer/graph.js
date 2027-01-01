@@ -23,7 +23,7 @@ export class Graph {
         lang: model.langs[f.l],
         cls: f.c,
         doc: f.d || '',
-        entry: Boolean(f.e),
+        entry: f.e || 0, // does a program start here? 2: the project says so, 1: the file looks like it
         ext: f.x || {},
         history: f.h || null, // [days since its last change, or -1 if that is not known; commits]
         src: f.s,
@@ -342,13 +342,23 @@ export function arrange(kids, edges) {
   return [...byLayer.flat(), ...loose].map((i) => kids[i]);
 }
 
+const HEADER = /\.(h|hh|hpp|hxx|h\+\+)$/;
+const WITH_HEADER = /\.(c|cc|cpp|cxx|c\+\+|m|mm)$/;
+/** server.c and server.h are one thing in two files. */
+export function isOwnHeader(a, b) {
+  if (a.type !== 'file' || b.type !== 'file') return false;
+  const [h, c] = HEADER.test(a.name) ? [a, b] : [b, a];
+  return HEADER.test(h.name) && WITH_HEADER.test(c.name) && h.name.replace(HEADER, '') === c.name.replace(WITH_HEADER, '');
+}
+
 /**
  * Arrows as [user, used, count, lesser], heaviest first. `lesser` marks the weaker way between two
- * that use each other.
+ * that use each other. That a file uses its own header goes without saying.
  */
 export function linksOf(edges) {
   const out = [];
-  for (const [a, m] of edges) for (const [b, count] of m) out.push([a, b, count, (edges.get(b)?.get(a) || 0) > count]);
+  for (const [a, m] of edges)
+    for (const [b, count] of m) if (!isOwnHeader(a, b)) out.push([a, b, count, (edges.get(b)?.get(a) || 0) > count]);
   return out.sort((p, q) => q[2] - p[2]);
 }
 

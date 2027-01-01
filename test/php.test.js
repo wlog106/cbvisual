@@ -150,7 +150,7 @@ final class Shop {
   const tool = file('bin/tool', '#!/usr/bin/env php\n<?php\n');
   const other = file('bin/other.php', '<?php\n');
   markEntries([{ path: 'composer.json', dir: '', src: '{"bin": ["bin/tool", "bin/other.php"]}' }, tool, other, shop]);
-  assert.deepEqual([tool.entry, other.entry, Boolean(shop.entry)], [true, true, false]);
+  assert.deepEqual([tool.entry, other.entry, Boolean(shop.entry)], [2, 2, false]);
 });
 
 test('php: the panel shows the head of a class and what its comment says, and colours what it should', () =>

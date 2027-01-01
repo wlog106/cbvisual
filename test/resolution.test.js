@@ -3186,6 +3186,26 @@ test('Vue: a ref on a component whose tag is written small', () =>
     { 'A.vue:2 editor': 'Editor.vue', 'A.vue:10 resetAll': 'Editor.vue:4' },
   ));
 
+test('Rust: a crate is known by its name, whatever stands before that, and wherever its first file is', () =>
+  check(
+    {
+      'Cargo.toml': '[package]\nauthors = ["A <a@b.c>"]\nname = "mini-box"\n\n[[bin]]\nname = "other"\npath = "src/bin/run.rs"\n',
+      'src/lib.rs': 'pub mod frame;\npub fn start() {}\n',
+      'src/frame.rs': 'pub struct Frame;\n',
+      'src/bin/run.rs': 'use mini_box::{frame::Frame, start};\nfn main() {\n    start();\n    let f: Frame;\n}\n',
+      'two/Cargo.toml': '[package]\nname = "two-tools"\n\n[lib]\nname = "two"\npath = "code/two.rs"\n',
+      'two/code/two.rs': 'pub mod deep;\npub fn go() {}\n',
+      'two/code/deep.rs': 'pub fn down() {}\n',
+      'src/uses.rs': 'use two::{deep::down, go};\nfn f() {\n    go();\n    down();\n}\n',
+    },
+    {
+      'src/bin/run.rs:3 start': 'src/lib.rs:2',
+      'src/bin/run.rs:4 Frame': 'src/frame.rs:1',
+      'src/uses.rs:3 go': 'two/code/two.rs:2',
+      'src/uses.rs:4 down': 'two/code/deep.rs:1',
+    },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

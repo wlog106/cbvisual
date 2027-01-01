@@ -15,31 +15,44 @@ function parsed(src) {
   }
 }
 
+/** The files that the scripts called start, serve and the like run: "start-server": "node --import=tsx server/server.js" */
+function startedBy(scripts) {
+  return Object.entries(scripts || {})
+    .filter(([name, run]) => /^(start|serve|dev)([-:]?(server|app|prod))?$/.test(name) && typeof run === 'string')
+    .flatMap(([, run]) => [
+      ...run.matchAll(/\b(?:node|tsx|ts-node|nodemon|bun|deno)\s+(?:run\s+|watch\s+|-\S+\s+)*([\w@./-]+\.[cm]?[jt]sx?)\b/g),
+    ])
+    .map(([, file]) => file);
+}
+
 // Java has it inside a class. For C#, see csharp-declare.js.
 const JAVA_MAIN = /^[ \t]*public\s+static\s+void\s+main\s*\(/m;
 
-/** Marks files with `entry`. */
+const SAID = 2;
+const LIBRARY = 1;
+/** Marks files with `entry`: 2 if the project says so, 1 if the file looks like it. */
 export function markEntries(files) {
   const byPath = new Map(files.map((f) => [f.path, f]));
-  const mark = (dir, target) => {
+  const mark = (dir, target, how = SAID) => {
     if (typeof target !== 'string') return;
     const p = path.posix.normalize(path.posix.join(dir, target));
     const f = [p, `${p}.js`, `${p}.ts`, `${p}/index.js`, `${p}/index.ts`].map((x) => byPath.get(x)).find(Boolean);
-    if (f?.lang) f.entry = true;
+    if (f?.lang) f.entry = Math.max(f.entry || 0, how);
   };
   const markModule = (dir, module) => {
     const tail = module.replaceAll('.', '/');
     for (const p of [path.posix.join(dir, tail), path.posix.join(dir, 'src', tail)])
-      for (const end of ['.py', '/__init__.py']) if (byPath.has(p + end)) byPath.get(p + end).entry = true;
+      for (const end of ['.py', '/__init__.py']) if (byPath.has(p + end)) byPath.get(p + end).entry = SAID;
   };
   for (const f of files) {
     const base = path.posix.basename(f.path);
     if (base === 'package.json') {
-      const { bin, main, exports } = parsed(f.src);
+      const { bin, main, exports, scripts } = parsed(f.src);
+      for (const target of startedBy(scripts)) mark(f.dir, target);
       for (const target of typeof bin === 'object' && bin ? Object.values(bin) : [bin]) mark(f.dir, target);
-      mark(f.dir, main);
+      mark(f.dir, main, LIBRARY); // what one gets who imports it
       // exports: './a.js', or for each path and each condition: { '.': { import: './a.js' } }
-      const collect = (v) => (typeof v === 'string' ? mark(f.dir, v) : Object.values(v || {}).forEach(collect));
+      const collect = (v) => (typeof v === 'string' ? mark(f.dir, v, LIBRARY) : Object.values(v || {}).forEach(collect));
       collect(exports?.['.'] ?? (Object.keys(exports || {}).some((k) => k[0] === '.') ? null : exports));
     } else if (base === 'composer.json') {
       for (const target of [parsed(f.src).bin].flat()) mark(f.dir, target);
@@ -49,8 +62,9 @@ export function markEntries(files) {
     } else if (/^setup\.(py|cfg)$/.test(base)) {
       const scripts = /\bconsole_scripts\b([^\]]*?)(\]|\n\[|\n\n|$)/.exec(f.src)?.[1] || '';
       for (const [, module] of scripts.matchAll(MODULE)) markModule(f.dir, module);
-    } else if (f.lang === 'python') f.entry ||= base === '__main__.py' || RUN_BY_NAME.test(f.src.replace(LONG_STRING, ''));
-    else if (f.lang === 'java') f.entry ||= JAVA_MAIN.test(f.src);
-    else if (f.lang && f.lang !== 'bash') f.entry ||= f.src.startsWith('#!');
+    } else if (f.lang === 'python')
+      f.entry ||= Number(base === '__main__.py' || RUN_BY_NAME.test(f.src.replace(LONG_STRING, '')));
+    else if (f.lang === 'java') f.entry ||= Number(JAVA_MAIN.test(f.src));
+    else if (f.lang && f.lang !== 'bash') f.entry ||= Number(f.src.startsWith('#!'));
   }
 }

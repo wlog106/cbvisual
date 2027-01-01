@@ -14,8 +14,9 @@ import { HUES, widthOf } from '../viewer/layout.js';
 import { circlesOf, namelessIn } from '../viewer/doubts.js';
 import { callsIn, runOf } from '../viewer/calls.js';
 import { score, search, searchText } from '../viewer/search.js';
-import { mostLeanedOn, purposeOf, reachOf, relationsOf, spreadOut } from '../viewer/relations.js';
+import { entryPoints, mostLeanedOn, purposeOf, reachOf, relationsOf, spreadOut } from '../viewer/relations.js';
 import { findPath, mentionOf, meetingPoint } from '../viewer/trace.js';
+import { stopsOf } from '../viewer/tour.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
 import { ROOT, SHOP, mapOf, modelOf, random, rounds, withProject } from './helpers.js';
@@ -712,4 +713,76 @@ test('a component is coloured as the three languages that it is written in', () 
         .replace(/\s/g, ''),
       src.split('\n')[i].replace(/\s/g, ''),
     );
+});
+
+// ---- the tour -----------------------------------------------------------------------------------
+const PROGRAM = {
+  'README.md': '# shop\n\nA shop that sells what there is.\n',
+  // A file to try something out, which is larger than the program and reaches nothing.
+  'src/clock.c': `#ifdef TRY\nint main(void) {\n  return 0;\n}\n#endif\n${'// so many lines\n'.repeat(80)}`,
+  'src/server.c': '#include "server.h"\n#include "net.h"\nint main(void) {\n  struct client c;\n  return listenTo(&c);\n}\n',
+  'src/server.h': 'struct client {\n  int id;\n};\n',
+  'src/net.c':
+    '#include "net.h"\n#include "store.h"\nint listenTo(struct client *c) {\n  int n = 0;\n  n += keepIt(c);\n  return n;\n}\n',
+  'src/net.h': '#include "server.h"\nint listenTo(struct client *c);\n',
+  'src/store.c': '#include "store.h"\nint keepIt(struct client *c) {\n  return writeOut(c->id);\n}\n',
+  'src/store.h': '#include "server.h"\n#include "disk.h"\nint keepIt(struct client *c);\n',
+  'src/disk.c': '#include "disk.h"\nint writeOut(int id) {\n  return id;\n}\n',
+  'src/disk.h': 'int writeOut(int id);\n',
+  'src/log.c': '#include "store.h"\nint logIt(struct client *c) {\n  return keepIt(c) + writeOut(1);\n}\n',
+};
+const programOf = (files) => withProject(files, async (dir) => mapOf(await modelOf(dir, 'shop')));
+
+test('the tour goes from where the program starts to what it turns on, and its words say so', async () => {
+  const { graph, root } = await programOf(PROGRAM);
+  assert.equal(entryPoints(graph)[0].file.path, 'src/server.c', 'and not the one from which nothing is reached');
+  const stops = stopsOf(graph, root);
+  const at = (key) => stops.find((s) => s.key === key);
+  assert.equal(at('start').node.file.path, 'src/server.c');
+  assert.equal(at('way').pair.to.name, 'keepIt');
+  assert.equal(at('type').node.name, 'client');
+  assert.equal(stops[0].key, 'whole');
+  assert.equal(stops.at(-1).key, 'end');
+  for (const [id, { words }] of Object.entries(LANGUAGES))
+    for (const [repo, list] of [
+      ['shop', stops],
+      ['own', stopsOf(own.graph, own.root)],
+    ])
+      for (const { key, facts } of list) {
+        const text = words.stops[key].text(...facts);
+        assert.ok(text.length > 12 && text.length < 330, `${id} ${repo} ${key}: ${text}`);
+        assert.doesNotMatch(text, /undefined|null|NaN|\[object|\s{2}/, `${id} ${repo} ${key}`);
+      }
+  assert.deepEqual(
+    new Set(own.graph.files.length && Object.keys(LANGUAGES.en.words.stops)),
+    new Set(Object.keys(LANGUAGES.zh.words.stops)),
+  );
+});
+
+test('the tour of a library begins at what its tests use, and a map with nothing on it has one too', async () => {
+  const { graph, root } = await programOf({
+    'box/__init__.py': 'from .core import Box, close\n',
+    'box/core.py': 'class Box:\n  pass\n\ndef close(b):\n  return b\n',
+    'box/help.py': 'from . import Box\n\nif __name__ == "__main__":\n  Box()\n',
+    'tests/test_a.py': 'from box import Box\n\ndef test_a():\n  Box()\n',
+    'tests/test_b.py': 'import box\n\ndef test_b():\n  box.close(1)\n',
+  });
+  assert.deepEqual(
+    stopsOf(graph, root)
+      .slice(0, 2)
+      .map((s) => s.node.path),
+    ['', 'box/__init__.py'],
+  );
+  const none = mapOf(await withProject({ 'a.js': '' }, (d) => modelOf(d, 'none')));
+  assert.deepEqual(
+    stopsOf(none.graph, none.root).map((s) => s.key),
+    ['whole', 'end'],
+  );
+});
+
+test('no arrow from afar between a file and its own header', async () => {
+  const { root } = await programOf(PROGRAM);
+  const links = root.areaLinks.map(([a, b]) => `${a.name} ${b.name}`);
+  for (const pair of ['server.c server.h', 'net.c net.h', 'store.c store.h']) assert.ok(!links.includes(pair), pair);
+  assert.ok(links.includes('net.c store.c') && links.includes('server.c net.c'), links.join(', '));
 });

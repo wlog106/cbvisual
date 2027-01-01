@@ -50,6 +50,9 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
   <img src="docs/history-light.webp" alt="The same map coloured by the last change: a few dark violet files among many pale ones">
 </picture>
 
+New to a codebase? **Show me around** (or the key `t`) leads through it in a few stops: where the program starts, a path from there
+to its core, what much of it stands on, and the type that it all turns on.
+
 | Do this | To |
 | --- | --- |
 | Scroll, pinch, or `+` and `-` | Zoom |

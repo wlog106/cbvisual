@@ -4,6 +4,10 @@ What one notices when using it. Every commit says more.
 
 ## Not released yet
 
+- **Show me around** (`t`): a short tour from where the program starts to what it all turns on, with a few words at each stop.
+- C and C++: no arrow from afar between a file and its own header, so those between different things are seen.
+- Rust: crates are known by their names also where `authors` stand before it in `Cargo.toml`, or `[lib]` names another file.
+- Entry points: what `npm start` runs counts, and the programs from which most of the code is reached come first.
 - **Search finds text**, not names only. `"in quotes"` searches the text alone.
 - **Calls in order**: the panel of a function lists what it calls as it is written, and each call unfolds.
 - **What is in here**: folders say what their parts are for. Where no path leads from one thing to another, the panel names
