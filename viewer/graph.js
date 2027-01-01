@@ -190,12 +190,24 @@ function joinChains(d) {
     let k = d.kids[i];
     while (k.type === 'dir' && k.kids.length === 1 && k.kids[0].type === 'dir') {
       const only = k.kids[0];
-      only.name = `${k.name}/${only.name}`;
+      only.name = `${k.name}/${only.name}`; // the whole of it, until the last is found
       only.parent = d;
       d.kids[i] = k = only;
     }
-    if (k.type === 'dir') joinChains(k);
+    if (k.type !== 'dir') continue;
+    k.name = shortOf(k.name);
+    joinChains(k);
   }
+}
+/**
+ * cli/src is cli, and servlet/src/com/google/inject/servlet is servlet: what comes after src is the habit of a language.
+ * Of a long way without that, src/main/java/com/google/gson, the ends are enough. The panel has all of it.
+ */
+function shortOf(way) {
+  const parts = way.split('/');
+  const at = parts.indexOf('src');
+  if (at > 0) return parts.slice(0, at).join('/');
+  return parts.length > 3 ? `${parts[0]}/…/${parts.at(-1)}` : way;
 }
 
 /** Siblings that begin alike are told apart by the rest: notification-http, -email, -file. */

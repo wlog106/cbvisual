@@ -59,7 +59,7 @@ const LICENSED = /^((?:.*\/)?(?:deps|externals?|extern))\/[^/]+\/(licen[cs]e|cop
 // Tests are hidden at first, so real code taken for a test would vanish from the map: a folder called
 // `spec` may just as well hold a specification, and one called `testing` a library.
 const TEST_DIR =
-  /(^|\/)(tests?|testdata|__tests__|__mocks__|fixtures|mocks)\/|^(e2e|specs?)\/|(^|\/)[\w.-]*(unit|integration|functional|acceptance|performance|smoke|regression)[-_.]?tests?\//i;
+  /(^|\/)(tests?|testdata|__tests__|__mocks__|fixtures|mocks)\/|^(e2e|specs?|t)\/|(^|\/)[\w.-]*(unit|integration|functional|acceptance|performance|smoke|regression)[-_.]?tests?\//i;
 const TEST_NAME = new RegExp(
   [
     '_test\\.[a-z]+$', // a_test.go
@@ -175,7 +175,17 @@ function unwanted(root, { include = [], exclude = [] }) {
 }
 
 const PROSE = /\.(md|markdown|rst|txt|adoc)$/i; // a changelog may mention generated files
-const TOOLING = /(^|\/)\.[^/]+\/|(^|\/)docs?\/(.*\/)?conf\.py$/; // .github, .vscode, what Sphinx reads: not the program itself
+// .github, .vscode, what Sphinx reads, .prettierrc.js, vite.config.ts: not the program itself. app.config.ts may be.
+const TOOLING = new RegExp(
+  [
+    '(^|/)\\.[^/]+/',
+    '(^|/)docs?/(.*/)?conf\\.py$',
+    '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
+    '(^|/)(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rollup|esbuild|tsup|postcss|tailwind|playwright|cypress|karma|metro|next|nuxt|svelte|astro|docusaurus|release|knip)(\\.[\\w-]+)?\\.conf(ig)?\\.[cm]?[jt]s$',
+    '(^|/)(gulpfile|gruntfile)\\.[cm]?[jt]s$',
+  ].join('|'),
+  'i',
+);
 
 /** Only the comments a file opens with count: code may well talk about generated files. */
 function saysGenerated(src) {

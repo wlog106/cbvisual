@@ -143,6 +143,7 @@ function comment(raw) {
   if (LEGAL.test(raw)) return '';
   const lines = raw
     .replace(/^\/\*+!?|\*+\/\s*$/g, '')
+    .replace(/\$(Id|Header|Revision|Date|Author|Source|Log|\w+BSD)(:[^$\n]*)?\$/g, '') // what CVS writes: $OpenBSD$
     .split('\n')
     .map((l) => l.replace(/^\s*(\/\/[/!]?|\*(?!\/)|#+)\s?/, '').trim())
     .map((l) => l.replace(/^[@\\]brief\s+/, '').replace(/^[\s|_\\/]*[|_\\/]{2,}[\s|_\\/]*/, '')) // big letters made of lines

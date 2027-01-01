@@ -628,3 +628,26 @@ test('a file opens where it imports a package, not where its name is part of ano
   assert.equal(importLine(go, 'github.com/x/y'), 4);
   assert.equal(importLine("const fs = require('fs');\n", 'fs'), 0);
 });
+
+test('a folder is called by what it is, not by all the way to it', () =>
+  withProject(
+    {
+      'cli/src/a.js': '1;\n',
+      'servlet/src/com/google/inject/servlet/B.java': 'class B {}\n',
+      'one/two/three/c.js': '1;\n',
+      'lib/long/way/to/it/d.js': '1;\n',
+      'src/main/java/com/shop/E.java': 'class E {}\n',
+      'e.js': '1;\n',
+    },
+    async (dir) => {
+      const { root } = mapOf(await modelOf(dir));
+      const names = root.kids.filter((k) => k.type === 'dir').map((k) => [k.name, k.path]);
+      assert.deepEqual(names.sort(), [
+        ['cli', 'cli/src'],
+        ['lib/…/it', 'lib/long/way/to/it'],
+        ['one/two/three', 'one/two/three'],
+        ['servlet', 'servlet/src/com/google/inject/servlet'],
+        ['src/…/shop', 'src/main/java/com/shop'],
+      ]);
+    },
+  ));
