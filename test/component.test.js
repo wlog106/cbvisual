@@ -82,8 +82,8 @@ test('awkward text is read quickly, or not at all', () => {
     }
 });
 
-test('one long line in a script for zsh', async () => {
-  const src = `go() { :; }\nx="${'Ab9/'.repeat(30_000)}"\ngo\n`;
+test('one long line in a script for zsh, and thousands of texts that never end', async () => {
+  const src = `go() { :; }\nx="${'Ab9/'.repeat(30_000)}"\n${'cat <<word\n'.repeat(8000)}go\n`;
   const start = performance.now();
   await withProject({ 'a.zsh': src }, (dir) => analyse(dir));
   assert.ok(performance.now() - start < 3000);

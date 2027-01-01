@@ -110,6 +110,9 @@ class Ctx {
     f.unclear = new Set(); // 'Type.method' written several times, for several traits
     f.rare = new Set(); // Rust: definitions that only a tool sees, #[cfg(miri)]
     f.impls = new Map(); // Rust: 'Type.method' -> [{ id, type, s, e }] the impl blocks that have one
+    f.gives = new Map(); // Java: id of a method -> what it returns
+    f.forms = new Map(); // Java: enum or record -> what each of them is by itself
+    f.baseIn = new Map(); // Java: name of a base -> the classes around those that extend it
     f.objects = new Set(); // Java: constants that no `case` can name, for they are neither numbers nor text
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare

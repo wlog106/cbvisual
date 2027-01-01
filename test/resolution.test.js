@@ -1413,11 +1413,166 @@ test('java: of methods with one name and as many parameters, the one whose types
       'Use.java:10 all': 'Out.java:7',
       'Use.java:11 all': 'Out.java:8',
       'Use.java:12 all': 'Out.java:8',
-      'Use.java:13 some': null, // what a library's classes extend is not known here
+      'Use.java:13 some': 'Out.java:9',
       'Use.java:14 drop': 'Base.java:5',
       'Use.java:15 drop': 'Base.java:2',
       'Use.java:16 drop': null,
       'Use.java:17 put': 'Out.java:6',
+    },
+  ));
+
+// All of this is what javac says.
+test('java: types as Java sees them: constants, arrays, boxes, enums, what a method returns', () =>
+  check(
+    {
+      'Out.java': text`
+class Out {
+  void put(Object o) {}
+  void put(Item i) {}
+  void put(int n) {}
+  void put(long n) {}
+  void put(int[] n) {}
+  void put(String s) {}
+  void err(String m, Object... a) {}
+  void err(Throwable t) {}
+  void num(Integer n) {}
+  void num(long n) {}
+  void box(int n) {}
+  void box(Object n) {}
+  void many(Object... a) {}
+  void many(String... a) {}
+  void en(Object o) {}
+  void en(Enum<?> e) {}
+}
+`,
+      'Item.java': text`
+class Base {
+  static final String NULL = "x";
+  static final int SIZE = 1;
+}
+class Item {
+  long length() { return 1; }
+  Item trim() { return this; }
+  int get(String s) { return 1; }
+  String get(int i) { return ""; }
+  <T> T make(Class<T> c) { return null; }
+}
+enum Color { RED }
+`,
+      'Use.java': text`
+class Use extends Base {
+  int[] own[];
+  void go(Out out, Item item, Object any, Integer boxed, Object[] all, Color color, java.io.File file, String s) {
+    out.err(NULL);
+    out.put(SIZE);
+    out.put(item.length());
+    out.put(item.trim());
+    out.put(item.get("a"));
+    out.put(item.get(1));
+    out.put(item.make(Item.class));
+    out.put(file.length());
+    out.put(s.length());
+    out.put(any == null ? item : any);
+    int list[] = null;
+    out.put(list);
+    out.num(1);
+    out.box(boxed);
+    out.many(all);
+    out.en(color);
+    out.put(new AutoValue_Item());
+    out.put(1 /* a < b */ + 1);
+  }
+}
+`,
+      'Plan.java': text`
+interface Plan { void go(Item i, int n); }
+class Basic implements Plan { public void go(Item i, int n) {} }
+class Wide { void go(String s) {} private void own(int i) {} }
+class Near extends Wide {
+  void go(Object o) {}
+  void own(Object o) {}
+  void all(Basic b, java.util.List<Item> l) {
+    b.go(null, 1);
+    b.go(l.get(0), 1);
+    go("x");
+    own(l.get(0));
+  }
+}
+`,
+      'Entry.java': text`
+import java.util.Map.Entry;
+class A extends Inner { }
+class Inner { static class Entry { String getKey() { return ""; } } }
+class C { void go(Entry<String, String> e) { e.getKey(); } }
+`,
+    },
+    {
+      'Use.java:4 err': 'Out.java:8',
+      'Use.java:5 put': 'Out.java:4',
+      'Use.java:6 put': 'Out.java:5',
+      'Use.java:7 put': 'Out.java:3',
+      'Use.java:8 put': 'Out.java:4',
+      'Use.java:9 put': 'Out.java:7',
+      'Use.java:10 put': null,
+      'Use.java:11 put': null,
+      'Use.java:12 put': 'Out.java:4',
+      'Use.java:13 put': null,
+      'Use.java:15 put': 'Out.java:6',
+      'Use.java:16 num': 'Out.java:11',
+      'Use.java:17 box': 'Out.java:13',
+      'Use.java:18 many': 'Out.java:14',
+      'Use.java:19 en': 'Out.java:17',
+      'Use.java:20 put': null,
+      'Use.java:21 put': 'Out.java:4',
+      'Plan.java:8 go': 'Plan.java:2',
+      'Plan.java:9 go': 'Plan.java:2',
+      'Plan.java:10 go': 'Plan.java:3',
+      'Plan.java:11 own': 'Plan.java:6',
+      'Entry.java:4 getKey': null,
+    },
+  ));
+
+test('ts: what else export * gives on, and two scripts in { } beside each other', () =>
+  check(
+    {
+      'a.ts': 'export default function make() {}\nexport const path = require("./z");\n',
+      'b.ts': 'export function make() {}\n',
+      'z.js': 'export function x() {}\n',
+      'types.d.ts': 'export interface One {}\ndeclare class Two {}\n',
+      'index.ts': "export * from './a';\nexport * from './b';\nexport * from './types';\n",
+      'use.ts': "import { make, path, Two } from './index';\nmake();\npath.x();\nnew Two();\n",
+      'c.js': text`
+{
+  function init() { one(); }
+  init();
+}
+{
+  function init() { two(); }
+  init();
+}
+init();
+function one() {}
+function two() {}
+`,
+      's.ts': text`
+class X { go() {} }
+class Y { go() {} }
+class A {
+  static load(): X { return null!; }
+  load(): Y { return null!; }
+  static all() { this.load().go(); }
+}
+`,
+    },
+    {
+      'use.ts:2 make': 'b.ts:1',
+      'use.ts:3 x': 'z.js:1',
+      'use.ts:4 Two': 'types.d.ts:2',
+      'c.js:3 init': null,
+      'c.js:7 init': null,
+      'c.js:9 init': null,
+      'c.js:2 one': 'c.js:10',
+      's.ts:6 go': 's.ts:1',
     },
   ));
 
@@ -1506,6 +1661,45 @@ made.play();
       'b.js': "require('./a').start();\n",
     },
     { 'a.js:3 start': 'a.js:4', 'a.js:5 Player': 'a.js:3', 'a.js:8 made': 'a.js:5', 'b.js:1 start': 'a.js:4' },
+  ));
+
+test('sh: an apostrophe in such a text, or in "$(a "b")", does not take the rest with it', () =>
+  check(
+    {
+      'a.sh': [
+        'main() {',
+        '  cat > out.sh <<\\EOF',
+        'deploy() {',
+        '  helper',
+        '}',
+        "it's text",
+        'EOF',
+        '  echo done',
+        '}',
+        'helper() { :; }',
+        'deploy() { helper; }',
+        'main',
+        'deploy',
+      ].join('\n'),
+      'b.zsh': [
+        'msg="$(echo "it\'s")"',
+        'two() {',
+        '  three',
+        '}',
+        'x=($' + '{(f)"$(foo)"})',
+        'three() {',
+        "  echo 'a'",
+        '}',
+        'two',
+      ].join('\n'),
+    },
+    {
+      'a.sh:11 helper': 'a.sh:10',
+      'a.sh:12 main': 'a.sh:1',
+      'a.sh:13 deploy': 'a.sh:11',
+      'b.zsh:3 three': 'b.zsh:6',
+      'b.zsh:9 two': 'b.zsh:2',
+    },
   ));
 
 test('sh: text for others holds no functions, and none is lost behind another', () =>

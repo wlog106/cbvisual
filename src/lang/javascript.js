@@ -32,6 +32,8 @@ class JavascriptWalk {
       this.top(n);
     });
     this.isTemplate = false;
+    // Without an `export { }` a file of declarations gives on all that it declares.
+    if (/\.d\.[cm]?ts$/.test(this.x.f.path) && !/^export\s*(\{|=)/m.test(this.x.f.src)) this.x.f.out = undefined;
     if (this.x.f.dflt && this.x.f.top.has(this.x.f.dflt)) this.x.f.top.set('default', this.x.f.top.get(this.x.f.dflt));
     const { top, bind, alias } = this.x.f;
     for (const [as, name] of alias || [])
@@ -81,9 +83,11 @@ class JavascriptWalk {
     if (!v) return null;
     switch (v.t) {
       case 'this':
-        return this.cls;
-      case 'super':
-        return (this.x.f.bases.get(this.cls) || [])[0];
+        return this.isStatic ? { var: this.cls } : this.cls;
+      case 'super': {
+        const base = (this.x.f.bases.get(this.cls) || [])[0];
+        return this.isStatic && base ? { var: base } : base;
+      }
       case 'identifier': {
         const t = this.x.typeOf(this.x.text(v));
         if (t === undefined && this.isTemplate) return { in: 'default', field: this.x.text(v) };
@@ -574,7 +578,8 @@ class JavascriptWalk {
         if (n.p.t === 'program') {
           // What the markup of a component does, or a whole script in { }: of that, only const and let are its own.
           if (isComponent(this.x.f)) return this.body(n);
-          return each(n, (c) => (c.t === 'lexical_declaration' ? this.body(c) : this.top(c)));
+          if (this.isOnlyBlock(n)) return each(n, (c) => (c.t === 'lexical_declaration' ? this.body(c) : this.top(c)));
+          return this.body(n);
         }
       // falls through
       case 'ambient_declaration':
@@ -626,6 +631,12 @@ class JavascriptWalk {
         this.body(n);
     }
   }
+  /** Is nothing that is declared in this block declared anywhere else in the file, outside of functions? */
+  isOnlyBlock(n) {
+    const names = (b) => b.k.filter((c) => /^(function|class)_declaration$/.test(c.t)).map((c) => this.x.text(field(c, 'name')));
+    const others = n.p.k.filter((c) => c !== n).flatMap((c) => (c.t === 'statement_block' ? names(c) : names({ k: [c] })));
+    return !names(n).some((name) => others.includes(name));
+  }
   exported(n) {
     const { f } = this.x;
     const out = f.out || new Set();
@@ -654,8 +665,11 @@ class JavascriptWalk {
     const before = this.x.f.syms.length;
     if (d) {
       this.top(d, n);
-      if (field(d, 'name')) out.add(this.plain(field(d, 'name')));
-      for (const s of f.syms.slice(before)) if (s.parent < 0) out.add(s.name);
+      // Other files know a default by no name but `default`.
+      const isDefault = /^export\s+default\b/.test(f.src.slice(n.s, n.s + 30));
+      if (!isDefault && field(d, 'name')) out.add(this.plain(field(d, 'name')));
+      if (!isDefault) for (const s of f.syms.slice(before)) if (s.parent < 0) out.add(s.name);
+      for (const one of d.k) if (one.t === 'variable_declarator') out.add(this.x.text(field(one, 'name'))); // = require('./z')
     } else if (v) {
       if (v.t === 'identifier') {
         this.x.use(v);

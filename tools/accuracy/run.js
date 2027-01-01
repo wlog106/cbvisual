@@ -177,13 +177,13 @@ const PROJECTS = {
     lang: 'java',
     url: maven('com/google/code/gson', 'gson', '2.11.0'),
     sha256: '49a853f71bc874ee1898a4ad5009b57d0c536e5a998b3890253ffbf4b7276ad3',
-    limits: { precision: 99.9, recall: 97.5 },
+    limits: { precision: 99.9, recall: 98.2 },
   },
   collections: {
     lang: 'java',
     url: maven('org/apache/commons', 'commons-collections4', '4.4'),
     sha256: '93b4ff13ee810830a247dfa83bf5b73c401a591af4c11f3efb9b9da581e70452',
-    limits: { precision: 99.8, recall: 97.5 },
+    limits: { precision: 99.8, recall: 98.5 },
   },
   serilog: {
     lang: 'cs',

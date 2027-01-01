@@ -5,6 +5,9 @@ import { SKIP, each } from './walk.js';
 const NOTHING = { k: [] };
 const OTHER = { other: true };
 const INT = { other: true, simple: 'int' };
+/** What these give is the same in every library. */
+const WELL_KNOWN =
+  /^(size|length|hashCode|ordinal|indexOf|lastIndexOf|toString|substring|trim|toLowerCase|toUpperCase|getClass|(byte|short|int|long|float|double|boolean|char)Value)$/;
 
 /** What the code of one file says, one kind of thing at a time. `x` keeps what it finds. */
 class JavaWalk {
@@ -19,6 +22,8 @@ class JavaWalk {
     [this.OPEN, this.CLOSE] = '<>';
 
     this.inInterface = false;
+    this.known = new WeakMap(); // node -> what it gives
+    this.calls = new WeakMap();
   }
   run(root) {
     for (const n of root.k) {
@@ -92,6 +97,10 @@ class JavaWalk {
     return (list || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).map((v) => this.givenType(v));
   }
   givenType(v) {
+    if (!this.known.has(v)) this.known.set(v, this.givenType1(v)); // long chains are asked for again and again
+    return this.known.get(v);
+  }
+  givenType1(v) {
     const text = this.x.text(v);
     if (v.t === 'parenthesized_expression') return this.givenType(v.k[0]);
     if (v.t === 'string_literal' || v.t === 'text_block') return 'String';
@@ -105,23 +114,42 @@ class JavaWalk {
       const made = this.x.text(field(v, 'type')).replace(/\s|<.*>/g, '');
       return { other: true, array: made + '[]'.repeat((/^[^{]*/.exec(text)[0].match(/\[/g) || []).length) };
     }
-    if (v.t === 'ternary_expression') return this.givenType(field(v, 'consequence')) || this.givenType(field(v, 'alternative'));
+    if (v.t === 'null_literal') return OTHER;
+    if (v.t === 'ternary_expression') return this.eitherOf(field(v, 'consequence'), field(v, 'alternative'));
     if (v.t === 'unary_expression' && text[0] === '!') return { other: true, simple: 'boolean' };
     if (v.t === 'binary_expression') return this.ofOperator(v, text);
     if (v.t === 'field_access' && /\.\s*length$/.test(text) && this.valueType(field(v, 'object'))?.array) return INT;
+    // A name alone is a constant here and no class, be it one that a base has.
+    if (v.t === 'identifier' && this.x.typeOf(text) === undefined && !this.ownField(text))
+      return this.within.length ? { in: this.within[0], field: text } : null;
     const type = this.valueType(v);
     if (v.t !== 'method_invocation') return type;
-    // What these give is the same in every library, unless one of ours says otherwise.
     const name = this.x.text(field(v, 'name'));
-    if (/^(size|length|hashCode|ordinal|indexOf|lastIndexOf|intValue)$/.test(name)) return { known: type, or: INT };
-    return /^(toString|substring|trim|toLowerCase|toUpperCase)$/.test(name) ? { known: type, or: 'String' } : type;
+    const on = field(v, 'object');
+    return WELL_KNOWN.test(name) && (on || name === 'toString')
+      ? { known: type, said: name, on: on && this.givenType(on) }
+      : type;
+  }
+  /** `isOn ? a : b`, where null can be of any type. */
+  eitherOf(a, b) {
+    const both = [a, b].filter((v) => v.t !== 'null_literal').map((v) => this.givenType(v));
+    return both.length < 2 ? both[0] || OTHER : { either: both };
   }
   ofOperator(v, text) {
     const sides = [this.givenType(field(v, 'left')), this.givenType(field(v, 'right'))];
-    const between = text.slice(field(v, 'left').e - v.s, field(v, 'right').s - v.s);
+    const between = text.slice(field(v, 'left').e - v.s, field(v, 'right').s - v.s).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
     if (/[<>=!]=|&&|\|\||^[^<>]*[<>][^<>]*$/.test(between)) return { other: true, simple: 'boolean' };
     if (/\+/.test(between) && sides.includes('String')) return 'String';
     return sides.every((t) => t?.simple === 'int') ? INT : null;
+  }
+
+  /** The class around here that has a field of this name. */
+  ownField(name) {
+    return this.within.find((c) => this.x.f.fieldTypes.has(`${c}.${name}`));
+  }
+  /** int[] a, and int a[]: the type of what a declarator declares. */
+  typeWith(type, d) {
+    return field(d, 'dimensions') ? { other: true, array: `${this.x.text(type).replace(/\s|<.*>/g, '')}[]` } : this.typeOf(type);
   }
 
   valueType(v) {
@@ -135,7 +163,7 @@ class JavaWalk {
         const name = this.x.text(v);
         const t = this.x.typeOf(name);
         if (t !== undefined) return t;
-        const own = this.within.find((c) => this.x.f.fieldTypes.has(`${c}.${name}`));
+        const own = this.ownField(name);
         return own
           ? this.x.f.fieldTypes.get(`${own}.${name}`)
           : /^[A-Z$]/.test(name)
@@ -149,8 +177,11 @@ class JavaWalk {
         return this.typeOf(field(v, 'type'));
       case 'method_invocation': {
         const o = field(v, 'object');
+        if (this.calls.has(v)) return this.calls.get(v);
         const t = o ? this.valueType(o) : this.within[0];
-        return t && { call: { in: t, field: this.x.text(field(v, 'name')) } };
+        const call = t && { call: { in: t, field: this.x.text(field(v, 'name')), given: this.given(field(v, 'arguments')) } };
+        this.calls.set(v, call);
+        return call;
       }
       case 'field_access': {
         const t = this.valueType(field(v, 'object'));
@@ -188,13 +219,17 @@ class JavaWalk {
         .map((m) => [this.x.text(field(m, 'name')), this.keyFor(this.x.text(field(m, 'name')))]),
     );
     const bases = [];
+    const form = { enum_declaration: ['Enum', 'Comparable', 'Serializable', 'Constable'], record_declaration: ['Record'] }[n.t];
+    if (form) this.x.f.forms.set(name, form);
+    const outer = this.within;
     const collect = (q) => {
       for (const k of q.k) {
         const type = k.t === 'generic_type' ? k.k[0] : k;
         if (type.t === 'scoped_type_identifier') bases.push(this.x.text(type));
-        else if (type.t === 'type_identifier')
+        else if (type.t === 'type_identifier') {
           bases.push(this.nested.find((m) => m.has(this.x.text(type)))?.get(this.x.text(type)) || this.x.text(type));
-        else collect(k);
+          this.x.f.baseIn.set(this.x.text(type), [...(this.x.f.baseIn.get(this.x.text(type)) || []), ...outer]);
+        } else collect(k);
       }
     };
     for (const c of n.k) if (/^(superclass|super_interfaces|extends_interfaces)$/.test(c.t)) collect(c);
@@ -214,14 +249,25 @@ class JavaWalk {
         for (const m of members) {
           if (/^(field|constant)_declaration$/.test(m.t))
             for (const d of fields(m, 'declarator'))
-              this.x.f.fieldTypes.set(`${name}.${this.x.text(field(d, 'name'))}`, this.typeOf(field(m, 'type')));
-          if (m.t === 'method_declaration')
-            this.x.f.returns.set(`${name}.${this.x.text(field(m, 'name'))}`, this.typeOf(field(m, 'type')));
+              this.x.f.fieldTypes.set(`${name}.${this.x.text(field(d, 'name'))}`, this.typeWith(field(m, 'type'), d));
+          if (m.t === 'enum_constant') this.x.f.fieldTypes.set(`${name}.${this.x.text(field(m, 'name'))}`, name);
+          if (m.t === 'method_declaration') this.gives(m, name);
         }
         for (const m of members) this.member(m, name, s);
       }),
     );
     [this.within, this.nested, this.inInterface] = old;
+  }
+
+  /** What the methods of a name return: OTHER where they differ. */
+  gives(m, owner) {
+    const own = (field(m, 'type_parameters') || NOTHING).k.map((p) => this.x.text(p.k.find((c) => c.t === 'type_identifier')));
+    const type = field(m, 'type');
+    const made = own.includes(this.x.text(type)) ? null : this.typeOf(type);
+    const { returns } = this.x.f;
+    const key = `${owner}.${this.x.text(field(m, 'name'))}`;
+    const isSame = !returns.has(key) || JSON.stringify(returns.get(key)) === JSON.stringify(made);
+    returns.set(key, isSame ? made : OTHER);
   }
 
   constant(m, id, owner, s) {
@@ -262,18 +308,20 @@ class JavaWalk {
     const open = list.some((p) => p.t === 'spread_parameter');
     const one = this.x.overload(owner, this.x.text(id), s, open ? list.length - 1 : list.length, open ? Infinity : list.length);
     one.types = [];
+    one.isPrivate = /\bprivate\b/.test(this.x.text(child(m, 'modifiers')));
     this.x.within(s, () =>
       this.x.scoped(() => {
         this.typeParams(m);
         this.body(child(m, 'modifiers'));
         this.body(field(m, 'type'));
+        if (field(m, 'type')) this.x.f.gives.set(s, this.typeOf(field(m, 'type')));
         for (const p of list) {
           const spread = p.t === 'spread_parameter';
           const ty = field(p, 'type') || p.k.find((c) => /type/.test(c.t));
           this.body(child(p, 'modifiers'));
           this.body(ty);
           const name = field(p, 'name') || field(child(p, 'variable_declarator') || NOTHING, 'name');
-          const type = field(p, 'dimensions') ? { other: true, array: `${this.x.text(ty)}[]` } : this.typeOf(ty);
+          const type = this.typeWith(ty, p);
           one.types.push(type);
           if (name) this.x.scope.set(this.x.text(name), spread ? OTHER : type);
         }
@@ -297,7 +345,7 @@ class JavaWalk {
         if (m.t === 'method_declaration') this.x.scope.set(`${this.x.text(field(m, 'name'))}()`, OTHER);
         else if (this.isClass(m)) this.x.scope.set(this.param(this.x.text(field(m, 'name'))), OTHER);
         for (const d of m.t === 'field_declaration' ? fields(m, 'declarator') : [])
-          this.x.scope.set(this.x.text(field(d, 'name')), this.typeOf(field(m, 'type')));
+          this.x.scope.set(this.x.text(field(d, 'name')), this.typeWith(field(m, 'type'), d));
       }
       each(n, (c) => this.body(c));
     });
@@ -348,7 +396,7 @@ class JavaWalk {
         for (const d of fields(n, 'declarator')) {
           const v = field(d, 'value');
           this.body(v);
-          this.x.scope.set(this.x.text(field(d, 'name')), this.typeOf(ty) || this.valueType(v));
+          this.x.scope.set(this.x.text(field(d, 'name')), this.typeWith(ty, d) || this.valueType(v));
         }
         return undefined;
       }

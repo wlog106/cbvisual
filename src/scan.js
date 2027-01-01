@@ -188,6 +188,7 @@ const TOOLING = new RegExp(
     '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
     // In a src/ they may be about such things: src/release.config.ts
     '^(?!(.*/)?src/)(.*/)?(eslint|prettier|stylelint|commitlint|lint-staged|vite|vitest|jest|babel|webpack|rspack|rollup|rolldown|esbuild|tsup|tsdown|uno|unocss|windi|typedoc|vue|craco|wdio|postcss|svgo|tailwind|playwright|cypress|karma|protractor|metro|next|nuxt|svelte|astro|docusaurus|release|knip|drizzle|histoire|vitepress|orval|forge|electron-builder|turbo|syncpack|size-limit|changelog)(\\.[\\w-]+)?\\.(conf(ig)?|setup|workspace)(\\.[\\w-]+)?\\.[cm]?[jt]s$',
+    '(^|/)(jest|vitest|cypress|playwright)\\.setup\\.[cm]?[jt]s$',
     '(^|/)webpack\\.(dev|prod|common|base|development|production)\\.[cm]?[jt]s$',
     '(^|/)(gulpfile|gruntfile)(\\.babel)?\\.[cm]?[jt]s$',
   ].join('|'),

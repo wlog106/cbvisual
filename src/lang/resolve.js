@@ -4,7 +4,7 @@ import { isComponent } from './component.js';
 import { BUILTIN, COMMON } from './names.js';
 import { externalName, nearestSym } from './locate.js';
 import { NamesInC, isType } from './resolve-c.js';
-import { byTypes } from './resolve-java.js';
+import { byTypes, overloadsOf } from './resolve-java.js';
 import { FAMILY, found, keyOf } from './walk.js';
 
 const GLOBAL = new Set(
@@ -60,6 +60,7 @@ export class World extends NamesInC {
         if (said.length) this.announced.set(key, [...(this.announced.get(key) || []), ...said]);
       }
     }
+    this.memoBack = new WeakMap();
     this.memoInherited = new Map();
     this.friends = new Map(); // name -> functions that classes define as their friends
     for (const f of this.files) for (const x of f.friends) this.friends.set(x.name, [...(this.friends.get(x.name) || []), x]);
@@ -83,7 +84,7 @@ export class World extends NamesInC {
     const key = `${f.id} ${name}`;
     if (this.memoInherited.has(key)) return this.memoInherited.get(key);
     this.memoInherited.set(key, null); // while looking
-    for (const cls of f.bases.keys()) {
+    for (const cls of (!f.bind.has(name) && f.baseIn.get(name)) || []) {
       const id = this.memberOf(f, cls, name);
       if (!found(id) || !isType(this.table.syms[id])) continue;
       this.memoInherited.set(key, id);
@@ -228,12 +229,8 @@ export class World extends NamesInC {
     // Defaults stand in the declaration, which C++ keeps apart from the body.
     const said = this.announced.get(key) || [];
     const least = (o) => Math.min(o.least, ...said.filter((d) => d.most === o.most).map((d) => d.least));
-    let fit = (live.length ? live : all).filter((o) => least(o) <= want.args && want.args <= o.most);
-    if (fit.length && want.types) {
-      const one = byTypes(this, f, fit, want.types);
-      if (one !== undefined) return one && (one.isSure || !this.otherAbove(s, want, one) ? one.id : null);
-      fit = [];
-    }
+    const fit = (live.length ? live : all).filter((o) => least(o) <= want.args && want.args <= o.most);
+    if (want.types) return byTypes(this, f, overloadsOf(this, s, want.name, want.args), want.types) ?? null;
     if (fit.length === 1) return fit[0].id;
     if (!fit.length) {
       for (const b of s.file.bases.get(s.recv) || []) {
@@ -246,18 +243,6 @@ export class World extends NamesInC {
     const bodies = fit.filter((o) => syms[o.id].kind !== 'proto');
     if (bodies.length === 1 && fit.length === 2) return bodies[0].id; // declared in the class, written below it
     return s.recv === s.name ? this.bareC(s.file, s.name, true) : null; // some constructor of the class
-  }
-
-  /** Does a base have a method of this name that takes as many, but something else? */
-  otherAbove(s, want, one) {
-    return (s.file.bases.get(s.recv) || []).some((b) => {
-      const r = this.memberOf(s.file, b, want.name);
-      if (!found(r)) return false;
-      const t = this.table.syms[r];
-      const all = t.file.overloads.get(`${t.recv}.${t.name}`) || [];
-      const isSame = (o) => JSON.stringify(o.types) === JSON.stringify(one.types);
-      return all.some((o) => o.least <= want.args && want.args <= o.most && !isSame(o)) && !all.some(isSame);
-    });
   }
 
   /**
@@ -472,7 +457,8 @@ export class World extends NamesInC {
     }
     if (type.call !== undefined) {
       if (typeof type.call !== 'string') {
-        const { in: owner, field: name } = type.call;
+        const { in: owner, field: name, given } = type.call;
+        if (given) return this.givenBack(f, type.call, depth);
         if (owner === 'default' && f.isObject) {
           const own = f.returns.get(`default.${name}`);
           const part = f.parts.get(name);
@@ -499,6 +485,21 @@ export class World extends NamesInC {
       return at?.type.promise ? { f: at.f, type: at.type.promise } : at;
     }
     return null;
+  }
+
+  /** Java: what the one of several methods of a name returns that takes what is given. */
+  givenBack(f, call, depth) {
+    if (this.memoBack.has(call)) return this.memoBack.get(call);
+    const at = depth < 8 ? this.typeOf(f, call.in, depth) : null;
+    if (!at) return null;
+    const name = `${call.field}()`;
+    const id = this.memberOf(at.f, at.type, name);
+    const one = found(id) && this.fitting({ name, args: call.given.length, types: call.given }, id, new Set(), f);
+    const { file } = found(one) ? this.table.syms[one] : {};
+    const type = file?.gives.get(one);
+    const back = file?.gives.has(one) ? type && { f: file, type } : this.declared(at.f, at.type, call.field, 'returns', depth);
+    this.memoBack.set(call, back);
+    return back;
   }
 
   /** What a class, or one it builds on, declares about a member: `table` is fieldTypes or returns. */
@@ -548,6 +549,7 @@ export class World extends NamesInC {
     const id = this.typeNamed(f, type);
     let file = f;
     if (id !== null && id < 0) return this.ofFile(this.table.files[~id], name, seen);
+    if (id === null && f.lang === 'java' && f.bind.has(type)) return null; // of a library, whatever is called so in here
     if (id !== null) {
       file = this.table.syms[id].file;
       type = keyOf(this.table.syms[id]);
@@ -607,7 +609,9 @@ export class World extends NamesInC {
     const { table } = this;
     const called = fam === 'java' && name.endsWith('()');
     if (called) name = name.slice(0, -2);
-    const own = f.top.get(name);
+    // Java: what is imported goes before a class that stands inside another one, unless one asks from in there.
+    const isInside = fam === 'java' && f.bind.has(name) && table.syms[f.top.get(name)]?.parent > -1;
+    const own = isInside ? undefined : f.top.get(name);
     if (own !== undefined && table.syms[own].kind !== 'proto' && (fam !== 'rs' || isInSight(f, name, own))) return own;
     const b = f.bind.get(name);
     if (b?.file && b.name && fam === 'java') {

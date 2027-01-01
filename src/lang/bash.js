@@ -28,13 +28,57 @@ function definitions(n, found = new Set()) {
   for (const c of n.k) definitions(c, found);
   return found;
 }
+/** Where a '...', "..." or $(...) that begins at `i` ends, or -1. They may stand in one another: "$(echo "it's")". */
+function endOf(src, i, depth = 0) {
+  if (depth > 20) return -1;
+  if (src[i] === "'") return src.indexOf("'", i + 1);
+  const isText = src[i] === '"';
+  for (let at = isText ? i + 1 : i + 2; at < src.length; at++) {
+    const c = src[at];
+    if (c === '\\') at++;
+    else if (c === (isText ? '"' : ')')) return at;
+    else if ((c === '$' && src[at + 1] === '(') || (!isText && /['"]/.test(c))) {
+      at = endOf(src, at, depth + 1);
+      if (at < 0) return -1;
+    } else if (c === '#' && !isText && /\s/.test(src[at - 1])) at = (src.indexOf('\n', at) + 1 || src.length + 1) - 1;
+  }
+  return -1;
+}
 /** A script without what is text for others: <<EOF ... EOF, and '...' or "..." that goes over several lines. */
 function withoutTexts(src) {
-  const gone = (s) => s.replace(/[^\n]/g, ' ');
-  const plain = src.replace(/<<-?[ \t]*(["']?)(\w+)\1[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*$/gm, gone);
-  return plain.replace(/\\[\s\S]|(?<![^\s;])#[^\n]*|'[^']*'|"(?:[^"\\]|\\[\s\S])*"/g, (all) =>
-    /^['"]/.test(all) && all.includes('\n') ? gone(all) : all,
-  );
+  const ends = new Map(); // a word that has a line of its own -> where such lines begin
+  for (const m of src.matchAll(/^[ \t]*(\w+)[ \t]*$/gm)) {
+    if (!ends.has(m[1])) ends.set(m[1], []);
+    ends.get(m[1]).push(m.index);
+  }
+  const texts = [];
+  let open = 0; // quotes without an end: with many of them this is not what it seems to be
+  let [from, to] = [-1, -1]; // the text that <<EOF has announced
+  for (let i = 0; i < src.length; i++) {
+    if (src[i] === '\n' && from > -1) {
+      texts.push([i + 1, to]);
+      [i, from] = [to, -1];
+    }
+    const c = src[i];
+    if (c === '\\') i++;
+    else if (c === '#' && /^$|[\s;]/.test(src[i - 1] ?? '')) i = (src.indexOf('\n', i) + 1 || src.length + 1) - 2;
+    else if (c === '<' && src[i + 1] === '<' && from < 0) {
+      const [all, , word] = /^<<-?[ \t]*(\\|["']?)(\w+)\b["']?/.exec(src.slice(i, i + 80)) || [];
+      const end = word && ends.get(word)?.find((at) => at > i);
+      if (end) [from, to] = [i, end];
+      i += (all || '<<').length - 1;
+    } else if (/['"]/.test(c) && open < 20) {
+      const end = endOf(src, i);
+      if (end < 0) open++;
+      else {
+        if (src.slice(i, end).includes('\n')) texts.push([i, end]);
+        i = end;
+      }
+    }
+  }
+  let plain = '';
+  for (const [a, b] of texts) plain += src.slice(plain.length, a) + src.slice(a, b).replace(/[^\n]/g, ' ');
+  return plain + src.slice(plain.length);
 }
 function moved(n, by) {
   n.s += by;
