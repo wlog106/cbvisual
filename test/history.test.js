@@ -7,6 +7,7 @@ import path from 'node:path';
 import { commitsOf, idOf } from '../src/git.js';
 import { historyOf } from '../src/history.js';
 import { build } from '../src/serve.js';
+import { riskyIn } from '../viewer/doubts.js';
 import { Heat, heatsOf } from '../viewer/heat.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { committer, withProject } from './helpers.js';
@@ -283,6 +284,21 @@ test('a folder is as hot as the hottest thing in it, but its box shows the avera
   const heat = new Heat(graph, 'age');
   const dir = { type: 'dir', kids: graph.files };
   assert.deepEqual([heat.hottest(dir), heat.levelOf(dir)], [4, 1]);
+});
+
+test('what often changes and many lean on: in the first tenth by both, tests not counted', () => {
+  const root = { type: 'dir' };
+  const code = Array.from({ length: 40 }, (_, id) => ({ type: 'file', id, cls: 0, history: [5, 1], parent: root, lines: 9 }));
+  const check = { type: 'file', id: 40, cls: 1, history: [5, 1], parent: root, lines: 9 };
+  [code[0].history, code[1].history, code[2].history] = [[1, 30], [1, 20], [1, 26]]; // prettier-ignore
+  const edges = [0, 2, 3].flatMap((to) => code.slice(10, 20 + to).map((f) => [f, code[to], 1]));
+  for (const f of code.slice(10, 12)) edges.push([f, code[1], 1]);
+  edges.push([check, code[1], 1], [check, code[0], 1]);
+  assert.deepEqual(
+    riskyIn({ files: [...code, check], fileEdges: edges }, root).map((x) => [x.file.id, x.commits, x.users]),
+    [[2, 26, 12], [0, 30, 10]], // prettier-ignore
+  );
+  assert.deepEqual(riskyIn({ files: code.slice(5), fileEdges: [] }, root), []);
 });
 
 test('the legend names every step once, without gaps, and says it in words', () => {

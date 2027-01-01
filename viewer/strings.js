@@ -89,6 +89,8 @@ export const EN = {
   restless: 'Changed most often',
   goesOn: (line) => `Goes on at line ${num(line)} →`,
   cameFrom: (line) => `← From line ${num(line)}`,
+  risky: 'Often changed and used by many',
+  risk: (commits, files, lines) => `${commits}, used by ${some(files, 'file', 'files')}, ${some(lines, 'line', 'lines')}`,
   circles: 'Folders that use each other',
   circle: (a, b, n, back) =>
     `${a} uses ${b} ${n === 1 ? 'once' : `${num(n)} times`}, ${b} uses ${a} ${back === 1 ? 'once' : `${num(back)} times`}`,
@@ -273,6 +275,8 @@ export const ZH = {
   restless: '最常改動',
   goesOn: (line) => `接第 ${num(line)} 行 →`,
   cameFrom: (line) => `← 接自第 ${num(line)} 行`,
+  risky: '常改又有很多人用',
+  risk: (commits, files, lines) => `${commits}，${num(files)} 個檔案在用，${num(lines)} 行`,
   circles: '互相使用的資料夾',
   circle: (a, b, n, back) => `${a} 用到 ${b} ${num(n)} 次，${b} 用到 ${a} ${num(back)} 次`,
   findNameless: '找出沒有任何地方提到的函式…',

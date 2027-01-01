@@ -29,6 +29,25 @@ export function circlesOf(graph, root) {
   return found.sort((a, b) => b.back / b.count - a.back / a.count || b.back - a.back);
 }
 
+const SELDOM = 3; // commits, or files that use it: fewer are nothing to speak of
+/**
+ * Files that change often and that many others lean on: of all code files they are in the first tenth by both. A change
+ * there reaches far, and there will be one.
+ * @returns {{ file: object, commits: number, users: number }[]} what weighs most first
+ */
+export function riskyIn(graph, root) {
+  const users = new Map();
+  for (const [a, b] of graph.fileEdges) if (a !== b && a.cls !== TEST) users.set(b, (users.get(b) || 0) + 1);
+  const all = graph.files
+    .filter((f) => f.cls === CODE && f.history && holds(root, f))
+    .map((file) => ({ file, commits: file.history[1], users: users.get(file) || 0 }));
+  const first = (by) => Math.max(SELDOM, all.map((x) => x[by]).sort((a, b) => b - a)[Math.ceil(all.length / 10) - 1] ?? 0);
+  const [commits, leaning] = [first('commits'), first('users')];
+  return all
+    .filter((x) => x.commits >= commits && x.users >= leaning)
+    .sort((a, b) => b.commits * b.users - a.commits * a.users || a.file.id - b.file.id);
+}
+
 const STARTS = /^(main|init|_?_\w+__|_repr_\w+_|(test|benchmark|example|fuzz)(?![a-z]).*)$/i;
 // Java's and C#'s own machinery looks for these by name.
 const AWAITED = /^((read|write)Object|readResolve|writeReplace|MoveNext|Deconstruct|GetEnumerator|GetAwaiter|Dispose)$/;

@@ -1,7 +1,7 @@
 // The panel on the right: what the selected thing is, what it uses and what uses it.
 import { $, h, num } from './dom.js';
 import { callsIn, runOf } from './calls.js';
-import { circlesOf, namelessIn } from './doubts.js';
+import { circlesOf, namelessIn, riskyIn } from './doubts.js';
 import { docOf, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
 import {
@@ -374,14 +374,21 @@ export class Panel {
         go: () => app.showArrow(from, to, { fly: true }),
       });
     };
+    const { history } = graph.model;
+    const risky = ({ file, commits, users }) =>
+      this.row(file, { note: file.dir, about: words.risk(words.commits(commits, history.days), users, file.lines) });
+    const known = [
+      this.section(words.circles, circles, make, { max: 5 }),
+      this.section(words.risky, history ? riskyIn(graph, root) : [], risky, { max: 5 }),
+    ];
     // Told again when the panel is made anew, or it would be gone at the next change of the window.
-    if (this.opened.has(words.findNameless)) return [this.section(words.circles, circles, make, { max: 5 }), this.nameless()];
+    if (this.opened.has(words.findNameless)) return [...known, this.nameless()];
     const ask = h('button', { class: 'more' }, words.findNameless);
     ask.addEventListener('click', () => {
       this.opened.set(words.findNameless, 1);
       ask.replaceWith(...this.nameless());
     });
-    return [this.section(words.circles, circles, make, { max: 5 }), h('p', {}, ask)];
+    return [...known, h('p', {}, ask)];
   }
   nameless() {
     const { words, graph, root } = this.app;

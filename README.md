@@ -65,7 +65,7 @@ node bin/cbvisual.js path/to/repo --since main    # marks what a branch has chan
 | `0` | See the whole map |
 | `?` | List all keys |
 
-The panel of the whole map says what the parts are for, names folders that **use each other**, and finds functions that
+The panel of the whole map says what the parts are for, names folders that **use each other** and files that **change often while many use them**, and finds functions that
 nothing names. That of a function lists what it uses, by number or **in order**, where each call unfolds into what is
 called there, and says how many more depend on it through others. Where a function goes on in the next column of its
 file, a tag at the foot leads there, and so does Page Down.
