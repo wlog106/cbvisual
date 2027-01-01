@@ -74,11 +74,8 @@ export default [
   },
   // These grew before there was a limit. Their numbers may only go down: split one, and lower them.
   ...Object.entries({
-    'c.js': { paths: 92 },
     'csharp.js': { file: 1225 },
-    'go.js': { paths: 74 },
-    'java.js': { paths: 71 },
-    'javascript.js': { paths: 69 },
+    'go.js': { paths: 72 },
     'php.js': { file: 1395, paths: 62 },
   }).map(([name, limits]) => ({ files: [`src/lang/${name}`], rules: atMost(limits) })),
   {

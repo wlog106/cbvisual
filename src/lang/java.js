@@ -279,22 +279,8 @@ class JavaWalk {
         if (!this.within.length) return this.x.want(n);
         return /^[A-Z][a-z]/.test(name) ? this.wantClass(n, false) : this.x.want(n, { types: this.within });
       }
-      case 'method_invocation': {
-        const o = field(n, 'object');
-        const m = field(n, 'name');
-        const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).length;
-        const call = `${this.x.text(m)}()`;
-        this.body(field(n, 'type_arguments')); // Collections.<Foo>emptyList()
-        if (!o && this.x.typeOf(call) !== undefined) return this.body(field(n, 'arguments')); // of an anonymous class
-        const base = this.x.typeOf('super');
-        if (!o) this.x.want(m, { types: base ? [base, ...this.within] : this.within }, call, args);
-        else {
-          this.body(o);
-          const t = this.valueType(o);
-          this.x.want(m, t ? { type: t } : { any: true }, call, args);
-        }
-        return this.body(field(n, 'arguments'));
-      }
+      case 'method_invocation':
+        return this.invocation(n);
       case 'field_access': {
         const o = field(n, 'object');
         this.body(o);
@@ -332,13 +318,8 @@ class JavaWalk {
         });
       case 'instanceof_expression':
       case 'type_pattern':
-      case 'record_pattern_component': {
-        // x instanceof Foo foo
-        each(n, (c) => c.f !== 'name' && this.body(c));
-        const name = field(n, 'name') || (n.t !== 'instanceof_expression' && n.k.find((c) => c.t === 'identifier'));
-        if (name) this.x.scope.set(this.x.text(name), this.typeOf(field(n, 'right') || n.k.find((c) => /type/.test(c.t))));
-        return undefined;
-      }
+      case 'record_pattern_component':
+        return this.componentOf(n);
       case 'resource': {
         const name = field(n, 'name');
         this.body(field(n, 'type'));
@@ -370,15 +351,8 @@ class JavaWalk {
         if (at && !field(n, 'object')) this.x.want(at, { made: this.valueType(at) }, this.x.text(at), args);
         return this.body(field(n, 'arguments'));
       }
-      case 'switch_label': {
-        // case RED: a constant of the type that is being switched on
-        let s = n.p;
-        while (s && s.t !== 'switch_expression') s = s.p;
-        const of = this.valueType(field(s || NOTHING, 'condition'));
-        return each(n, (c) =>
-          c.t === 'identifier' ? this.x.want(c, { types: [...(of ? [of] : []), ...this.within], isLabel: true }) : this.body(c),
-        );
-      }
+      case 'switch_label':
+        return this.labelOf(n);
       case 'labeled_statement':
         return each({ k: n.k.slice(1) }, (c) => this.body(c));
       case 'break_statement':
@@ -420,6 +394,38 @@ class JavaWalk {
       default:
         return each(n, (c) => this.body(c));
     }
+  }
+  labelOf(n) {
+    // case RED: a constant of the type that is being switched on
+    let s = n.p;
+    while (s && s.t !== 'switch_expression') s = s.p;
+    const of = this.valueType(field(s || NOTHING, 'condition'));
+    return each(n, (c) =>
+      c.t === 'identifier' ? this.x.want(c, { types: [...(of ? [of] : []), ...this.within], isLabel: true }) : this.body(c),
+    );
+  }
+  componentOf(n) {
+    // x instanceof Foo foo
+    each(n, (c) => c.f !== 'name' && this.body(c));
+    const name = field(n, 'name') || (n.t !== 'instanceof_expression' && n.k.find((c) => c.t === 'identifier'));
+    if (name) this.x.scope.set(this.x.text(name), this.typeOf(field(n, 'right') || n.k.find((c) => /type/.test(c.t))));
+    return undefined;
+  }
+  invocation(n) {
+    const o = field(n, 'object');
+    const m = field(n, 'name');
+    const args = (field(n, 'arguments') || NOTHING).k.filter((c) => !SKIP.has(c.t) || /literal/.test(c.t)).length;
+    const call = `${this.x.text(m)}()`;
+    this.body(field(n, 'type_arguments')); // Collections.<Foo>emptyList()
+    if (!o && this.x.typeOf(call) !== undefined) return this.body(field(n, 'arguments')); // of an anonymous class
+    const base = this.x.typeOf('super');
+    if (!o) this.x.want(m, { types: base ? [base, ...this.within] : this.within }, call, args);
+    else {
+      this.body(o);
+      const t = this.valueType(o);
+      this.x.want(m, t ? { type: t } : { any: true }, call, args);
+    }
+    return this.body(field(n, 'arguments'));
   }
 }
 

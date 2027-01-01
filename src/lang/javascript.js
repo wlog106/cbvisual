@@ -431,51 +431,8 @@ class JavascriptWalk {
     switch (n.t) {
       case 'import_statement':
         return this.imp(n);
-      case 'export_statement': {
-        const src = field(n, 'source'),
-          d = field(n, 'declaration'),
-          v = field(n, 'value');
-        if (src) {
-          const spec = this.str(src),
-            c = child(n, 'export_clause'),
-            whole = child(n, 'namespace_export');
-          if (whole) this.x.f.bind.set(this.x.text(whole.k[0]), { spec, name: null, node: src });
-          else if (!c) this.x.f.star.push({ spec, node: src });
-          else
-            for (const i of c.k) {
-              const nm = field(i, 'name'),
-                a = field(i, 'alias') || nm;
-              if (!nm) continue;
-              this.x.f.bind.set(this.x.text(a), { spec, name: this.x.text(nm), node: src });
-              this.x.want(nm, undefined, this.x.text(a));
-            }
-          return;
-        }
-        const before = this.x.f.syms.length;
-        if (d) this.top(d, n);
-        else if (v) {
-          if (v.t === 'identifier') {
-            this.x.use(v);
-            this.x.f.dflt = this.x.text(v);
-          } else if (/class/.test(v.t) && field(v, 'name')) this.klass(v, n, field(v, 'name'));
-          else if (/class/.test(v.t) || this.isFn(v)) this.anonymous(v, n);
-          else if (v.t === 'object') this.objectMembers(v, 'default');
-          else this.body(v);
-        } else {
-          const c = child(n, 'export_clause');
-          if (c)
-            for (const i of c.k) {
-              const nm = field(i, 'name');
-              if (!nm) continue;
-              this.x.use(nm);
-            }
-          // From the text: the grammar does not know that a word like `true` may be an alias.
-          for (const [, name, as] of this.x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) (this.x.f.alias ||= []).push([as, name]);
-        }
-        if (/^export\s+default\b/.test(this.x.f.src.slice(n.s, n.s + 30)) && this.x.f.syms[before])
-          this.x.f.top.set('default', this.x.f.syms[before].id);
-        return;
-      }
+      case 'export_statement':
+        return this.exported(n);
       case 'function_declaration':
       case 'generator_function_declaration': {
         const id = field(n, 'name'),
@@ -571,6 +528,51 @@ class JavascriptWalk {
         this.body(n);
     }
   }
+  exported(n) {
+    const src = field(n, 'source'),
+      d = field(n, 'declaration'),
+      v = field(n, 'value');
+    if (src) {
+      const spec = this.str(src),
+        c = child(n, 'export_clause'),
+        whole = child(n, 'namespace_export');
+      if (whole) this.x.f.bind.set(this.x.text(whole.k[0]), { spec, name: null, node: src });
+      else if (!c) this.x.f.star.push({ spec, node: src });
+      else
+        for (const i of c.k) {
+          const nm = field(i, 'name'),
+            a = field(i, 'alias') || nm;
+          if (!nm) continue;
+          this.x.f.bind.set(this.x.text(a), { spec, name: this.x.text(nm), node: src });
+          this.x.want(nm, undefined, this.x.text(a));
+        }
+      return;
+    }
+    const before = this.x.f.syms.length;
+    if (d) this.top(d, n);
+    else if (v) {
+      if (v.t === 'identifier') {
+        this.x.use(v);
+        this.x.f.dflt = this.x.text(v);
+      } else if (/class/.test(v.t) && field(v, 'name')) this.klass(v, n, field(v, 'name'));
+      else if (/class/.test(v.t) || this.isFn(v)) this.anonymous(v, n);
+      else if (v.t === 'object') this.objectMembers(v, 'default');
+      else this.body(v);
+    } else {
+      const c = child(n, 'export_clause');
+      if (c)
+        for (const i of c.k) {
+          const nm = field(i, 'name');
+          if (!nm) continue;
+          this.x.use(nm);
+        }
+      // From the text: the grammar does not know that a word like `true` may be an alias.
+      for (const [, name, as] of this.x.text(c).matchAll(/(\w+)\s+as\s+(\w+)/g)) (this.x.f.alias ||= []).push([as, name]);
+    }
+    if (/^export\s+default\b/.test(this.x.f.src.slice(n.s, n.s + 30)) && this.x.f.syms[before])
+      this.x.f.top.set('default', this.x.f.syms[before].id);
+    return;
+  }
 
   inferred(n, out = []) {
     for (const c of n.k) {
@@ -636,20 +638,8 @@ class JavascriptWalk {
       case 'shorthand_property_identifier':
       case 'type_identifier':
         return this.x.use(n);
-      case 'member_expression': {
-        const o = field(n, 'object'),
-          p = field(n, 'property');
-        this.body(o);
-        const called = n.p.t === 'call_expression' && n.p.k[0] === n;
-        if (p.t === 'private_property_identifier') return this.x.want(p, { type: this.cls }); // #x is never anybody else's
-        if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined) {
-          // A module, a class, or a variable of the file: which one is known once all files are read.
-          return this.x.want(p, { ns: this.x.text(o), called });
-        }
-        const t = this.valueType(o);
-        if (t) return this.x.want(p, { type: t, called });
-        return called ? this.x.want(p, { any: true }) : undefined;
-      }
+      case 'member_expression':
+        return this.reached(n);
       case 'nested_type_identifier':
         if (field(n, 'module').t === 'identifier') this.x.use(field(n, 'module'));
         else this.body(field(n, 'module'));
@@ -681,18 +671,8 @@ class JavascriptWalk {
           this.pattern(field(n, 'parameter'));
           this.body(field(n, 'body'));
         });
-      case 'variable_declarator': {
-        const v = field(n, 'value'),
-          ty = field(n, 'type');
-        if (ty) this.body(ty);
-        const id = field(n, 'name');
-        const r = this.req(v);
-        if (r && id.t === 'identifier')
-          return void this.x.f.bind.set(this.x.text(id), { spec: this.str(r), name: null, node: r });
-        if (this.isFn(v) && id.t === 'identifier') this.x.scope.set(this.x.text(id));
-        if (v) this.body(v);
-        return this.pattern(id, this.typeOf(ty) || this.valueType(v));
-      }
+      case 'variable_declarator':
+        return this.declared(n);
       case 'class_declaration':
       case 'class':
         if (field(n, 'name')) this.x.scope.set(this.x.text(field(n, 'name')));
@@ -731,6 +711,31 @@ class JavascriptWalk {
       default:
         each(n, (c) => this.body(c));
     }
+  }
+  reached(n) {
+    const o = field(n, 'object'),
+      p = field(n, 'property');
+    this.body(o);
+    const called = n.p.t === 'call_expression' && n.p.k[0] === n;
+    if (p.t === 'private_property_identifier') return this.x.want(p, { type: this.cls }); // #x is never anybody else's
+    if (o.t === 'identifier' && this.x.typeOf(this.x.text(o)) === undefined) {
+      // A module, a class, or a variable of the file: which one is known once all files are read.
+      return this.x.want(p, { ns: this.x.text(o), called });
+    }
+    const t = this.valueType(o);
+    if (t) return this.x.want(p, { type: t, called });
+    return called ? this.x.want(p, { any: true }) : undefined;
+  }
+  declared(n) {
+    const v = field(n, 'value'),
+      ty = field(n, 'type');
+    if (ty) this.body(ty);
+    const id = field(n, 'name');
+    const r = this.req(v);
+    if (r && id.t === 'identifier') return void this.x.f.bind.set(this.x.text(id), { spec: this.str(r), name: null, node: r });
+    if (this.isFn(v) && id.t === 'identifier') this.x.scope.set(this.x.text(id));
+    if (v) this.body(v);
+    return this.pattern(id, this.typeOf(ty) || this.valueType(v));
   }
 }
 
