@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { bundle } from '../src/emit.js';
 import { Camera, zoomPath } from '../viewer/camera.js';
-import { docOf, signature } from '../viewer/excerpt.js';
+import { docOf, importLine, signature } from '../viewer/excerpt.js';
 import { titleOf } from '../viewer/symbols.js';
 import { TOKENS, refAtPoint, tokenize } from '../viewer/highlight.js';
 import { CLASS_NAME, namesOf, tailsOf } from '../viewer/graph.js';
@@ -360,6 +360,9 @@ test('folders in a circle, and functions that nothing names', () =>
       'c/w.js': 'export class W {\n  walk(n) {\n    return this[n.t](n);\n  }\n  if_statement(n) {\n    return n;\n  }\n}\n',
       'c/D.cs':
         'class D {\n  public void Deconstruct(out int a)\n  {\n    a = 1;\n  }\n  public static D operator +(D a, D b)\n  {\n    return a;\n  }\n}\n',
+      'README.md': '## Options\n\n## config\n',
+      'c/keep.js':
+        'export class Keep {\n  get(key) {\n    return this[key];\n  }\n  parseOptions(n) {\n    return n;\n  }\n}\nnew Keep().get(1);\n',
       'examples/x.py': 'def shown():\n    x = 1\n    return x\n',
       'tests/test_x.py': 'def test_it():\n    run("said")\n',
     },
@@ -375,7 +378,7 @@ test('folders in a circle, and functions that nothing names', () =>
         namelessIn(graph, root)
           .map((s) => s.name)
           .sort(),
-        ['forgotten', 'lonely', 'quite_alone'],
+        ['forgotten', 'lonely', 'parseOptions', 'quite_alone'],
       );
     },
   ));
@@ -617,3 +620,11 @@ test('the signature of a Python function begins after its decorators, however lo
       assert.equal(signature(graph.syms.find((s) => s.name === 'f')), 'def f(a,\n      b):');
     },
   ));
+
+test('a file opens where it imports a package, not where its name is part of another word', () => {
+  const py = '# json for all\nosc: Optional[str]\nimport sys, os\nfrom json import loads\n';
+  assert.deepEqual([importLine(py, 'os'), importLine(py, 'json'), importLine(py, 'none')], [2, 3, 0]);
+  const go = '// Package a uses github.com/x/y.\npackage a\n\nimport (\n\t"github.com/x/y/v2"\n)\n';
+  assert.equal(importLine(go, 'github.com/x/y'), 4);
+  assert.equal(importLine("const fs = require('fs');\n", 'fs'), 0);
+});

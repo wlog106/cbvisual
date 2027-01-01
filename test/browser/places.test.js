@@ -211,11 +211,11 @@ for (const [width, height, touch] of [
 test('a panel that changes under a mouse that rests points at nothing, and its heading stays', () =>
   open({}, async (page) => {
     await page.locator('#card .row').nth(8).hover();
-    assert.ok(await page.evaluate(() => Boolean(cbv.view.hint || cbv.view.over)));
+    await page.waitForFunction(() => cbv.view.hint || cbv.view.over); // the panel may just have been made anew
     await page.mouse.down();
     await page.mouse.up();
     await page.settle();
-    assert.equal(await page.evaluate(() => Boolean(cbv.view.hint || cbv.view.over)), false);
+    assert.equal(await page.evaluate(() => Boolean(cbv.view.hint || cbv.view.over)), false, 'still pointed at');
     await go(page, 'viewer/render.js');
     const lies = await page.evaluate(async () => {
       const card = document.getElementById('card');

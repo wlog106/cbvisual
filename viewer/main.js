@@ -411,8 +411,12 @@ class App {
       return;
     }
     this.journey.remember();
+    const { cam } = this.view;
+    const [whole, now] = [cam.fit(this.root), cam.get()];
+    const isWhole = Math.abs(now[2] / whole[2] - 1) < 0.02 && Math.hypot(now[0] - whole[0], now[1] - whole[1]) * now[2] < 20;
     this.shown = next;
     this.rebuild(() => this.build());
+    if (isWhole) cam.set(cam.fit(this.root)); // it has another shape now
     this.showClasses();
   }
   findFolder(path) {

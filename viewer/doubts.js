@@ -52,7 +52,9 @@ const STARTS = /^(main|init|_?_\w+__|_repr_\w+_|(test|benchmark|example|fuzz)(?!
 // Java's and C#'s own machinery looks for these by name.
 const AWAITED = /^((read|write)Object|readResolve|writeReplace|MoveNext|Deconstruct|GetEnumerator|GetAwaiter|Dispose)$/;
 const PLAIN = /^[\p{L}_$][\p{L}\p{N}_$]*$/u; // not `operator==`, `~Table` or "a-b"
-const BY_NAME = /\bthis\[[a-z]/; // this[n.type](n): which method that is stands nowhere
+// this[n.type](n), or const walk = this[n.type]; walk(n): which method that is stands nowhere
+const BY_NAME =
+  /\bthis\[[a-z][^\]'"`]*\]\s*(\?\.\s*)?\(|\b(\w+)\s*=\s*this\[[a-z][^\]'"`]*\](?=[\s\S]{0,400}\b\2(\.call|\.apply|\?\.)?\()/;
 const BESIDES = /(^|\/)(examples?|samples?|snippets?|docs?|benchmarks?|bench|metrics)\//i; // each is there to be read or run by itself
 const MARK = /^\s*(@\w|\[[A-Z]|#\[)/; // a decorator or an attribute: something finds it by that
 
@@ -87,9 +89,7 @@ export function namelessIn(graph, root) {
     const text = f.src || '';
     for (const [word] of text.matchAll(/[\p{L}_$][\p{L}\p{N}_$]*/gu)) if (count.has(word)) count.set(word, count.get(word) + 1);
     for (const [, start] of text.matchAll(/["'`]([A-Za-z]\w*?)(?:%|\$?\{|["'`]\s*(?:\+|\.\s*\$))/g)) made.add(start);
-    // C's preprocessor puts them together too: fast_##mode##_body
-    for (const [, start] of text.matchAll(/(\w+?)_?\s*##/g)) made.add(start).add(`${start}_`);
-    for (const [, end] of text.matchAll(/##\s*(\w+)/g)) ends.add(end);
+    if (/^(c|cpp)$/.test(f.lang)) addPasted(text, made, ends);
   }
   const isMade = (name) =>
     [...name.matchAll(/(?<=[a-z\d])(?=[A-Z])|(?<=_)|(?=_)/g)].some(
@@ -98,6 +98,14 @@ export function namelessIn(graph, root) {
   return doubts
     .filter((s) => count.get(s.name) <= written.get(s.name) && !isMade(s.name))
     .sort((a, b) => b.l1 - b.l0 - (a.l1 - a.l0));
+}
+/** C's preprocessor puts names together too: #define RUN(mode) fast_##mode##_body */
+function addPasted(text, made, ends) {
+  for (const [all, given = ''] of text.matchAll(/^[ \t]*#[ \t]*define[ \t]+\w+(?:\(([^)]*)\))?(?:[^\n\\]|\\[\s\S])*/gm)) {
+    const own = new Set(given.match(/\w+/g)); // these stand for something else each time
+    for (const [, start] of all.matchAll(/(\w+?)_?\s*##/g)) if (!own.has(start)) made.add(start).add(`${start}_`);
+    for (const [, end] of all.matchAll(/##\s*(\w+)/g)) if (!own.has(end)) ends.add(end);
+  }
 }
 /** Is it there because somebody else's code asks for it, or finds it by its name? */
 function isAsked(s) {

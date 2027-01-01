@@ -2,7 +2,7 @@
 import { $, h, num } from './dom.js';
 import { callsIn, runOf } from './calls.js';
 import { circlesOf, namelessIn, riskyIn } from './doubts.js';
-import { docOf, signature } from './excerpt.js';
+import { docOf, importLine, signature } from './excerpt.js';
 import { CLASS_NAME, fileOf, filesIn } from './graph.js';
 import {
   between,
@@ -295,9 +295,7 @@ export class Panel {
     if (wasOpen) return;
     const files = importersOf(n, name).filter((f) => isShown(f, this.app.root));
     const make = (f) => {
-      const at = f.src.indexOf(name);
-      const line = at < 0 ? 0 : f.src.slice(0, at).split('\n').length - 1;
-      return this.row(f, { note: f.dir, go: () => this.app.goLine(f, line) });
+      return this.row(f, { note: f.dir, go: () => this.app.goLine(f, importLine(f.src, name)) });
     };
     all.after(h('div', { class: 'importers' }, this.section(this.app.words.importedBy(name), files, make)));
   }

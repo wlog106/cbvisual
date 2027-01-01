@@ -1844,6 +1844,8 @@ test('Go: a package that is imported for what it does at the start', () =>
     {
       'go.mod': 'module m\n',
       'main.go': 'package main\n\nimport (\n\t_ "m/plugin"\n\t_ "m/quiet"\n)\n\nfunc main() {}\n',
+      'plugin/a_test.go': 'package plugin\n\nfunc init() {}\n',
+      'plugin/a_windows.go': 'package plugin\n\nfunc init() {}\n',
       'plugin/p.go': 'package plugin\n\nfunc init() { add() }\nfunc add() {}\n',
       'quiet/q.go': 'package quiet\n\nvar X = 1\n',
     },
@@ -1876,6 +1878,43 @@ test('Go: without a go.mod, the path of the project is what its own imports begi
       'api/types/t.go': 'package types\n\ntype T struct{}\n',
     },
     { 'cmd/main.go:13 T': 'api/types/t.go:3' },
+  ));
+
+test('Go: the path of a project without a go.mod may be a bare domain, and is not guessed from one folder', async () => {
+  const use = (...paths) => `package main\n\nimport (\n${paths.map((p) => `\t"${p}"\n`).join('')})\n\n`;
+  await check(
+    {
+      'cmd/main.go': `${use('perkeep.org/pkg/blob', 'perkeep.org/internal')}var a blob.Ref\nvar b internal.X\n`,
+      'pkg/blob/b.go': 'package blob\n\ntype Ref struct{}\n',
+      'internal/i.go': 'package internal\n\ntype X struct{}\n',
+    },
+    { 'cmd/main.go:8 Ref': 'pkg/blob/b.go:3', 'cmd/main.go:9 X': 'internal/i.go:3' },
+  );
+  await check(
+    {
+      'main.go': `${use('github.com/pkg/errors')}var a = errors.New("a")\n`,
+      'util.go': `${use('github.com/pkg/errors')}var b = errors.New("b")\n`,
+      'errors/e.go': 'package errors\n\nfunc New(s string) error { return nil }\n',
+    },
+    { 'main.go:7 New': null, 'util.go:7 New': null },
+  );
+});
+
+test('Go: one vendor folder for all in a go.work, and a go.mod inside it is none of ours', () =>
+  check(
+    {
+      'go.work': 'go 1.22\n\nuse ./staging/x\n',
+      'go.mod': 'module m\n',
+      'staging/x/go.mod': 'module x\n',
+      'staging/x/x.go': 'package x\n\nimport "github.com/a/b"\n\nvar X = b.B\n',
+      'vendor/github.com/a/b/go.mod': 'module github.com/a/b\n',
+      'vendor/github.com/a/b/b.go': 'package b\n\nimport "github.com/c/d"\n\nvar B = d.D\n',
+      'vendor/github.com/c/d/d.go': 'package d\n\nvar D = 1\n',
+    },
+    {
+      'staging/x/x.go:5 B': 'vendor/github.com/a/b/b.go:5',
+      'vendor/github.com/a/b/b.go:5 D': 'vendor/github.com/c/d/d.go:3',
+    },
   ));
 
 // Keep this one last: it takes the files of all tests above.

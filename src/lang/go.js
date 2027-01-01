@@ -2,7 +2,9 @@
 // Two passes. Pass 1 collects declarations per package, with type expressions kept as data.
 // Pass 2 walks function bodies with a scope chain, infers operand types and records references.
 import { parse, field, fields, child } from '../parse.js';
+import { CLASS } from '../scan.js';
 
+const FORGES = /^(github\.com|gitlab\.com|bitbucket\.org|gitee\.com|codeberg\.org)\//; // whose projects have an owner
 const NAMED = 'n',
   LIST = 'l',
   SEQ = 'q2',
@@ -57,28 +59,38 @@ class GoAnalysis {
   }
   /** The folder that an import means: in this repository, or else where a copy of it would be kept. */
   dirOf(f, im) {
+    const own = resolveImport(im.path, this.modules);
+    if (own !== null) return own;
     const home = moduleOf(f.dir, this.modules)?.dir;
-    return resolveImport(im.path, this.modules) ?? `${home ? `${home}/` : ''}vendor/${im.path}`;
+    const beside = `${home ? `${home}/` : ''}vendor/${im.path}`;
+    const isShared = this.modules.hasWork && !this.dirPkg.has(beside); // all in a go.work have one vendor folder
+    return isShared ? `vendor/${im.path}` : beside;
   }
   /**
    * Without a go.mod, as before there were modules, or with one under another name: the path before which nearly
    * everything that is imported names a folder here.
    */
   guessModule() {
-    const votes = new Map(); // github.com/docker/docker -> [folders that are here, folders that are not]
+    const votes = new Map(); // github.com/docker/docker -> [imports of what is here, of what is not, which folders]
     for (const f of this.files) {
       if (/(^|\/)vendor\//.test(f.path)) continue;
       for (const im of f.go.rawImports) {
         const parts = im.path.split('/');
         if (!parts[0].includes('.') || this.dirPkg.has(`vendor/${im.path}`)) continue;
-        for (let n = 2; n < parts.length && n < 5; n++) {
+        // github.com/pkg is somebody and not a project.
+        for (let n = FORGES.test(im.path) ? 3 : 1; n < parts.length && n < 5; n++) {
           const path = parts.slice(0, n).join('/');
-          if (!votes.has(path)) votes.set(path, [0, 0]);
-          votes.get(path)[this.dirPkg.has(parts.slice(n).join('/')) ? 0 : 1]++;
+          if (!votes.has(path)) votes.set(path, [0, 0, new Set()]);
+          const folder = parts.slice(n).join('/');
+          const isHere = this.dirPkg.has(folder);
+          votes.get(path)[isHere ? 0 : 1]++;
+          if (isHere) votes.get(path)[2].add(folder);
         }
       }
     }
-    const [best] = [...votes].filter(([, [yes, no]]) => yes > 1 && yes > 9 * no).sort((a, b) => b[1][0] - a[1][0]);
+    const [best] = [...votes]
+      .filter(([, [yes, no, folders]]) => folders.size > 1 && yes > 9 * no)
+      .sort((a, b) => b[1][0] - a[1][0]);
     return best ? [{ dir: '', path: best[0] }] : [];
   }
   readImport(f, im) {
@@ -90,7 +102,7 @@ class GoAnalysis {
     }
     if (alias !== '_') f.go.imports.set(alias, target || { external: im.path });
     // import _ "m/plugin": it is there for what its init() does.
-    else if (target?.init !== undefined) this.table.ref(f, im.node, target.init, -1);
+    else if (target?.start) this.table.ref(f, im.node, target.start.sym, -1);
     if (!target) this.table.external(f, externalName(im.path));
   }
   run() {
@@ -144,7 +156,7 @@ class GoAnalysis {
           nm = text(id);
         const sym = this.table.def(f, nm, 'func', n, id);
         n.sym = sym;
-        if (nm === 'init') pkg.init ??= sym;
+        if (nm === 'init' && f.cls !== CLASS.test && !(pkg.start && standing(pkg.start.f) >= standing(f))) pkg.start = { sym, f };
         if (nm !== '_' && nm !== 'init') this.addMember(pkg, nm, { sym, kind: 'func', type: this.funcType(n, f), file: f });
       } else if (n.t === 'method_declaration') {
         const id = field(n, 'name');
@@ -1010,7 +1022,8 @@ function builtOnLinux(f) {
 function readModules(table) {
   const out = [];
   for (const f of table.files) {
-    if (!/(^|\/)go\.mod$/.test(f.path)) continue;
+    if (f.path === 'go.work') out.hasWork = true;
+    if (!/(^|\/)go\.mod$/.test(f.path) || /(^|\/)vendor\//.test(f.path)) continue;
     const m = /^module\s+"?([^\s"]+)/m.exec(f.src);
     const go = /^go\s+1\.(\d+)/m.exec(f.src);
     if (m) out.push({ path: m[1], dir: f.dir, go: go ? Number(go[1]) : Infinity });

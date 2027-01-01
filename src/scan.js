@@ -46,13 +46,16 @@ const TEXT_EXT = new Set(
   ).split(' '),
 );
 const TEXT_NAME =
-  /^(Makefile|Dockerfile.*|CMakeLists\.txt|Kconfig|LICENSE.*|README.*|go\.mod|Justfile|Vagrantfile|\.clang-format)$/;
+  /^(Makefile|Dockerfile.*|CMakeLists\.txt|Kconfig|LICENSE.*|README.*|go\.(mod|work)|Justfile|Vagrantfile|\.clang-format)$/;
 const SKIP_NAME =
   /^(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|composer\.lock|flake\.lock)$|\.min\.(js|css)$/;
 const SKIP_DIR = new Set(['.git', 'node_modules', '__pycache__', '.venv', 'venv', 'target', 'dist', '.next', '.idea', '.cache']);
-const VENDOR = /(^|\/)(third_party|thirdparty|node_modules|_vendor|vendor\/([\w-]+\.)+[a-z]+)\//; // vendor/github.com
+const VENDOR = /(^|\/)((third|3rd)[-_]?party|node_modules|bower_components|_vendor|Godeps|Pods|vendor\/([\w-]+\.)+[a-z]+)\//; // vendor/github.com
 // A folder called `vendor` holds other people's code beside one of these, and else whatever a shop has to do with vendors.
 const MANIFEST = /(^|\/)(go\.mod|package\.json|composer\.json|Cargo\.toml|Gemfile|pyproject\.toml|setup\.py)$/;
+// What tools leave in such a folder, and the licence that somebody else's code brings along: deps/lua/COPYRIGHT
+const LEFT_THERE = /^(?:(.*)\/)?vendor\/(modules\.txt|autoload\.php|vendor\.json)$/;
+const LICENSED = /^((?:.*\/)?(?:deps|externals?|extern))\/[^/]+\/(licen[cs]e|copying|copyright)[^/]*$/i;
 // Tests are hidden at first, so real code taken for a test would vanish from the map: a folder called
 // `spec` may just as well hold a specification, and one called `testing` a library.
 const TEST_DIR =
@@ -185,10 +188,22 @@ function saysGenerated(src) {
   return false;
 }
 
-/** homes: folders that have a manifest, '' for the root. */
-export function classify(p, src, isCode, homes = new Set()) {
+/** Folders with the code of others, and those beside whose `vendor` there is a manifest, '' for the root. */
+export function homesOf(paths) {
+  const homes = new Set();
+  const borrowed = new Set();
+  for (const p of paths) {
+    if (MANIFEST.test(p)) homes.add(path.posix.dirname(p).replace(/^\.$/, ''));
+    const left = LEFT_THERE.exec(p);
+    if (left) homes.add(left[1] || '');
+    const licensed = LICENSED.exec(p);
+    if (licensed) borrowed.add(licensed[1]);
+  }
+  return { homes, borrowed: [...borrowed] };
+}
+export function classify(p, src, isCode, { homes, borrowed } = homesOf([])) {
   const vendor = /^(?:(.*?)\/)?vendor\//.exec(p);
-  const isForeign = vendor ? !vendor[1] || homes.has(vendor[1]) : false;
+  const isForeign = (vendor && homes.has(vendor[1] || '')) || borrowed.some((dir) => p.startsWith(`${dir}/`));
   // com/google/thirdparty is a name that a Java package has
   if (isForeign || (VENDOR.test(p) && !p.endsWith('.java'))) return CLASS.vendor;
   if (GENERATED_NAME.test(p) || (!PROSE.test(p) && saysGenerated(src))) return CLASS.generated;
@@ -255,7 +270,7 @@ export function scan(root, options = {}) {
   const why = (p) => (isSecretPath(p) ? SECRET : unasked(p));
   const isStray = strays(root);
   const hidden = new Set(); // for what is in them, not for their names
-  const homes = new Set(paths.filter((p) => MANIFEST.test(p)).map((p) => path.posix.dirname(p).replace(/^\.$/, '')));
+  const homes = homesOf(paths);
   for (const p of paths) {
     const base = path.posix.basename(p),
       ext = base.includes('.') ? base.split('.').pop() : '';

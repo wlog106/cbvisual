@@ -2,7 +2,7 @@
 // that says what it shows.
 import { $, h } from './dom.js';
 import { fileOf } from './graph.js';
-import { setFont } from './labels.js';
+import { clip, setFont } from './labels.js';
 import { titleOf } from './symbols.js';
 
 const SHARP = 2; // pixels of the picture for each on the screen, at least
@@ -14,7 +14,7 @@ export function pictureOf(app) {
   const { canvas, g, dpr, cam } = view;
   const scale = Math.max(SHARP, dpr);
   const width = Math.round(cam.w - app.covered);
-  const out = h('canvas', { width: width * scale, height: (Math.round(cam.h) + FOOT) * scale });
+  const out = h('canvas', { width: width * scale, height: (Math.round(cam.h) + FOOT * rowsOf(width)) * scale });
   Object.assign(view, { canvas: out, g: out.getContext('2d'), dpr: scale });
   try {
     view.draw();
@@ -29,61 +29,74 @@ export function pictureOf(app) {
 /** What it is, of which commit, and what colours and arrows stand for: the same as on the page. */
 function writeLine(app, g, width, top) {
   const { theme } = app.view;
+  const rows = rowsOf(width);
   g.globalAlpha = 1;
   g.fillStyle = theme.ground[0];
-  g.fillRect(0, top, width, FOOT);
+  g.fillRect(0, top, width, FOOT * rows);
   g.fillStyle = theme.mute;
   g.fillRect(0, top, width, 0.5);
   g.textBaseline = 'middle';
   g.textAlign = 'left';
   const y = top + FOOT / 2;
-  let right = width - 14;
-  const items = ['meaning', 'legend'].flatMap((id) => ($(id).hidden ? [] : [...$(id).querySelectorAll('li')])).reverse();
-  setFont(g, 500, 13);
-  for (const li of items) {
+  // Side by side, or what the colours mean below.
+  const left = rows > 1 ? 14 : width * 0.3;
+  const right = writeKey(app, g, left, width - 14, y + (rows - 1) * FOOT);
+  writeName(app, g, 14, rows > 1 ? width - 14 : right, y);
+}
+const rowsOf = (width) => (width < 760 ? 2 : 1);
+
+/** From right to left: first what the colours mean, then the arrows if there is room. Returns where it begins. */
+function writeKey(app, g, left, end, y) {
+  const { theme } = app.view;
+  let right = end;
+  const itemsOf = (id) => ($(id).hidden ? [] : [...$(id).querySelectorAll('li')].reverse());
+  const write = (li) => {
     const mark = li.querySelector('i');
     const isArrow = Boolean(li.closest('#meaning'));
-    const text = li.textContent;
     const size = isArrow ? 26 : 11;
-    const from = right - g.measureText(text).width - size - 6;
-    if (from < width * 0.3) break;
+    const from = right - g.measureText(li.textContent).width - size - 6;
+    if (from < left) return false;
     g.fillStyle = theme.ink;
-    g.fillText(text, from + size + 6, y);
+    g.fillText(li.textContent, from + size + 6, y);
     if (isArrow) drawArrow(g, from, y, size, mark);
     else {
       g.fillStyle = mark.style.background.includes('gradient') ? app.view.hatch() : mark.style.background;
       g.fillRect(from, y - size / 2, size, size);
     }
     right = from - 16;
-  }
+    return true;
+  };
+  setFont(g, 500, 13);
+  itemsOf('legend').every(write);
   if (!$('legend').hidden) {
-    const title = $('legend-title').textContent;
-    const from = right - g.measureText(title).width;
-    if (from > width * 0.3) {
-      g.fillStyle = theme.mute;
-      g.fillText(title, from, y);
-      right = from - 16;
-    }
+    const title = clip(g, $('legend-title').textContent, right - left);
+    g.fillStyle = theme.mute;
+    right -= g.measureText(title).width;
+    g.fillText(title, right, y);
+    right -= 16;
   }
-  const { commit } = app.graph.model;
+  itemsOf('meaning').every(write);
+  return right;
+}
+function writeName(app, g, left, right, y) {
+  const { theme } = app.view;
+  const { commit, name } = app.graph.model;
   const place = app.pair ? null : app.view.selected || app.place;
   const nameOf = (n) => (n.path ?? fileOf(n).path) + (n.type === 'sym' ? `: ${titleOf(n)}` : '');
   const about = app.pair
-    ? [app.pair.from, app.pair.to].map((n) => (n === app.root ? app.graph.model.name : nameOf(n))).join(' → ')
+    ? [app.pair.from, app.pair.to].map((n) => (n === app.root ? name : nameOf(n))).join(' → ')
     : place && place !== app.root && nameOf(place);
-  const parts = [about, commit].filter(Boolean).join(' · ');
-  g.save();
-  g.beginPath();
-  g.rect(0, top, right, FOOT);
-  g.clip();
   setFont(g, 700, 15);
   g.fillStyle = theme.ink;
-  g.fillText(app.graph.model.name, 14, y);
-  const after = 14 + g.measureText(app.graph.model.name).width + 10;
+  const title = clip(g, name, right - left);
+  g.fillText(title, left, y);
+  const after = left + g.measureText(title).width + 10;
   setFont(g, 500, 13);
   g.fillStyle = theme.mute;
-  g.fillText(parts, after, y);
-  g.restore();
+  // The commit goes before the path does.
+  const all = [about, commit].filter(Boolean);
+  while (all.length > 1 && g.measureText(all.join(' · ')).width > right - after) all.pop();
+  g.fillText(clip(g, all.join(' · '), right - after), after, y);
 }
 function drawArrow(g, x, y, size, mark) {
   g.strokeStyle = g.fillStyle = mark.style.color;

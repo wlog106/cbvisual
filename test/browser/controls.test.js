@@ -277,6 +277,36 @@ test('p saves what is on the map as a picture, with a line that says what it is,
     assert.deepEqual(await state(), before);
   }));
 
+test('on a narrow window the picture says what the colours mean in a line of its own', () =>
+  open({ size: 'phone', hasTouch: true }, async (page) => {
+    await page.evaluate(() => cbv.setColour('age'));
+    await page.settle();
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.evaluate(() => document.getElementById('picture').click()),
+    ]);
+    const height = fs.readFileSync(await file.path()).readUInt32BE(20);
+    const [h, scale] = await page.evaluate(() => [Math.round(cbv.view.cam.h), Math.max(2, cbv.view.dpr)]);
+    assert.equal(height, (h + 80) * scale);
+  }));
+
+test('the whole map stays whole when a kind of file is switched on, also among neighbours', () =>
+  open({}, async (page) => {
+    const isWhole = () =>
+      page.evaluate(() => {
+        const { cam } = cbv.view;
+        return cam.get().every((v, i) => Math.abs(v - cam.fit(cbv.root)[i]) < 1e-6 * Math.max(1, Math.abs(v)));
+      });
+    for (const only of [false, true]) {
+      if (only) await page.evaluate(() => cbv.isolate(cbv.nodeAt('src/scan.js')));
+      await page.evaluate(() => cbv.view.cam.set(cbv.view.cam.fit(cbv.root)));
+      const before = await page.evaluate(() => cbv.root.count);
+      await page.evaluate(() => cbv.setClass(1, !cbv.shown[1]));
+      assert.notEqual(await page.evaluate(() => cbv.root.count), before);
+      assert.ok(await isWhole(), only ? 'among neighbours' : 'the whole repository');
+    }
+  }));
+
 test('the overview names folders in a circle and, when asked, what nothing names', () =>
   open({}, async (page) => {
     const ask = page.getByText('Find functions that nothing names');

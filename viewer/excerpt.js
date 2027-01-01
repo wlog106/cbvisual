@@ -9,6 +9,15 @@ const MAX_LINES = 14;
 const MAX_TAGGED = 80; // lines of a comment in C#, whose first part is what is wanted
 const MAX_WIDTH = 300; // a bundled file may hold a megabyte in one line
 
+/** The line where a file imports a package, or the first that names it. */
+export function importLine(src, name) {
+  const plain = name.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+  const whole = new RegExp(`(^|[^\\w])${plain}([^\\w]|$)`);
+  const isImport = new RegExp(`\\b(import|from|require|include|use|using|extern)\\b|["'<]${plain}`);
+  const lines = src.split('\n');
+  const at = lines.findIndex((l) => whole.test(l) && isImport.test(l) && !/^\s*(\/\/|#(?!\s*include)|\*)/.test(l));
+  return Math.max(0, at < 0 ? lines.findIndex((l) => whole.test(l)) : at);
+}
 export function signature(s) {
   const lines = s.file.src.split('\n');
   // A class in C# is long, and what is in it is listed anyway: its first line says what it is.

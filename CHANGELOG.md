@@ -11,7 +11,7 @@ What one notices when using it. Every commit says more.
 - The panel says **how far a change reaches**: how many depend on a thing through others.
 - A function that goes on in the next column says at which line; Page Down reads on there.
 - A path has an address of its own, to send to somebody.
-- **Third-party code** (`vendor` and the like) is a kind of its own, and off at first. Go's imports lead there.
+- **Third-party code** (`vendor`, `third_party`, `deps` with licences of their own, and the like) is a kind of its own, and off at first. Go's imports lead there.
 - Go projects without a `go.mod` get the arrows between their packages, and very large ones are read in two thirds of the time.
 - **Worth a look**: folders that use each other, and functions whose name stands nowhere else, and
   files that change often while many others use them.
