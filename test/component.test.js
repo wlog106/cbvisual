@@ -50,7 +50,7 @@ test('the code of a component is as long as the component, whatever stands in it
       assert.equal(code.length, src.length, JSON.stringify(src));
       // Every letter is where it was, or it is a blank, a mark around an expression, or a name that is not the script's.
       for (let at = 0; at < src.length; at++)
-        assert.ok(code[at] === src[at] || /[\s;()_]/.test(code[at]), `${JSON.stringify(src)} at ${at}: ${code[at]}`);
+        assert.ok(code[at] === src[at] || /[\s;(){}_]/.test(code[at]), `${JSON.stringify(src)} at ${at}: ${code[at]}`);
       assert.equal(code.split('\n').length, src.split('\n').length, 'lines stay');
     }
   }

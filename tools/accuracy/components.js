@@ -133,8 +133,9 @@ function asPattern(e) {
 }
 
 function inVue(src, see) {
+  let hasSetup = false;
   const expr = (e, known) => {
-    if (!e || e.isStatic || !e.loc) return;
+    if (!hasSetup || !e || e.isStatic || !e.loc) return; // else names are those of the component, and not the script's
     const from = e.loc.start.offset;
     if (e.ast === null || e.ast === undefined) {
       if (/^[\w$]+$/.test(e.content) && !/^\d/.test(e.content) && !known.has(e.content)) see(e.content, from);
@@ -167,6 +168,7 @@ function inVue(src, see) {
     n.children.forEach((c) => visit(c, below));
   };
   const root = parseVue(src, { prefixIdentifiers: true, expressionPlugins: ['typescript'], parseMode: 'sfc', onError: () => {} });
+  hasSetup = root.children.some((b) => b.tag === 'script' && b.props.some((p) => p.name === 'setup'));
   for (const block of root.children)
     if (block.tag === 'template') {
       const inner = parseVue(

@@ -40,6 +40,14 @@ export class Table {
     this.byPath = new Map(files.map((f) => [f.path, f]));
   }
 
+  /** A link: what lies at `to`, a file or a folder, can also be reached at `name`. */
+  alsoAt(name, to) {
+    if (to === null) return;
+    for (const f of this.files)
+      if ((f.path === to || f.path.startsWith(`${to}/`)) && !this.byPath.has(name + f.path.slice(to.length)))
+        this.byPath.set(name + f.path.slice(to.length), f);
+  }
+
   /** Run fn on a file. One absurd file must not cost the whole map: it is then shown as plain text. */
   guard(file, fn) {
     try {

@@ -1,4 +1,5 @@
 // What a name in an import stands for after the tsconfig.json or jsconfig.json around the file.
+import { builtinModules } from 'node:module';
 import path from 'node:path';
 
 const CONFIG = /(^|\/)[jt]sconfig[\w.-]*\.json$/;
@@ -17,61 +18,89 @@ export function looseJson(src) {
   }
 }
 
+const isText = (v) => typeof v === 'string';
+/** Modules that come with Node. A folder `events` in the project does not replace them. */
+const BUILTIN = new Set(builtinModules);
+
 export class TsConfigs {
   constructor(manifests) {
     this.files = new Map(); // path -> what is written there
-    this.byDir = new Map(); // folder -> its settings, tsconfig.json before tsconfig.app.json
-    const all = manifests.filter((f) => CONFIG.test(f.path)).sort((a, b) => FIRST.test(b.path) - FIRST.test(a.path) || (a.path < b.path ? -1 : 1)); // prettier-ignore
-    for (const f of all) this.files.set(f.path, { dir: f.dir, json: looseJson(f.src) });
-    for (const f of all) {
-      const found = this.read(f.path);
-      if (found.base === null && !found.paths.length) continue;
-      if (!this.byDir.has(f.dir)) this.byDir.set(f.dir, []);
-      this.byDir.get(f.dir).push(found);
+    this.byDir = new Map(); // folder -> its settings
+    this.memo = new Map();
+    for (const f of manifests) if (CONFIG.test(f.path)) this.files.set(f.path, { dir: f.dir, json: looseJson(f.src) });
+    for (const [at, { dir, json }] of this.files) {
+      const { url, paths } = this.read(at);
+      if (!url && !paths) continue;
+      const place = (way, from) => (HERE.test(way) ? join(dir, way.replace(HERE, '.')) : join(from, way));
+      const base = url && place(url.way, url.dir);
+      const names = (paths?.list || []).map(([name, targets]) => {
+        const [head, tail] = name.split('*');
+        return { name, head, tail, targets: targets.map((way) => place(way, base ?? paths.dir)) };
+      });
+      const covers = Array.isArray(json.include || json.files)
+        ? [json.include, json.files].flat().filter(isText).map((way) => join(dir, way.split('*')[0])) // prettier-ignore
+        : [dir];
+      if (!this.byDir.has(dir)) this.byDir.set(dir, []);
+      this.byDir.get(dir).push({ isFirst: FIRST.test(at), base, names, covers });
     }
   }
-  /** Settings of one file over those that it extends: { base: folder or null, paths: [pattern, folder, targets][] } */
+  /** Settings of one file over those that it extends, each with the folder of the file that says it. */
   read(at, seen = new Set()) {
-    const none = { base: null, paths: [] };
     const file = this.files.get(at);
-    if (!file?.json || seen.has(at)) return none;
+    if (!file?.json || seen.has(at)) return {};
     seen.add(at);
     const { dir, json } = file;
-    const isText = (v) => typeof v === 'string';
-    let found = none;
+    let found = {};
     for (const from of [json.extends].flat()) {
       if (!isText(from) || from[0] !== '.') continue; // from a package, which is not here
       const to = join(dir, from);
       const next = this.read(this.files.has(to) ? to : `${to}.json`, seen);
-      found = { base: next.base ?? found.base, paths: next.paths.length ? next.paths : found.paths };
+      found = { url: next.url || found.url, paths: next.paths || found.paths };
     }
     const { baseUrl, paths } = json.compilerOptions || {};
-    const here = (way) => join(dir, way.replace(HERE, '.'));
-    const base = isText(baseUrl) ? here(baseUrl) : found.base;
-    if (!paths || typeof paths !== 'object') return { base, paths: found.paths };
-    const all = Object.entries(paths)
+    const url = isText(baseUrl) ? { way: baseUrl, dir } : found.url;
+    if (!paths || typeof paths !== 'object') return { url, paths: found.paths };
+    const list = Object.entries(paths)
       .filter(([, to]) => Array.isArray(to))
-      .map(([name, to]) => [name, base ?? dir, to.filter(isText).map((way) => way.replace(HERE, '.'))]);
-    // The more that a pattern says, the earlier its turn.
-    return { base, paths: all.sort((a, b) => b[0].split('*')[0].length - a[0].split('*')[0].length) };
+      .map(([name, to]) => [name, to.filter(isText)]);
+    // The more that a pattern says, the earlier its turn. One without a star says it all.
+    const weight = ([name]) => (name.includes('*') ? name.indexOf('*') : Infinity);
+    return { url, paths: { dir, list: list.sort((a, b) => (weight(a) === weight(b) ? 0 : weight(b) - weight(a))) } };
   }
-  /** @param {(path: string) => object|null} open gives the file at a path without its ending */
-  locate(f, spec, open) {
-    for (let dir = f.dir; ; dir = above(dir)) {
-      for (const { base, paths } of this.byDir.get(dir) || []) {
-        for (const [name, from, targets] of paths) {
-          const [head, tail] = name.split('*');
-          if (tail === undefined ? spec !== name : !spec.startsWith(head) || !spec.endsWith(tail)) continue;
-          const star = tail === undefined ? '' : spec.slice(head.length, spec.length - tail.length);
-          for (const to of targets) {
-            const file = open(join(from, to.replace('*', star)));
-            if (file) return file;
-          }
-        }
-        const file = base !== null && open(join(base, spec));
+  /** What a name stands for after the settings of one file. */
+  after({ base, names }, spec, open) {
+    for (const { name, head, tail, targets } of names) {
+      if (tail === undefined ? spec !== name : !spec.startsWith(head) || !spec.endsWith(tail)) continue;
+      const star = tail === undefined ? '' : spec.slice(head.length, spec.length - tail.length);
+      for (const to of targets) {
+        const file = open(join(to.replace('*', star)));
         if (file) return file;
       }
-      if (!dir) return null;
+    }
+    if (!isText(base) || BUILTIN.has(spec) || spec.startsWith('node:')) return null;
+    return open(join(base, spec)) || null;
+  }
+  /**
+   * @param {(path: string) => object|null} open gives the file at a path without its ending
+   * @returns {object|null|undefined} undefined if no settings speak of it, null if they do not agree
+   */
+  locate(f, spec, open) {
+    for (let dir = f.dir; ; dir = above(dir)) {
+      const all = this.byDir.get(dir) || [];
+      const key = `${dir} ${spec}`;
+      if (!this.memo.has(key))
+        this.memo.set(key, all.map((c) => ({ ...c, file: this.after(c, spec, open) })).filter((c) => c.file)); // prettier-ignore
+      let found = this.memo.get(key);
+      // tsconfig.json, or else those beside it, such as tsconfig.app.json, for the files that each is for.
+      if (found.some((c) => c.isFirst)) found = found.filter((c) => c.isFirst);
+      if (found.length > 1) {
+        const own = found.filter((c) =>
+          c.covers.some((to) => f.path === to || f.path.startsWith(to && !to.endsWith('/') ? `${to}/` : to)),
+        );
+        found = own.length ? own : found;
+      }
+      if (found.length) return found.every((c) => c.file === found[0].file) ? found[0].file : null;
+      if (!dir) return undefined;
     }
   }
 }

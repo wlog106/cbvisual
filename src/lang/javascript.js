@@ -26,7 +26,10 @@ class JavascriptWalk {
     if (this.isScript) this.commentImports();
     each(root, (n) => this.top(n));
     if (this.x.f.dflt && this.x.f.top.has(this.x.f.dflt)) this.x.f.top.set('default', this.x.f.top.get(this.x.f.dflt));
-    for (const [a, n] of this.x.f.alias || []) if (this.x.f.top.has(n)) this.x.f.top.set(a, this.x.f.top.get(n));
+    const { top, bind, alias } = this.x.f;
+    for (const [as, name] of alias || [])
+      if (top.has(name)) top.set(as, top.get(name));
+      else if (bind.has(name) && !bind.has(as)) bind.set(as, { ...bind.get(name), node: null }); // import { a }; export { a as b }
   }
 
   /** A written type, in the form of World.typeOf. OTHER: something known not to be a class of ours. */
@@ -531,8 +534,10 @@ class JavascriptWalk {
         for (const [k, id] of outside) this.x.f.top.set(k, id);
         return undefined;
       }
-      case 'ambient_declaration':
       case 'statement_block':
+        if (n.p.t === 'program') return this.body(n); // { const own = 1; }
+      // falls through
+      case 'ambient_declaration':
       case 'ERROR':
         return each(n, (c) => this.top(c));
       case 'lexical_declaration':

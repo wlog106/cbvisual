@@ -51,6 +51,9 @@ export function riskyIn(graph, root) {
 const STARTS = /^(main|init|_?_\w+__|_repr_\w+_|(test|benchmark|example|fuzz)(?![a-z]).*)$/i;
 // Java's and C#'s own machinery looks for these by name.
 const AWAITED = /^((read|write)Object|readResolve|writeReplace|MoveNext|Deconstruct|GetEnumerator|GetAwaiter|Dispose)$/;
+// Vue calls these of a component.
+const HOOK =
+  /^(before(Create|Mount|Update|Unmount|Destroy|RouteEnter|RouteUpdate|RouteLeave)|created|mounted|updated|unmounted|destroyed|activated|deactivated|errorCaptured|renderTracked|renderTriggered|serverPrefetch|data|setup)$/;
 const PLAIN = /^[\p{L}_$][\p{L}\p{N}_$]*$/u; // not `operator==`, `~Table` or "a-b"
 // this[n.type](n), or const walk = this[n.type]; walk(n): which method that is stands nowhere
 const BY_NAME =
@@ -76,6 +79,7 @@ export function namelessIn(graph, root) {
       !s.bases.length &&
       !STARTS.test(s.name) &&
       !AWAITED.test(s.name) &&
+      !(HOOK.test(s.name) && /\.(vue|[jt]sx?)$/.test(file.path)) &&
       PLAIN.test(s.name) &&
       !isMarked(s) &&
       !isAsked(s)

@@ -123,7 +123,7 @@ export class Places {
       return null;
     }
     const said = this.tsConfigs.locate(f, spec, tryAll);
-    if (said) return said;
+    if (said !== undefined) return said;
     if (spec[0] === '#') return this.privateImport(spec, (dir, to) => tryAll(join(dir, to)));
     if (/^\$lib(\/|$)/.test(spec)) {
       // SvelteKit's own name for src/lib; the settings that say so are only made when it is built.
@@ -193,7 +193,10 @@ export class Places {
     const lead = /^(\$\(.*\)|\$\{.*?\}|\$\w+)\//s.exec(way)?.[0] || '';
     const rest = way.slice(lead.length);
     if (/[$`*]/.test(rest) || !rest) return null;
-    const beside = !/show-toplevel/.test(lead) && P.get(join(f.dir, rest));
+    // What lies at home or belongs to Homebrew is not ours, but for the .aliases of somebody's dotfiles.
+    if (/^(~|\$\{?HOME\b|\$\(brew )/.test(way))
+      return (/^(~|\$\{?HOME\}?)\/\.\w/.test(way) && P.get(way.replace(/^[^/]*\//, ''))) || null;
+    const beside = P.get(/show-toplevel/.test(lead) ? join(rest) : join(f.dir, rest));
     if (beside) return beside;
     const want = rest.replace(/^(\.\.?\/)+/, '');
     const all = (

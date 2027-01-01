@@ -11,7 +11,7 @@ import { walkPython } from './python.js';
 import { walkJavascript } from './javascript.js';
 import { walkRust } from './rust.js';
 import { walkJava } from './java.js';
-import { walkBash } from './bash.js';
+import { parseShell, walkBash } from './bash.js';
 
 const WALK = {
   __proto__: null,
@@ -76,9 +76,10 @@ export function analyseGeneric(table) {
     const family = FAMILY[f.lang];
     table.guard(f, () => {
       if (family === 'c') WALK[family](parseC(f, world, ctx), ctx);
+      else if (family === 'sh') WALK[family](parseShell(f), ctx);
       else {
         if (isComponent(f)) ctx.code = codeOf(f);
-        WALK[family](parse(f.lang, ctx.code), ctx);
+        WALK[family](parse(f.dialect || f.lang, ctx.code), ctx);
       }
       for (const [s, written, name] of f.aliases || []) ctx.want({ s, e: s + written.length }, undefined, name);
     });

@@ -59,7 +59,8 @@ const VENDOR = /(^|\/)((third|3rd)[-_]?party|node_modules|bower_components|_vend
 const MANIFEST = /(^|\/)(go\.mod|package\.json|composer\.json|Cargo\.toml|Gemfile|pyproject\.toml|setup\.py)$/;
 // What tools leave in such a folder, and the licence that somebody else's code brings along: deps/lua/COPYRIGHT
 const LEFT_THERE = /^(?:(.*)\/)?vendor\/(modules\.txt|autoload\.php|vendor\.json)$/;
-const LICENSED = /^((?:.*\/)?(?:deps|externals?|extern|vendor))\/[^/]+\/([\w.]*-)?(licen[cs]e|copying|copyright)[^/]*$/i;
+const LICENSED =
+  /^((?:.*\/)?(?:deps|externals?|extern|vendor))\/[^/]+\/([\w.]*-)?(licen[cs]e|copying|copyright)([-_.](?!([cm]?[jt]sx?|vue|svelte|py|go|rs|java|cs|php|c|cc|cpp|h|hpp|sh|css)$)[\w+]+)*$/i;
 // Tests are hidden at first, so real code taken for a test would vanish from the map: a folder called
 // `spec` may just as well hold a specification, and one called `testing` a library.
 const TEST_DIR =
@@ -184,7 +185,6 @@ const TOOLING = new RegExp(
   [
     '(^|/)\\.[^/]+/',
     '(^|/)docs?/(.*/)?conf\\.py$',
-    '^docs?/', // examples and themes of the manual
     '(^|/)\\.[\\w.-]+\\.[cm]?[jt]s$',
     // In a src/ they belong to the program: src/release.config.ts
     '^(?!(.*/)?src/)(.*/)?[\\w-]+\\.config(\\.[\\w-]+)?\\.[cm]?[jt]s$',
@@ -279,11 +279,33 @@ function langOfScript(file) {
   return RUNS[name?.replace(/[\d.]+$/, '')] || null;
 }
 
+/** Where in the project a link leads, or null. */
+function whereTo(root, p) {
+  try {
+    const to = path
+      .relative(fs.realpathSync(root), fs.realpathSync(path.join(root, p)))
+      .split(path.sep)
+      .join('/');
+    return to.startsWith('..') ? null : to;
+  } catch {
+    return null; // to nowhere
+  }
+}
+
+/** Code in docs/ is examples and themes of the manual, unless it is most of what there is: a page on GitHub. */
+function manualAside(files) {
+  const all = files.filter((f) => f.lang && f.cls === CLASS.code);
+  const manual = all.filter((f) => /^docs?\//i.test(f.path));
+  const size = (list) => list.reduce((sum, f) => sum + f.src.length, 0);
+  if (size(manual) * 2 < size(all)) for (const f of manual) f.cls = CLASS.docs;
+}
+
 /** @param {{ untracked?: boolean, include?: string[], exclude?: string[] }} options patterns as in .gitignore */
 export function scan(root, options = {}) {
   const files = [],
     skipped = [],
-    aside = []; // not on the map, but they say what an import means
+    aside = [], // not on the map, but they say what an import means
+    links = new Map(); // path -> what it is another name for
   const paths = [...new Set(listFiles(root, { untracked: options.untracked, left: skipped }))].sort();
   const unasked = unwanted(root, options);
   const why = (p) => (isSecretPath(p) ? SECRET : unasked(p));
@@ -320,6 +342,7 @@ export function scan(root, options = {}) {
     } catch {
       continue;
     }
+    if (st.isSymbolicLink()) links.set(p, whereTo(root, p));
     if (!st.isFile()) continue; // links lead to what is read anyway, pipes to nowhere
     const isText = TEXT_EXT.has(ext) || TEXT_NAME.test(base);
     if (!lang && !isText) lang = langOfScript(path.join(root, p));
@@ -366,9 +389,10 @@ export function scan(root, options = {}) {
   const cppDirs = new Set(files.filter((f) => f.lang === 'cpp').map((f) => f.dir));
   const isCpp = (f) => cppDirs.has(f.dir) || CPP_ONLY.test(f.src.replace(COMMENT, ''));
   for (const f of files) if (f.lang === 'c' && f.path.endsWith('.h') && isCpp(f)) f.lang = 'cpp';
+  manualAside(files);
   // Python packages, also those whose __init__.py is empty: they decide what `import json` means.
   const packages = new Set();
   for (const p of [...files.map((f) => f.path), ...skipped.map((s) => s[0])])
     if (/(^|\/)__init__\.pyi?$/.test(p)) packages.add(path.posix.dirname(p).replace(/^\.$/, ''));
-  return { files, skipped, packages, aside, isHidden: (p) => hidden.has(p) || why(p) !== '' };
+  return { files, skipped, packages, aside, links, isHidden: (p) => hidden.has(p) || why(p) !== '' };
 }

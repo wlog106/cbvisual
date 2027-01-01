@@ -180,7 +180,8 @@ function markdown(src) {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/<h([1-6])\b[\s\S]*?<\/h\1>/gi, '\n\n')
     .replace(/<\/p>/gi, '$&\n\n')
-    .replace(/```[\s\S]*?(```|$)/g, '');
+    .replace(/```[\s\S]*?(```|$)/g, '')
+    .replace(/^:::.*$/gm, '\n'); // ::: tip
   for (const p of text.split(/\n\s*\n/)) {
     const words = plain(p)
       .replace(/^#{1,6}[^\n]*\n?/gm, '')
@@ -193,7 +194,14 @@ function markdown(src) {
       .trim();
     if (/^[\p{Script=Latin}\P{L}]+$/u.test(words) && !/(^|\s)(?!(and|by)\b)\p{Ll}{2,}/u.test(words)) continue; // names of authors
     if (ALPHABETS.filter((a) => a.test(words)).length > 2) continue; // names of languages: Deutsch 中文 Русский
-    if (words.length < 20 || /^[|>\-=[+\d]|:$/.test(words) || PLEA.test(words) || LEGAL.test(words)) continue;
+    if (
+      words.length < 20 ||
+      /^[|>$\-=[+\d]/.test(words) ||
+      sentence(words).endsWith(':') ||
+      PLEA.test(words) ||
+      LEGAL.test(words)
+    )
+      continue;
     return sentence(words);
   }
   return '';

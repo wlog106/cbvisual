@@ -63,7 +63,7 @@ test('files are put in the right class', () => {
     'web/__tests__/ducks/_generated.ts': CLASS.test,
     'axum-extra/test_files/index.js': CLASS.test,
     'web/tsdown.config.ts': CLASS.docs,
-    'docs/examples/array.cpp': CLASS.docs,
+    'docs/examples/array.cpp': CLASS.code, // as long as nothing else is known, see below
     'docs/tests/a.py': CLASS.test,
     'src/docs/render.ts': CLASS.code,
     'single_include/nlohmann/json.hpp': CLASS.generated,
@@ -92,6 +92,9 @@ test('files are put in the right class', () => {
   };
   for (const [p, cls] of Object.entries(cases)) assert.equal(classify(p, 'x', true), cls, p);
   assert.equal(classify('web/vendor/jq.js', 'x', true, homesOf(['web/package.json'])), CLASS.vendor, 'beside a package.json');
+  const own = homesOf(['src/app/vendor/onboarding/license-upload.tsx', 'lib/vendor/fast/LICENSE-MIT.txt']);
+  assert.equal(classify('src/app/vendor/list.tsx', 'x', true, own), CLASS.code, 'code about licences is no licence');
+  assert.equal(classify('lib/vendor/fast/a.c', 'x', true, own), CLASS.vendor);
   const redis = homesOf(['src/server.c', 'deps/lua/COPYRIGHT', 'deps/Makefile', 'x/vendor/autoload.php', 'src/external/api.go']);
   for (const p of ['deps/lua/src/a.c', 'deps/linenoise/b.c', 'x/vendor/y/z.php'])
     assert.equal(classify(p, 'x', true, redis), CLASS.vendor, p);
@@ -180,6 +183,9 @@ test('odd files do not stop the scan', () =>
 
 test('summaries are what the author wrote about the thing, and nothing else', () => {
   const about = (name, src, lang = null) => summarise({ path: name, src, lang });
+  const colon = 'Stores may use each other. Mind the following:';
+  assert.equal(about('a.md', `# Stores\n\n${colon}\n\n- this is the first thing to know\n`), 'Stores may use each other.');
+  assert.equal(about('b.md', '::: tip\nRead this page before the others.\n:::\n'), 'Read this page before the others.');
   assert.equal(about('env.d.ts', '/// <reference types="vite/client" />\ndeclare const a: string;\n', 'typescript'), '');
   const readme = [
     '<p align="center"><img src="x.png"></p>',
@@ -694,4 +700,11 @@ test('a file full of keys is through soon, and every one has its line', () => {
   assert.deepEqual([lines.length, lines[0], lines[1], lines.at(-1)], [20_000, 2, 4, 40_000]);
   const block = ['-----BEGIN RSA PRIVATE', 'KEY-----\n', 'MIIEpAIBAAKCAQEA'.repeat(8), '\n'].join(' ').replace(' \n', '\n');
   if (linesWithKeys(block).length) assert.equal(linesWithKeys(`${block}\n${block}`).length, 2);
+});
+
+test('docs/ is the manual, unless it is the program', async () => {
+  const classes = (files) => withProject(files, (dir) => scan(dir).files.map((f) => `${f.path} ${f.cls}`));
+  const big = 'let a = 1;\n'.repeat(50);
+  assert.deepEqual(await classes({ 'docs/theme.js': 'let a = 1;\n', 'src/a.js': big }), ['docs/theme.js 3', 'src/a.js 0']);
+  assert.deepEqual(await classes({ 'docs/app.js': big, 'build.js': 'let a = 1;\n' }), ['build.js 0', 'docs/app.js 0']);
 });

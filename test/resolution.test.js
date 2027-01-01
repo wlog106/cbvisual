@@ -1056,6 +1056,179 @@ export class Mail extends Base {
     { 'a.ts:4 write': 'base.ts:1', 'a.ts:5 write': 'base.ts:2' },
   ));
 
+test('components: comments, other blocks and v-pre are no code', () =>
+  check(
+    {
+      'use.ts': 'export function one() {}\nexport function two() {}\n',
+      'A.svelte': text`
+<!-- @component <script>import { two } from './use'; two();</script> -->
+<script lang="ts">import { one } from './use';</script>
+<svelte:head><script>one()</script></svelte:head>
+<p>{one()}</p>
+`,
+      'B.vue': text`
+<!-- The <script> below is short. -->
+<docs><A :a="one()">{{ one() }}</A></docs>
+<template>
+  <p v-pre :a="one()">{{ one() }}</p>
+  <p @click="const two = 1; two">{{ two() }}</p>
+</template>
+<script setup>
+import { one, two } from './use'
+import A from './A.svelte'
+</script>
+`,
+    },
+    {
+      'A.svelte:1 two': null,
+      'A.svelte:2 one': 'use.ts:1',
+      'A.svelte:3 one': null,
+      'A.svelte:4 one': 'use.ts:1',
+      'B.vue:2 one': null,
+      'B.vue:2 A': null,
+      'B.vue:4 one': null,
+      'B.vue:5 two': 'use.ts:2',
+      'B.vue:8 two': 'use.ts:2',
+    },
+  ));
+
+test('vue: without setup a template does not see what the script imports', () =>
+  check(
+    {
+      'api.ts': 'export function save() {}\n',
+      'Card.vue': '<template><p/></template>\n',
+      'A.vue': text`
+<template><Card @click="save">{{ save }}</Card></template>
+<script>
+import { save } from './api'
+import Card from './Card.vue'
+export default { components: { Card }, methods: { save() { save() } } }
+</script>
+`,
+    },
+    { 'A.vue:1 save': null, 'A.vue:1 Card': 'Card.vue', 'A.vue:5 save': 'api.ts:1' },
+  ));
+
+test('vue: a script in TSX', () =>
+  check(
+    {
+      'use.ts': 'export function one() {}\n',
+      'A.vue': text`
+<script lang="tsx">
+import { one } from './use'
+export const X = () => <div>it's {one()}</div>
+</script>
+`,
+    },
+    { 'A.vue:3 one': 'use.ts:1' },
+  ));
+
+test('svelte: names that the markup gives, however they are written', () =>
+  check(
+    {
+      'use.ts': 'export const wide = 1;\nexport const row = 2;\nexport function two() {}\n',
+      'A.svelte': text`
+<script lang="ts">import { wide, row, two } from './use';</script>
+{#snippet cell({ w: wide, r: row = two() }: { w: number }, n = row)}{wide}{row}{/snippet}
+{#each { length: 8 }, row}{row}{/each}
+{#if x}{@const { a = 1, row } = two(wide)}{row}{/if}
+{#each two() as Item[] as { id: wide }, i (wide + row)}{wide}{/each}{wide}
+<Comp let:item={{ row, x: wide }}>{row}{wide}</Comp>{row}
+<p>{/['"}]/.test(a) ? two() : 1}{row}</p>
+`,
+    },
+    {
+      'A.svelte:2 two': 'use.ts:3',
+      'A.svelte:2 wide': null,
+      'A.svelte:3 row': null,
+      'A.svelte:4 row': null,
+      'A.svelte:4 two': 'use.ts:3',
+      'A.svelte:4 wide': 'use.ts:1',
+      'A.svelte:5 two': 'use.ts:3',
+      'A.svelte:5 row': 'use.ts:2',
+      'A.svelte:5 wide': 'use.ts:1',
+      'A.svelte:6 row': 'use.ts:2',
+      'A.svelte:6 wide': null,
+      'A.svelte:7 two': 'use.ts:3',
+      'A.svelte:7 row': 'use.ts:2',
+    },
+  ));
+
+test('js: an import that is passed on under another name', () =>
+  check(
+    {
+      'b.js': 'export function real() {}\n',
+      'i.js': "import { real } from './b.js';\nexport { real, real as other };\n",
+      'm.js': "import { real, other } from './i.js';\nreal();\nother();\n",
+    },
+    { 'm.js:2 real': 'b.js:1', 'm.js:3 other': 'b.js:1' },
+  ));
+
+test('ts: tsconfig.json as TypeScript reads it', () =>
+  check(
+    {
+      'tsconfig.base.json': '{ "compilerOptions": { "paths": { "@/*": ["src/*"] } } }',
+      'app/tsconfig.json': '{ "extends": "../tsconfig.base.json", "compilerOptions": { "baseUrl": "." } }',
+      'app/src/a.ts': 'export function a() {}\n',
+      'src/a.ts': 'export function a() {}\n',
+      'app/src/m.ts': "import { a } from '@/a';\na();\n",
+      // Modules of Node are not replaced.
+      'lib/tsconfig.json': '{ "compilerOptions": { "baseUrl": "src" } }',
+      'lib/src/events.ts': 'export function once() {}\n',
+      'lib/src/own.ts': 'export function own() {}\n',
+      'lib/src/m.ts': "import { once } from 'events';\nimport { own } from 'own';\nonce();\nown();\n",
+      // Two beside each other, each for its own files.
+      'two/tsconfig.json': '{ "files": [], "references": [] }',
+      'two/tsconfig.app.json': '{ "compilerOptions": { "paths": { "~/*": ["./web/*"] } }, "include": ["web"] }',
+      'two/tsconfig.node.json': '{ "compilerOptions": { "paths": { "~/*": ["./node/*"] } }, "include": ["node"] }',
+      'two/web/a.ts': 'export function a() {}\n',
+      'two/node/a.ts': 'export function a() {}\n',
+      'two/web/m.ts': "import { a } from '~/a';\na();\n",
+      'two/node/m.ts': "import { a } from '~/a';\na();\n",
+      'two/m.ts': "import { a } from '~/a';\na();\n",
+    },
+    {
+      'app/src/m.ts:2 a': 'app/src/a.ts:1',
+      'lib/src/m.ts:3 once': null,
+      'lib/src/m.ts:4 own': 'lib/src/own.ts:1',
+      'two/web/m.ts:2 a': 'two/web/a.ts:1',
+      'two/node/m.ts:2 a': 'two/node/a.ts:1',
+      'two/m.ts:2 a': null,
+    },
+  ));
+
+/* eslint-disable no-template-curly-in-string -- that is how zsh writes it */
+test('sh: functions of zsh have their boxes', () =>
+  check(
+    {
+      'a.zsh': [
+        'function copy() {',
+        '  if (( ${+commands[xclip]} )); then paste ${(f)x} ${${y}%z}; fi',
+        '}',
+        'paste() { print -r -- ${(j: :)@} }',
+        'function short { copy }',
+        'strange() {',
+        '  for f ( *.zsh(N) ) { copy "$f" }',
+        '}',
+        'strange; short',
+      ].join('\n'),
+    },
+    { 'a.zsh:2 paste': 'a.zsh:4', 'a.zsh:5 copy': 'a.zsh:1', 'a.zsh:9 strange': 'a.zsh:6', 'a.zsh:9 short': 'a.zsh:5' },
+  ));
+
+/* eslint-enable no-template-curly-in-string */
+test('sh: the top of the repository, and what is not in it', () =>
+  check(
+    {
+      'env.sh': 'top() { :; }\n',
+      'a/env.sh': 'near() { :; }\n',
+      '.aliases': '#!/bin/sh\nshort() { :; }\n',
+      'a/main.sh': 'source "$(git rev-parse --show-toplevel)/env.sh"\nsource ~/.aliases\ntop\nnear\nshort\n',
+      'a/other.sh': 'source "$HOME/env.sh"\n. "$(brew --prefix)/env.sh"\ntop\n',
+    },
+    { 'a/main.sh:3 top': 'env.sh:1', 'a/main.sh:4 near': null, 'a/main.sh:5 short': '.aliases:2', 'a/other.sh:3 top': null },
+  ));
+
 test('sh: only what is sourced can be called', () =>
   check(
     {

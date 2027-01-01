@@ -360,6 +360,8 @@ test('folders in a circle, and functions that nothing names', () =>
       'c/w.js': 'export class W {\n  walk(n) {\n    return this[n.t](n);\n  }\n  if_statement(n) {\n    return n;\n  }\n}\n',
       'c/D.cs':
         'class D {\n  public void Deconstruct(out int a)\n  {\n    a = 1;\n  }\n  public static D operator +(D a, D b)\n  {\n    return a;\n  }\n}\n',
+      'c/V.vue':
+        '<script>\nexport default {\n  beforeUnmount() {\n    return 1;\n  },\n  methods: {},\n};\nexport function beforeMount() {\n  return 1;\n}\n</script>\n',
       'README.md': '## Options\n\n## config\n',
       'c/keep.js':
         'export class Keep {\n  get(key) {\n    return this[key];\n  }\n  parseOptions(n) {\n    return n;\n  }\n}\nnew Keep().get(1);\n',
