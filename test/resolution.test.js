@@ -3127,6 +3127,65 @@ test('Vue: a method that only `this` reaches still makes its name one of several
     { 'A.vue:6 getData': null, 'A.vue:7 getData': 'A.vue:4' },
   ));
 
+test('Java: a class that a base keeps for itself, or for its package, is unknown to what extends it', () =>
+  check(
+    {
+      'p/Base.java':
+        'package p;\npublic class Base {\n  private static class Own { void stop() {} }\n  static class Near { void stop() {} }\n  protected static class Open { void stop() {} }\n}\n',
+      'q/A.java':
+        'package q;\nimport p.Base;\nclass A {\n  static class Own { void stop() {} }\n  static class Near { void stop() {} }\n  static class Open { void stop() {} }\n  Base b = new Base() {\n    void on(Own a, Near b, Open c) {\n      a.stop();\n      b.stop();\n      c.stop();\n    }\n  };\n}\n',
+    },
+    {
+      'q/A.java:8 Own': 'q/A.java:4',
+      'q/A.java:8 Near': 'q/A.java:5',
+      'q/A.java:8 Open': 'p/Base.java:5',
+      'q/A.java:9 stop': 'q/A.java:4',
+      'q/A.java:10 stop': 'q/A.java:5',
+      'q/A.java:11 stop': 'p/Base.java:5',
+    },
+  ));
+
+test('Java: a method with type parameters of its own replaces only what is bound in the same way', () =>
+  check(
+    {
+      'Base.java': 'class Base<T> {\n  void q(String s, T t) {}\n}\n',
+      'Sub.java':
+        'class Sub extends Base<String> {\n  <X extends Number> void q(String s, X x) {}\n  void go() { q("a", "b"); }\n}\n',
+    },
+    { 'Sub.java:3 q': null },
+  ));
+
+test('Java: a method may be called like a private field, and an annotation may say "private"', () =>
+  check(
+    {
+      'Log.java': 'class Log {\n  void info() {}\n}\n',
+      'Base.java':
+        'class Base {\n  private Log log;\n  @SuppressWarnings({"private"}) Log open;\n  Log log(CharSequence a) { return log; }\n  Log log(Runnable b) { return log; }\n}\n',
+      'A.java':
+        'class A extends Base {\n  void go(java.util.function.Supplier<String> u) {\n    log(u.get()).info();\n    open.info();\n  }\n}\n',
+    },
+    { 'A.java:3 info': 'Log.java:2', 'A.java:4 info': 'Log.java:2' },
+  ));
+
+test('Vue: a method comes before an option of the same name, wherever that stands', () =>
+  check(
+    {
+      'mix.js':
+        'export const listMixin = {\n  async fetch() {},\n  validate({ params }) {},\n  methods: {\n    fetch() {},\n    validate() {},\n    go() {\n      this.validate();\n      this.fetch();\n    },\n  },\n};\nexport const grid = {\n  actions: {},\n  update() {},\n  go() {\n    this.update();\n  },\n};\n',
+    },
+    { 'mix.js:8 validate': 'mix.js:6', 'mix.js:9 fetch': 'mix.js:5', 'mix.js:17 update': 'mix.js:15' },
+  ));
+
+test('Vue: a ref on a component whose tag is written small', () =>
+  check(
+    {
+      'Editor.vue': '<script>\nexport default {\n  methods: {\n    resetAll() {},\n  },\n};\n</script>\n',
+      'A.vue':
+        '<template>\n  <editor ref="ed" />\n</template>\n<script>\nimport Editor from \'./Editor.vue\';\nexport default {\n  components: { Editor },\n  methods: {\n    go() {\n      this.$refs.ed.resetAll();\n    },\n  },\n};\n</script>\n',
+    },
+    { 'A.vue:2 editor': 'Editor.vue', 'A.vue:10 resetAll': 'Editor.vue:4' },
+  ));
+
 // Keep this one last: it takes the files of all tests above.
 test('no file stops the map, wherever it breaks off', async () => {
   const next = random(9);

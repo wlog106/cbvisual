@@ -127,19 +127,22 @@ class Sheet {
   }
 }
 
+/** Tags that Vue takes for what they are, whatever the components are called. */
+const NATIVE =
+  /^(a|abbr|address|area|article|aside|audio|b|base|blockquote|body|br|button|canvas|caption|cite|code|col|colgroup|content|data|datalist|dd|del|details|dfn|dialog|div|dl|dt|element|em|embed|fieldset|figcaption|figure|footer|form|h[1-6]|head|header|hgroup|hr|html|i|iframe|img|input|ins|kbd|label|legend|li|link|main|map|mark|menu|menuitem|meta|meter|nav|noscript|object|ol|optgroup|option|output|p|param|picture|pre|progress|q|rp|rt|rtc|ruby|s|samp|script|section|select|shadow|small|source|span|strong|style|sub|summary|sup|table|tbody|td|template|textarea|tfoot|th|thead|time|title|tr|track|u|ul|var|video|svg|animate|circle|clippath|cursor|defs|desc|ellipse|filter|font-face|foreignobject|g|glyph|image|line|marker|mask|missing-glyph|path|pattern|polygon|polyline|rect|switch|symbol|text|textpath|tspan|use|view|slot|component|keep-alive)$/;
 /** Tags of components, as names: <Card>, <my-card> in Vue, <Form.Row>. */
 function components(sheet, tags, isVue, script) {
   for (const { name, from, nameEnd, to } of tags) {
     const ref = isVue && /\sref\s*=\s*["'](\w+)["']/.exec(sheet.src.slice(nameEnd, to))?.[1];
     if (ref) {
-      const isPart = /^[A-Z]|-/.test(name) && !sheet.partsAt.has(ref); // <form> is no Form
+      const isPart = !NATIVE.test(name) && !sheet.partsAt.has(ref); // <form> is no Form
       const whole = name.replace(/(^|-)(\w)/g, (_, _dash, letter) => letter.toUpperCase());
       sheet.partsAt.set(ref, isPart && script.has(whole) ? whole : null);
     }
     if (/^[A-Z][\w.]*$/.test(name) || (/^[a-z]\w*(\.\w+)+$/.test(name) && !isVue)) {
       sheet.tagsAt.add(from + 1);
       sheet.name(from + 1, nameEnd);
-    } else if (isVue && name.includes('-')) {
+    } else if (isVue && !NATIVE.test(name)) {
       const whole = name.replace(/(^|-)(\w)/g, (_, _dash, letter) => letter.toUpperCase());
       if (script.has(whole)) sheet.aliases.push([from + 1, name, whole]);
     }

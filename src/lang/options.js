@@ -7,7 +7,7 @@ const OF_THIS = /^(methods|computed|actions|getters)$/;
 const APART = /^(watch|filters|mutations)$/; // groups that are not reached through `this`
 /** What Vue calls by itself, and what it reads. */
 const HOOK =
-  /^(data|state|props|watch|render|(before)?(create|mount|update|destroy|unmount)(d|ed)?|before(Create|Mount|Update|Destroy|Unmount)|activated|deactivated|errorCaptured|serverPrefetch)$/;
+  /^(data|state|props|watch|render|created|mounted|updated|destroyed|unmounted|before(Create|Mount|Update|Destroy|Unmount)|activated|deactivated|errorCaptured|serverPrefetch)$/;
 const MAKES = /^(defineComponent|defineNuxtComponent|defineStore|(Vue|app)\.(extend|component|mixin))$/;
 const isWrapped = (n) => /^(as_expression|satisfies_expression|parenthesized_expression)$/.test(n?.t);
 const keyOf = (p) => (p.t === 'pair' ? field(p, 'key') : p.t === 'shorthand_property_identifier' ? p : field(p, 'name'));
@@ -32,6 +32,9 @@ export function readOptions(walk, obj, owner, isComponent) {
   if (!entries.some((e) => isGroup(e) || isBase(e) || isSetup(e))) return false;
   if (!f.members.has(owner)) f.members.set(owner, new Map());
   f.byThisOnly.add(owner);
+  // Before all of them stands what has the same name there: fetch() {}, methods: { fetch() {} }
+  const ofThis = entries.filter((e) => isGroup(e) && OF_THIS.test(e.name));
+  const grouped = new Set(ofThis.flatMap((e) => e.v.k.flatMap((p) => (keyOf(p) ? [walk.plain(keyOf(p))] : []))));
   const bases = { mixins: [], extends: [] };
   for (const e of entries) {
     if (isGroup(e)) {
@@ -42,7 +45,7 @@ export function readOptions(walk, obj, owner, isComponent) {
     }
     for (const name of heldBy(walk, e)) f.ownFields.add(`${owner}.${name}`);
     if (isBase(e)) bases[e.name] = (e.v.t === 'array' ? e.v.k : [e.v]).filter((b) => b.t === 'identifier').map((b) => x.text(b));
-    if (!isSetup(e) || !setup(walk, e.p)) walk.property(e.p, owner, !isComponent && !HOOK.test(e.name));
+    if (!isSetup(e) || !setup(walk, e.p)) walk.property(e.p, owner, !isComponent && !HOOK.test(e.name) && !grouped.has(e.name));
   }
   // Of two mixins the last one counts, and all of them go before what is extended.
   const all = [...bases.mixins.reverse(), ...bases.extends];

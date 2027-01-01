@@ -112,6 +112,7 @@ class Ctx {
     f.impls = new Map(); // Rust: 'Type.method' -> [{ id, type, s, e }] the impl blocks that have one
     f.gives = new Map(); // Java: id of a method -> what it returns
     f.privates = new Set(); // Java: 'Type.field' that no class inherits
+    f.forPackage = new Set(); // Java: classes that only their package sees
     f.forms = new Map(); // Java: enum or record -> what each of them is by itself
     f.baseIn = new Map(); // Java: name of a base -> the classes around those that extend it
     f.objects = new Set(); // Java: constants that no `case` can name, for they are neither numbers nor text

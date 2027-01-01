@@ -151,7 +151,7 @@ export function overloadsOf(world, cls, name, count, all = [], seen = new Set())
   const kinds = (o) => (o.kinds ||= (o.types || []).map((t) => kindOf(world, world.table.syms[o.id].file, t)));
   const key = (o) =>
     JSON.stringify(
-      kinds(o).map((k, i) => k ?? o.types?.[i]),
+      kinds(o).map((k, i) => k ?? o.types?.[i] ?? o.bounds?.[i]),
       (part, v) => (part === 'of' ? undefined : v),
     ); // wherever it is written
   // Of one class no method replaces another, however alike what is known of them may be.

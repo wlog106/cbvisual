@@ -419,7 +419,8 @@ export class World extends NamesInC {
   ofTypes(f, fam, { name, q, node }) {
     for (const t of q.types) {
       const r = this.memberOf(f, t, name);
-      if (r !== null && (!q.isClass || this.isClass(r))) return r;
+      if (r !== null && (!q.isClass || (this.isClass(r) && (fam !== 'java' || this.isHandedOn(f, r, !q.unnamed?.includes(t))))))
+        return r;
     }
     if (fam === 'c') return this.declared(f, q.types[0], name, 'fieldTypes') ? null : this.bareC(f, name, false, node?.s);
     return q.isClass || f.bind.has(name.replace('()', '')) || /^[A-Z$][^()]*$/.test(name) ? this.bare(f, fam, name) : null;
@@ -458,6 +459,13 @@ export class World extends NamesInC {
     return this.isClass(id) ? { f: this.table.syms[id].file, type: keyOf(this.table.syms[id]) } : null;
   }
 
+  /** Java: may what extends a class from file f know this one that stands in it? */
+  isHandedOn(f, id, isOwn) {
+    const s = found(id) && this.table.syms[id];
+    if (s && isOwn && s.file === f) return true;
+    return Boolean(s) && !s.file.privates.has(keyOf(s)) && (s.file.dir === f.dir || !s.file.forPackage.has(keyOf(s)));
+  }
+
   stepType(f, type, depth) {
     if (type.in === 'default' && f.isObject) {
       const own = f.fieldTypes.get(`default.${type.field}`);
@@ -475,7 +483,11 @@ export class World extends NamesInC {
       const key = type.near;
       if (!memo.has(key)) {
         memo.set(key, null); // while looking: classes may well extend each other in circles
-        const hit = type.of.map((c) => this.classAt(this.memberOf(f, c, type.near, depth))).find(Boolean);
+        const hit = type.of
+          .map((c) => this.memberOf(f, c, type.near, depth))
+          .filter((id) => this.isHandedOn(f, id, !type.or))
+          .map((id) => this.classAt(id))
+          .find(Boolean);
         memo.set(key, hit || null);
       }
       return memo.get(key) || { f, type: type.or || type.near };
@@ -549,7 +561,7 @@ export class World extends NamesInC {
       isStatic ??= this.isClass(owner.var && this.typeNamed(f, owner.var));
       if (isStatic) key = ofClass;
     }
-    const isOut = seen.size > 0 && s.file.privates?.has(key); // private, and asked for from a class below
+    const isOut = table === 'fieldTypes' && seen.size > 0 && s.file.privates?.has(key); // private, and asked for from a class below
     const own = s.file[table].get(key) && !isOut ? { f: s.file, type: s.file[table].get(key) } : null;
     // What a base declares says more than what is assigned here.
     if (own && !(table === 'fieldTypes' && s.file.assigned?.has(key))) return own;

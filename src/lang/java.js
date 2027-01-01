@@ -66,11 +66,17 @@ class JavaWalk {
     return this.asked[2];
   }
 
+  /** private, public, protected, or '': for the package. Annotations may have such a word among their text. */
+  seenBy(n) {
+    const words = this.x.text(child(n, 'modifiers')).replace(/"[^"]*"/g, '');
+    return /\b(private|public|protected)\b/.exec(words)?.[0] ?? '';
+  }
+
   /** Draw an arrow for the name of a class. */
   wantClass(n, isSure = true) {
     const t = this.named(this.x.text(n));
     if (typeof t === 'string') this.x.want(n, undefined, t);
-    else this.x.want(n, { types: this.around(), isClass: isSure });
+    else this.x.want(n, { types: this.around(), unnamed: this.unnamed, isClass: isSure });
   }
   // type parameters live in the same scopes as variables, under <T>
   param(name) {
@@ -232,6 +238,9 @@ class JavaWalk {
     const s = this.x.def(this.x.text(id), isInterface ? 'interface' : 'class', n, id, this.within[0] || null);
     this.x.f.top.set(name, s);
     this.x.table.syms[s].key = name;
+    const how = this.seenBy(n);
+    if (how === 'private') this.x.f.privates.add(name);
+    else if (!how && !this.inInterface) this.x.f.forPackage.add(name);
     const members = (field(n, 'body') || NOTHING).k.flatMap((m) => (m.t === 'enum_body_declarations' ? m.k : [m]));
     const inside = new Map(
       members
@@ -274,7 +283,7 @@ class JavaWalk {
           if (/^(field|constant)_declaration$/.test(m.t))
             for (const d of fields(m, 'declarator'))
               this.x.f.fieldTypes.set(`${name}.${this.x.text(field(d, 'name'))}`, this.typeWith(field(m, 'type'), d));
-          if (m.t === 'field_declaration' && /\bprivate\b/.test(this.x.text(child(m, 'modifiers'))))
+          if (m.t === 'field_declaration' && this.seenBy(m) === 'private')
             for (const d of fields(m, 'declarator')) this.x.f.privates.add(`${name}.${this.x.text(field(d, 'name'))}`);
           if (m.t === 'enum_constant') this.x.f.fieldTypes.set(`${name}.${this.x.text(field(m, 'name'))}`, name);
           if (m.t === 'method_declaration') this.gives(m, name);
@@ -334,7 +343,12 @@ class JavaWalk {
     const open = list.some((p) => p.t === 'spread_parameter');
     const one = this.x.overload(owner, this.x.text(id), s, open ? list.length - 1 : list.length, open ? Infinity : list.length);
     one.types = [];
-    one.isPrivate = /\bprivate\b/.test(this.x.text(child(m, 'modifiers')));
+    one.bounds = []; // of parameters whose type is one of the method itself: <T extends Foo>
+    const nameOf = (p) => p.k.find((c) => c.t === 'type_identifier');
+    const own = new Map(
+      (field(m, 'type_parameters') || NOTHING).k.map((p) => [this.x.text(nameOf(p)), `<${this.x.text(child(p, 'type_bound'))}>`]),
+    );
+    one.isPrivate = this.seenBy(m) === 'private';
     this.x.within(s, () =>
       this.x.scoped(() => {
         this.typeParams(m);
@@ -349,6 +363,7 @@ class JavaWalk {
           const name = field(p, 'name') || field(child(p, 'variable_declarator') || NOTHING, 'name');
           const type = this.typeWith(ty, p);
           one.types.push(type);
+          one.bounds.push(own.get(this.x.text(ty)));
           if (name) this.x.scope.set(this.x.text(name), spread ? OTHER : type);
         }
         this.body(child(m, 'throws'));
