@@ -1184,6 +1184,90 @@ export default {
     },
   ));
 
+test('vue: what is not on `this`, what goes before a mixin, and parts by their ref', () =>
+  check(
+    {
+      'one.js': 'export default { methods: { go() {}, list() {} } }\n',
+      'two.js': 'export default { methods: { go() {} }, computed: { value() {} } }\n',
+      'look.js': 'export const look = {}\n',
+      'Card.vue': '<script>\nexport default { methods: { openUp() {} } }\n</script>\n',
+      'db.js': "knex('x').openUp();\nctx.mounted();\n",
+      'A.vue': text`
+<template>
+  <Card ref="card" :x="value" :y="style" @z="go" />
+  <i v-if="mounted">{{ date | date }} {{ list }}</i>
+</template>
+<script>
+import one from './one'
+import two from './two'
+import { look } from './look'
+import Card from './Card.vue'
+export default {
+  components: { Card },
+  mixins: [one, two],
+  props: { value: String, date: Date },
+  style: look,
+  data() { return { mounted: false, list: [] } },
+  filters: { date() {} },
+  mounted() { this.mounted = true; this.$refs.card.openUp() },
+}
+</script>
+`,
+    },
+    {
+      'db.js:1 openUp': null,
+      'db.js:2 mounted': null,
+      'A.vue:2 value': null,
+      'A.vue:2 style': null,
+      'A.vue:2 go': 'two.js:1',
+      'A.vue:3 mounted': null,
+      'A.vue:3 date': 'A.vue:16',
+      'A.vue:3 list': null,
+      'A.vue:17 mounted': null,
+      'A.vue:17 openUp': 'Card.vue:2',
+    },
+  ));
+
+test('js: a setup() that is none of Vue, or that has names which the file has as well', () =>
+  check(
+    {
+      'api.js': 'export function load() {}\n',
+      'b.ts': text`
+import { load } from './api'
+export default defineComponent({
+  setup() {
+    const load = ref(1);
+    return () => load;
+  },
+})
+export function run() { load() }
+`,
+      'plugins.js': text`
+export const one = { name: 'one', setup(build) {
+  const filter = /a/;
+  build.onLoad({ filter });
+} };
+export const two = { name: 'two', setup(build) {
+  const filter = /b/;
+  build.onLoad({ filter });
+} };
+`,
+      'store.js': 'const store = { init() { this.start() }, start() {} };\nconst given = store;\nexport { given as store };\n',
+      'math.js': 'export function add() {}\nexport default { sub() {} };\n',
+      'index.js': "export * as math from './math';\n",
+      'use.js': "import { math } from './index';\nimport { store } from './store';\nmath.add();\nstore.init();\n",
+    },
+    {
+      'b.ts:1 load': 'api.js:1',
+      'b.ts:8 load': 'api.js:1',
+      'plugins.js:3 filter': null,
+      'plugins.js:7 filter': null,
+      'store.js:1 start': 'store.js:1',
+      'use.js:3 add': 'math.js:1',
+      'use.js:4 init': 'store.js:1',
+    },
+  ));
+
 test('vue: setup() that returns what the template may use', () =>
   check(
     {
@@ -1529,6 +1613,62 @@ class C { void go(Entry<String, String> e) { e.getKey(); } }
       'Plan.java:10 go': 'Plan.java:3',
       'Plan.java:11 own': 'Plan.java:6',
       'Entry.java:4 getKey': null,
+    },
+  ));
+
+// All of this is what javac says, too.
+test('java: overloads of all bases, null beside a number, and classes that a tool makes', () =>
+  check(
+    {
+      'Out.java': text`
+class Out {
+  void num(Integer n) {}
+  void num(long n) {}
+  void put(Object o) {}
+  void put(Item i) {}
+  void of(Object o) {}
+  void of(java.lang.annotation.Annotation a) {}
+  void name(int n) {}
+  void name(String n) {}
+}
+class Item {}
+@interface Mark {}
+class Named { int name; }
+`,
+      'Base.java': text`
+interface Able { default void put(String s) {} }
+class Base { void put(Object o) {} void take(p.GenA a) {} }
+class Sub extends Base implements Able { void take(q.GenB b) {} }
+`,
+      'Use.java': text`
+import java.util.*;
+class Use {
+  String name;
+  void go(Out out, Sub sub, boolean c, Mark mark, Integer i, p.GenA a) {
+    out.num(c ? null : 1);
+    out.num(c ? i : null);
+    out.put(new AutoValue_Item("a"));
+    out.of(mark);
+    sub.put("a");
+    sub.take(a);
+    out.name(name);
+  }
+  class In extends Named { void go(Out out) { out.name(name); } }
+}
+`,
+      'Listen.java': 'interface Listen {\n  interface Call { void stop(); }\n  void on(Call c);\n}\n',
+      'Anon.java': 'class Anon {\n  Listen l = new Listen() {\n    public void on(Call c) { c.stop(); }\n  };\n}\n',
+    },
+    {
+      'Use.java:5 num': 'Out.java:2',
+      'Use.java:6 num': 'Out.java:2',
+      'Use.java:7 put': null,
+      'Use.java:8 of': 'Out.java:7',
+      'Use.java:9 put': 'Base.java:1',
+      'Use.java:10 take': 'Base.java:2',
+      'Use.java:11 name': 'Out.java:9',
+      'Use.java:13 name': 'Out.java:8',
+      'Anon.java:3 stop': 'Listen.java:2',
     },
   ));
 

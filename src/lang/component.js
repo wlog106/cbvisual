@@ -15,6 +15,7 @@ class Sheet {
     this.end = Date.now() + limits.patience;
     this.own = []; // names that the markup itself gives, like the item of a loop, and the block they hold in
     this.tagsAt = new Set(); // where a tag names a component
+    this.partsAt = new Map(); // <Card ref="card">: card -> Card
     this.aliases = []; // <my-card> for MyCard: [place, as it is written, name]
   }
   /** Text that was made to be awkward is not worth waiting for. */
@@ -128,7 +129,13 @@ class Sheet {
 
 /** Tags of components, as names: <Card>, <my-card> in Vue, <Form.Row>. */
 function components(sheet, tags, isVue, script) {
-  for (const { name, from, nameEnd } of tags) {
+  for (const { name, from, nameEnd, to } of tags) {
+    const ref = isVue && /\sref\s*=\s*["'](\w+)["']/.exec(sheet.src.slice(nameEnd, to))?.[1];
+    if (ref) {
+      const isTwice = sheet.partsAt.has(ref);
+      const whole = name.replace(/(^|-)(\w)/g, (_, _dash, letter) => letter.toUpperCase());
+      sheet.partsAt.set(ref, script.has(whole) && !isTwice ? whole : null);
+    }
     if (/^[A-Z][\w.]*$/.test(name) || (/^[a-z]\w*(\.\w+)+$/.test(name) && !isVue)) {
       sheet.tagsAt.add(from + 1);
       sheet.name(from + 1, nameEnd);
@@ -258,6 +265,7 @@ export function codeOf(f) {
   f.byThis = isVue && !scripts.some((s) => /\ssetup\b/.test(s.attrs));
   f.scripts = scripts;
   f.tagsAt = sheet.tagsAt;
+  f.partsAt = sheet.partsAt;
   f.aliases = sheet.aliases;
   f.dialect = scripts.some((s) => /\slang\s*=\s*["']?[jt]sx\b/.test(s.attrs)) ? 'tsx' : f.lang;
   for (const { from, to } of scripts)

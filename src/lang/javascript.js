@@ -5,6 +5,8 @@ import { objectIn, readOptions } from './options.js';
 import { SKIP, each } from './walk.js';
 
 const NOTHING = { k: [] };
+/** What is no use of any name. */
+const WORDLESS = new Set(['string', 'property_identifier', 'private_property_identifier', 'statement_identifier', 'jsx_text']);
 /** `x ? a : b` and `a || b`: the type both have, or the one that is known. */
 const either = (a, b) => (!a || !b || JSON.stringify(a) === JSON.stringify(b) ? a || b : null);
 const OTHER = { other: true };
@@ -37,7 +39,8 @@ class JavascriptWalk {
     if (this.x.f.dflt && this.x.f.top.has(this.x.f.dflt)) this.x.f.top.set('default', this.x.f.top.get(this.x.f.dflt));
     const { top, bind, alias } = this.x.f;
     for (const [as, name] of alias || [])
-      if (top.has(name)) top.set(as, top.get(name));
+      if (top.has(as) && top.has(name) && as !== 'default') (this.x.f.outAs ||= new Map()).set(as, name);
+      else if (top.has(name)) top.set(as, top.get(name));
       else if (bind.has(name) && !bind.has(as)) bind.set(as, { ...bind.get(name), node: null }); // import { a }; export { a as b }
   }
 
@@ -114,6 +117,9 @@ class JavascriptWalk {
       case 'satisfies_expression':
         return this.typeOf(v.k[1]);
       case 'member_expression': {
+        // this.$refs.dialog, where the template has <Confirm ref="dialog">
+        const part = /^(?:this\.)?\$refs\.(\w+)$/.exec(this.x.text(v));
+        if (part && this.x.f.partsAt?.has(part[1])) return this.x.f.partsAt.get(part[1]);
         const t = this.valueType(field(v, 'object'));
         return t && { in: t, field: this.x.text(field(v, 'property')) };
       }
@@ -286,19 +292,21 @@ class JavascriptWalk {
   }
 
   /** Functions in an object literal that is a module's interface, or a value of its own. */
-  objectMembers(obj, owner) {
+  objectMembers(obj, owner, by = '') {
     const old = [this.cls, this.isStatic];
     [this.cls, this.isStatic] = [owner, false];
     if (owner === 'default') this.x.f.isObject = true;
-    if (!readOptions(this, obj, owner)) for (const p of obj.k) this.property(p, owner);
+    const isPart = owner === 'default' ? isComponent(this.x.f) || by : by && !/Store$/.test(by);
+    if (!readOptions(this, obj, owner, Boolean(isPart))) for (const p of obj.k) this.property(p, owner);
     [this.cls, this.isStatic] = old;
   }
   /** {}, {} as X, or defineStore('cart', {}) for `owner`. */
   made(v, owner) {
     if (!v) return;
-    const obj = objectIn(v, (n) => this.x.text(n));
-    if (!obj) return void this.body(v);
-    this.objectMembers(obj, owner);
+    const found = objectIn(v, (n) => this.x.text(n));
+    if (!found) return void this.body(v);
+    const { obj, by } = found;
+    this.objectMembers(obj, owner, by);
     if (v.t === 'object') return;
     const around = (n) => {
       if (n === obj) return;
@@ -306,20 +314,24 @@ class JavascriptWalk {
       else this.body(n);
     };
     around(v);
-    if (/\bdefineStore$/.test(this.x.text(field(v, 'function')))) this.x.f.returns.set(`.${owner}`, owner);
+    if (by === 'defineStore') this.x.f.returns.set(`.${owner}`, owner);
   }
-  property(p, owner) {
+  /** `isOwn`: does the owner have it under this name, for others to use? */
+  property(p, owner, isOwn = true) {
     const key = p.t === 'pair' ? field(p, 'key') : field(p, 'name');
     const v = p.t === 'pair' ? field(p, 'value') : null;
     if (key && (p.t === 'method_definition' || this.isFn(v))) {
       const s = this.x.def(this.plain(key), 'method', p, key, owner);
-      const at = `${owner}.${this.plain(key)}`;
-      this.returns(v || p, at);
+      const members = this.x.f.members.get(owner);
+      if (!isOwn && members.get(this.plain(key)) === s) members.delete(this.plain(key));
+      const at = isOwn ? `${owner}.${this.plain(key)}` : null;
+      if (isOwn) this.returns(v || p, at);
       this.x.within(s, () => this.fnInner(v || p, at));
       return;
     }
-    if (owner === 'default' && p.t === 'shorthand_property_identifier') this.x.f.parts.set(this.x.text(p), this.x.text(p));
-    else if (owner === 'default' && v?.t === 'identifier') this.x.f.parts.set(this.plain(key), this.x.text(v));
+    const isPart = isOwn && owner === 'default';
+    if (isPart && p.t === 'shorthand_property_identifier') this.x.f.parts.set(this.x.text(p), this.x.text(p));
+    else if (isPart && v?.t === 'identifier') this.x.f.parts.set(this.plain(key), this.x.text(v));
     this.body(p);
   }
 
@@ -634,8 +646,13 @@ class JavascriptWalk {
   /** Is nothing that is declared in this block declared anywhere else in the file, outside of functions? */
   isOnlyBlock(n) {
     const names = (b) => b.k.filter((c) => /^(function|class)_declaration$/.test(c.t)).map((c) => this.x.text(field(c, 'name')));
-    const others = n.p.k.filter((c) => c !== n).flatMap((c) => (c.t === 'statement_block' ? names(c) : names({ k: [c] })));
-    return !names(n).some((name) => others.includes(name));
+    if (!this.timesDeclared) {
+      this.timesDeclared = new Map();
+      for (const c of n.p.k)
+        for (const name of c.t === 'statement_block' ? names(c) : names({ k: [c] }))
+          this.timesDeclared.set(name, (this.timesDeclared.get(name) || 0) + 1);
+    }
+    return names(n).every((name) => this.timesDeclared.get(name) === 1);
   }
   exported(n) {
     const { f } = this.x;
@@ -706,8 +723,19 @@ class JavascriptWalk {
     return out;
   }
 
+  /** a | b, which in {{ date | short }} is a filter of Vue 2. */
+  filtered(n) {
+    const [left, right] = [field(n, 'left'), field(n, 'right')];
+    if (!this.isTemplate || this.x.text({ s: left.e, e: right.s }).trim() !== '|') return each(n, (c) => this.body(c));
+    this.body(left);
+    const name = right.t === 'call_expression' ? field(right, 'function') : right;
+    if (name.t !== 'identifier') return this.body(right);
+    this.x.want(name, { type: 'filters' });
+    return this.body(field(right, 'arguments'));
+  }
+
   body(n) {
-    if (!n || SKIP.has(n.t) || n.t === 'string') return;
+    if (!n || SKIP.has(n.t) || WORDLESS.has(n.t)) return;
     if (
       /^(function_type|constructor_type|method_signature|call_signature|construct_signature|function_signature|abstract_method_signature)$/.test(
         n.t,
@@ -762,6 +790,8 @@ class JavascriptWalk {
         if (l.t === 'identifier') this.givenLater(this.x.text(l), field(n, 'right'));
         return each(n, (c) => this.body(c));
       }
+      case 'binary_expression':
+        return this.filtered(n);
       case 'identifier':
       case 'shorthand_property_identifier':
       case 'type_identifier':
@@ -823,10 +853,6 @@ class JavascriptWalk {
         });
       case 'import_statement':
         return this.imp(n);
-      case 'property_identifier':
-      case 'private_property_identifier':
-      case 'statement_identifier':
-        return;
       case 'jsx_opening_element':
       case 'jsx_self_closing_element':
       case 'jsx_closing_element':
@@ -836,8 +862,6 @@ class JavascriptWalk {
         });
       case 'jsx_attribute':
         return n.k.slice(1).forEach((c) => this.body(c));
-      case 'jsx_text':
-        return;
       default:
         each(n, (c) => this.body(c));
     }

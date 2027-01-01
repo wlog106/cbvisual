@@ -22,6 +22,7 @@ class JavaWalk {
     [this.OPEN, this.CLOSE] = '<>';
 
     this.inInterface = false;
+    this.unnamed = []; // what the nameless classes build on that one is in
     this.known = new WeakMap(); // node -> what it gives
     this.calls = new WeakMap();
   }
@@ -50,14 +51,17 @@ class JavaWalk {
 
   /** A class by its simple name: one written around here, one that a base class has, or one of another file. */
   named(name) {
-    return this.nested.find((m) => m.has(name))?.get(name) || (this.within.length ? { near: name, of: this.within } : name);
+    return (
+      this.nested.find((m) => m.has(name))?.get(name) ||
+      (this.within.length ? { near: name, of: [...this.unnamed, ...this.within] } : name)
+    );
   }
 
   /** Draw an arrow for the name of a class. */
   wantClass(n, isSure = true) {
     const t = this.named(this.x.text(n));
     if (typeof t === 'string') this.x.want(n, undefined, t);
-    else this.x.want(n, { types: this.within, isClass: isSure });
+    else this.x.want(n, { types: [...this.unnamed, ...this.within], isClass: isSure });
   }
   // type parameters live in the same scopes as variables, under <T>
   param(name) {
@@ -133,7 +137,7 @@ class JavaWalk {
   /** `isOn ? a : b`, where null can be of any type. */
   eitherOf(a, b) {
     const both = [a, b].filter((v) => v.t !== 'null_literal').map((v) => this.givenType(v));
-    return both.length < 2 ? both[0] || OTHER : { either: both };
+    return both.length < 2 ? (both[0] ? { orNull: both[0] } : OTHER) : { either: both };
   }
   ofOperator(v, text) {
     const sides = [this.givenType(field(v, 'left')), this.givenType(field(v, 'right'))];
@@ -146,6 +150,12 @@ class JavaWalk {
   /** The class around here that has a field of this name. */
   ownField(name) {
     return this.within.find((c) => this.x.f.fieldTypes.has(`${c}.${name}`));
+  }
+  /** The type of a field of `own`, unless a class that one is in, inside of that, has one of this name from a base. */
+  heldNearer(own, name) {
+    const inner = this.within.slice(0, this.within.indexOf(own)).filter((c) => this.x.f.bases.get(c)?.length);
+    const type = this.x.f.fieldTypes.get(`${own}.${name}`);
+    return [...this.unnamed, ...inner].reduceRight((or, c) => ({ in: c, field: name, or }), type);
   }
   /** int[] a, and int a[]: the type of what a declarator declares. */
   typeWith(type, d) {
@@ -165,7 +175,7 @@ class JavaWalk {
         if (t !== undefined) return t;
         const own = this.ownField(name);
         return own
-          ? this.x.f.fieldTypes.get(`${own}.${name}`)
+          ? this.heldNearer(own, name)
           : /^[A-Z$]/.test(name)
             ? this.named(name)
             : this.within.length
@@ -219,7 +229,11 @@ class JavaWalk {
         .map((m) => [this.x.text(field(m, 'name')), this.keyFor(this.x.text(field(m, 'name')))]),
     );
     const bases = [];
-    const form = { enum_declaration: ['Enum', 'Comparable', 'Serializable', 'Constable'], record_declaration: ['Record'] }[n.t];
+    const form = {
+      enum_declaration: ['Enum', 'Comparable', 'Serializable', 'Constable'],
+      record_declaration: ['Record'],
+      annotation_type_declaration: ['Annotation'],
+    }[n.t];
     if (form) this.x.f.forms.set(name, form);
     const outer = this.within;
     const collect = (q) => {
@@ -336,7 +350,9 @@ class JavaWalk {
    * map, but what it declares hides what the class around has under the same names.
    */
   unlisted(n, base) {
-    return this.x.scoped(() => {
+    const old = this.unnamed;
+    if (base && !base.other) this.unnamed = [base, ...old];
+    this.x.scoped(() => {
       this.x.scope.set('this', OTHER);
       this.x.scope.set('super', base || OTHER);
       for (const p of field(n.p, 'parameters')?.k || [])
@@ -349,6 +365,7 @@ class JavaWalk {
       }
       each(n, (c) => this.body(c));
     });
+    this.unnamed = old;
   }
 
   body(n) {

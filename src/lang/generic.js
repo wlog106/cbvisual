@@ -116,6 +116,7 @@ class Ctx {
     f.objects = new Set(); // Java: constants that no `case` can name, for they are neither numbers nor text
     f.ownFields = new Set(); // 'Type.field'
     f.fields = new Set(); // names of fields that classes of this file declare
+    f.byThisOnly = new Set(); // types whose members nothing reaches but `this`, a template, or what imports them
     f.parts = new Map(); // export default { go: run }: go -> run
     f.members = new Map(); // type name -> Map(member -> symbol id)
     f.ofClasses = new Set(); // ids of static methods

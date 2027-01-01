@@ -51,7 +51,8 @@ export class World extends NamesInC {
       const fam = FAMILY[f.lang];
       for (const [name, id] of f.top) add(this.names, fam, name, id);
       for (const [name, id] of f.types) if (f.top.get(name) !== id) add(this.names, fam, name, id);
-      for (const m of f.members.values()) for (const [name, id] of m) add(this.memberNames, fam, name, id);
+      for (const [type, m] of f.members)
+        if (!f.byThisOnly.has(type)) for (const [name, id] of m) add(this.memberNames, fam, name, id);
     }
     this.announced = new Map(); // "Type.method" -> what declarations say about numbers of arguments
     for (const f of this.files) {
@@ -166,6 +167,7 @@ export class World extends NamesInC {
 
   /** `isStar`: through `export *`, which gives on what the file exports, and not what it imports or keeps. */
   exported1(file, name, seen, isStar = false) {
+    name = file?.outAs?.get(name) ?? name; // const inner = store; export { inner as store }
     const key = `${file?.id} ${isStar ? '* ' : ''}${name}`;
     if (!file?.top || seen.has(key)) return null; // files may well re-export each other in circles
     seen.add(key);
@@ -216,6 +218,14 @@ export class World extends NamesInC {
     return here ? here.id : null;
   }
 
+  /** Java: the class whose method is called, be the method from it or from what is above it. */
+  askedOf(f, { q, name }, s) {
+    const type = q?.type ?? q?.types?.find((t) => found(this.memberOf(f, t, name)));
+    const at = type && this.typeOf(f, type);
+    const id = at ? this.typeNamed(at.f, at.type) : null;
+    return this.table.syms[this.isClass(id) ? id : s.file.top.get(s.recv)];
+  }
+
   /** Of several overloads, the one that takes this many arguments; if that is not clear, none. */
   fitting(want, id, seen, f) {
     const { syms } = this.table;
@@ -230,7 +240,11 @@ export class World extends NamesInC {
     const said = this.announced.get(key) || [];
     const least = (o) => Math.min(o.least, ...said.filter((d) => d.most === o.most).map((d) => d.least));
     const fit = (live.length ? live : all).filter((o) => least(o) <= want.args && want.args <= o.most);
-    if (want.types) return byTypes(this, f, overloadsOf(this, s, want.name, want.args), want.types) ?? null;
+    if (want.types) {
+      // The one that the name alone leads to counts before others like it: of two interfaces, the one that builds on the other.
+      const nearest = all.filter((o) => o.id === id && o.least <= want.args && want.args <= o.most);
+      return byTypes(this, f, overloadsOf(this, this.askedOf(f, want, s), s.name, want.args, nearest), want.types) ?? null;
+    }
     if (fit.length === 1) return fit[0].id;
     if (!fit.length) {
       for (const b of s.file.bases.get(s.recv) || []) {
@@ -340,7 +354,7 @@ export class World extends NamesInC {
     return this.memberOf(file, 'default', name, 1, seen);
   }
   ofFile(file, name, seen) {
-    return this.ofObject(file, name, seen) ?? (file.isObject && !isComponent(file) ? null : this.exported(file, name));
+    return this.ofObject(file, name, seen) ?? this.exported(file, name);
   }
   /** Logger.log and not the log of a logger, if there are both. */
   ofClass(id, seen = new Set()) {
@@ -436,10 +450,11 @@ export class World extends NamesInC {
     }
     if (type.in !== undefined) {
       const known = this.declared(f, type.in, type.field, 'fieldTypes', depth);
-      return known || (FAMILY[f.lang] === 'java' ? this.classAt(this.memberOf(f, type.in, type.field, depth)) : null);
+      if (known || FAMILY[f.lang] !== 'java') return known;
+      return this.classAt(this.memberOf(f, type.in, type.field, depth)) || (type.or ? { f, type: type.or } : null);
     }
     if (type.near !== undefined) {
-      const key = `${f.id} ${type.of[0]} ${type.near}`;
+      const key = `${f.id} ${JSON.stringify(type.of)} ${type.near}`;
       if (!this.memoNear.has(key)) {
         this.memoNear.set(key, null); // while looking: classes may well extend each other in circles
         const hit = type.of.map((c) => this.classAt(this.memberOf(f, c, type.near, depth))).find(Boolean);
@@ -494,7 +509,8 @@ export class World extends NamesInC {
     if (!at) return null;
     const name = `${call.field}()`;
     const id = this.memberOf(at.f, at.type, name);
-    const one = found(id) && this.fitting({ name, args: call.given.length, types: call.given }, id, new Set(), f);
+    const one =
+      found(id) && this.fitting({ q: { type: call.in }, name, args: call.given.length, types: call.given }, id, new Set(), f);
     const { file } = found(one) ? this.table.syms[one] : {};
     const type = file?.gives.get(one);
     const back = file?.gives.has(one) ? type && { f: file, type } : this.declared(at.f, at.type, call.field, 'returns', depth);

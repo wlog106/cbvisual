@@ -18,7 +18,10 @@ const FINAL = new Map([
 
 // What needs no import. Of any other name that leads nowhere it is not known what it is: it may be made by a tool.
 const ALWAYS_THERE =
-  /^(Object|String|StringBuilder|StringBuffer|CharSequence|Comparable|Iterable|Runnable|AutoCloseable|Cloneable|Class|ClassLoader|Number|Boolean|Character|Byte|Short|Integer|Long|Float|Double|Void|Enum|Record|Math|System|Thread|Process|Throwable|\w*(Exception|Error))$/;
+  /^(Object|String|StringBuilder|StringBuffer|CharSequence|Comparable|Iterable|Appendable|Readable|Runnable|AutoCloseable|Cloneable|Class|ClassLoader|ClassValue|Number|Boolean|Character|Byte|Short|Integer|Long|Float|Double|Void|Enum|Record|Math|StrictMath|System|Runtime|Module|Package|Process|ProcessBuilder|Thread|ThreadGroup|ThreadLocal|StackTraceElement|Throwable|\w*(Exception|Error))$/;
+// What `import java.util.*` and the like most often stands for.
+const IN_STARS =
+  /^((Array|Linked|Sorted|Navigable)?(List|Set|Map)|((Linked)?Hash|Tree|Enum|Bit)(Set|Map|table)|Collections?|Arrays|Objects|Entry|(Priority|Array|Blocking)?(Queue|Deque)|Vector|Stack|(List)?Iterator|Enumeration|Comparator|Optional|Date|Calendar|Locale|Random|UUID|Scanner|Properties|TimeZone|File|(Buffered|File|Data|Object|Filter|ByteArray)?(Input|Output)Stream|(Buffered|File|String|InputStream|OutputStream|Print|Filter)?(Reader|Writer)|PrintStream|Serializable|Closeable|(Bi)?(Function|Consumer|Predicate)|Supplier|Path|Paths|Files|Charset|Callable|Future|Executor|ExecutorService|TimeUnit|URL|URI)$/;
 const IS_TEXT = /^(String|StringBuilder|StringBuffer|CharSequence)$/;
 const IS_COLLECTION = /(Collection|List|Set|Map|Queue|Deque|Vector|Stack)$/;
 
@@ -41,18 +44,30 @@ function wellKnown(on, said) {
   return IS_COLLECTION.test(on?.name) && /^(size|indexOf|lastIndexOf)$/.test(said) ? { simple: 'int' } : null;
 }
 
+// `isOpen`: a class of somebody else, which may build on one of ours that a tool makes it from.
 /** { simple: 'int' }, { array: 'int[]' }, { isFunction }, { id } for a class of ours, { name } for one of a library; null: not known. */
 function kindOf(world, f, type) {
   if (!type) return null;
   if (type.said) return kindOf(world, f, type.known) ?? wellKnown(kindOf(world, f, type.on), type.said);
+  if (type.orNull) {
+    // isOn ? 1 : null is an Integer
+    const one = kindOf(world, f, type.orNull);
+    return one?.simple ? { name: [...BOX].find(([, simple]) => simple === one.simple)[0] } : one;
+  }
   if (type.either) {
     const [a, b] = type.either.map((t) => kindOf(world, f, t));
-    return a && JSON.stringify(a) === JSON.stringify(b) ? a : null;
+    if (a && JSON.stringify(a) === JSON.stringify(b)) return a;
+    const wide = NUMBERS.slice(2).findLast((n) => n === a?.simple || n === b?.simple); // isOn ? 1 : 2.5
+    return wide &&
+      [a, b].every((t) => widens(t?.simple, wide)) &&
+      !/^(byte|short|char)$/.test(`${a.simple}|${b.simple}`.replace(/\|?int\|?/, ''))
+      ? { simple: wide }
+      : null;
   }
   if (type.other) return type.simple || type.array || type.isFunction ? type : null;
   let at = { f, type };
   for (let i = 1; at && typeof at.type !== 'string'; i++) {
-    if (at.type.other || at.type.said || at.type.either) return kindOf(world, at.f, at.type);
+    if (at.type.other || at.type.said || at.type.either || at.type.orNull) return kindOf(world, at.f, at.type);
     at = i < 8 ? world.stepType(at.f, at.type, i) : null;
   }
   if (!at?.type) return null;
@@ -61,12 +76,12 @@ function kindOf(world, f, type) {
   const name = at.type.split('.').pop();
   // Ours after all, and only not found? Then nothing is known of it.
   if (found(id) || world.names.has(`java ${name}`)) return null;
-  const isKnown =
+  const spec = at.f.bind.get(at.type.split('.')[0])?.spec ?? at.type;
+  const isOfJava =
     ALWAYS_THERE.test(name) ||
-    /^javax?\./.test(at.type) ||
-    at.f.bind.has(at.type.split('.')[0]) ||
-    at.f.star.some((b) => /^javax?\./.test(b.spec));
-  return isKnown ? { name } : null;
+    /^(java|javax|jakarta)\./.test(spec) ||
+    (IN_STARS.test(name) && at.f.star.some((b) => b.spec.startsWith('java.')));
+  return isOfJava ? { name } : spec.includes('.') ? { name, isOpen: true } : null;
 }
 
 /** Everything a class of ours is: { ids, names }, the latter of libraries. */
@@ -107,7 +122,7 @@ function fits(world, from, to) {
   }
   if (from.name) {
     if (to.name === from.name) return AS_IS;
-    if (to.id !== undefined) return false; // a library knows nothing of ours
+    if (to.id !== undefined) return from.isOpen ? undefined : false; // Java knows nothing of ours
     if (FINAL.has(from.name)) return FINAL.get(from.name).includes(to.name) && AS_IS;
     return FINAL.has(to.name) ? false : undefined;
   }
@@ -129,19 +144,20 @@ function fitsList(world, from, to) {
 }
 
 /** All methods of a name that an object of a class has, without those that are written anew further down. */
-export function overloadsOf(world, s, name, count, all = [], seen = new Set()) {
-  if (seen.has(s.id)) return all;
-  seen.add(s.id);
+export function overloadsOf(world, cls, name, count, all = [], seen = new Set()) {
+  if (!cls || seen.has(cls.id)) return all;
+  seen.add(cls.id);
   const below = [...all];
   const kinds = (o) => (o.kinds ||= (o.types || []).map((t) => kindOf(world, world.table.syms[o.id].file, t)));
-  for (const o of s.file.overloads.get(`${s.recv || ''}.${s.name}`) || []) {
+  const key = (o) => (kinds(o).includes(null) ? JSON.stringify(o.types) : JSON.stringify(kinds(o)));
+  for (const o of cls.file.overloads.get(`${keyOf(cls)}.${name}`) || []) {
     if (count < o.least || count > o.most || (o.isPrivate && seen.size > 1)) continue;
-    const isSame = (a) => a.most === o.most && JSON.stringify(kinds(a)) === JSON.stringify(kinds(o));
-    if (!below.some(isSame)) all.push(o);
+    if (!below.some((a) => a.most === o.most && key(a) === key(o))) all.push(o);
   }
-  for (const b of s.file.bases.get(s.recv) || []) {
-    const r = s.name === s.recv ? null : world.memberOf(s.file, b, name);
-    if (found(r)) overloadsOf(world, world.table.syms[r], name, count, all, seen);
+  if (name === cls.name) return all; // constructors
+  for (const b of cls.file.bases.get(keyOf(cls)) || []) {
+    const up = world.typeNamed(cls.file, b);
+    if (world.isClass(up)) overloadsOf(world, world.table.syms[up], name, count, all, seen);
   }
   return all;
 }

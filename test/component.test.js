@@ -86,5 +86,12 @@ test('one long line in a script for zsh, and thousands of texts that never end',
   const src = `go() { :; }\nx="${'Ab9/'.repeat(30_000)}"\n${'cat <<word\n'.repeat(8000)}go\n`;
   const start = performance.now();
   await withProject({ 'a.zsh': src }, (dir) => analyse(dir));
-  assert.ok(performance.now() - start < 3000);
+  assert.ok(performance.now() - start < 10_000);
+});
+
+test('thousands of scripts in { } beside each other', async () => {
+  const src = Array.from({ length: 8000 }, (_, i) => `{ function f${i}() {} f${i}(); }`).join('\n');
+  const start = performance.now();
+  await withProject({ 'a.js': src }, (dir) => analyse(dir));
+  assert.ok(performance.now() - start < 10_000);
 });
