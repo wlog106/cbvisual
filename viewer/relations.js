@@ -209,3 +209,20 @@ export function entryPoints(graph) {
     /(^|\/)(tools?|scripts?|build|ci|examples?|samples?|benchmarks?|docs?|hack)\//i.test(fileOf(n).path) ? 1 : 0;
   return [...named, ...mains.filter((s) => !said.has(s.file))].sort((a, b) => rank(a) - rank(b) || size(b) - size(a));
 }
+
+const INTO_ONE = 3;
+/**
+ * The first links of a list, heaviest first, but no more than a few into the same box: that everything uses tmux.h
+ * is said with three arrows, and eight of them say nothing about the rest. Only when there is nothing else, more.
+ */
+export function spreadOut(links, limit) {
+  const into = new Map();
+  const [first, left] = [[], []];
+  for (const link of links) {
+    if (first.length >= limit) break;
+    const n = into.get(link[1]) || 0;
+    into.set(link[1], n + 1);
+    (n < INTO_ONE ? first : left).push(link);
+  }
+  return [...first, ...left.slice(0, Math.max(0, limit - first.length))].sort((a, b) => b[2] - a[2]);
+}

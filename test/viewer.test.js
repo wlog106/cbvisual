@@ -14,7 +14,7 @@ import { HUES, widthOf } from '../viewer/layout.js';
 import { circlesOf, namelessIn } from '../viewer/doubts.js';
 import { callsIn, runOf } from '../viewer/calls.js';
 import { score, search, searchText } from '../viewer/search.js';
-import { mostLeanedOn, purposeOf, reachOf, relationsOf } from '../viewer/relations.js';
+import { mostLeanedOn, purposeOf, reachOf, relationsOf, spreadOut } from '../viewer/relations.js';
 import { findPath, mentionOf, meetingPoint } from '../viewer/trace.js';
 import { LANGUAGES } from '../viewer/strings.js';
 import { THEMES } from '../viewer/theme.js';
@@ -651,3 +651,14 @@ test('a folder is called by what it is, not by all the way to it', () =>
       ]);
     },
   ));
+
+test('what everything uses does not take all the arrows, unless there are no others', () => {
+  const into = (b, ...counts) => counts.map((n, i) => [`${b}${i}`, b, n]);
+  const links = [...into('hub', 90, 80, 70, 60, 50), ...into('a', 40), ...into('b', 30)];
+  const counts = (n) => spreadOut(links, n).map((l) => l[2]);
+  assert.deepEqual(counts(5), [90, 80, 70, 40, 30]);
+  assert.deepEqual(counts(6), [90, 80, 70, 60, 40, 30]);
+  assert.deepEqual(counts(2), [90, 80]);
+  assert.deepEqual(counts(0), []);
+  assert.equal(counts(99).length, links.length);
+});

@@ -15,6 +15,7 @@ import {
   purposeOf,
   reachOf,
   relationsOf,
+  spreadOut,
 } from './relations.js';
 import { LANG_NAMES } from './strings.js';
 import { isFunction, isTypeSymbol, signOf, titleOf } from './symbols.js';
@@ -110,7 +111,7 @@ export class Panel {
     });
   }
   name(n) {
-    if (n.type === 'dir') return n.path || n.name;
+    if (n.type === 'dir') return wayTo(n);
     if (n.type === 'file') return n.name;
     // The end of a long class name, or there would be no room for the name itself.
     const owner = n.recv?.length > 24 ? `…${n.recv.slice(-20)}` : n.recv;
@@ -128,7 +129,7 @@ export class Panel {
       'button',
       {
         class: 'row',
-        title: n.type === 'sym' && signOf(n) ? titleOf(n) : null,
+        title: (n.type === 'sym' ? signOf(n) && titleOf(n) : n.type === 'dir' && name !== n.path && n.path) || null,
         onclick: () => app.once(go),
         onpointermove: hint(n),
         onpointerleave: hint(null),
@@ -609,16 +610,19 @@ export class Panel {
     const all = root.areaLinks;
     if (!all.length) return [];
     const most = Math.min(all.length, MANY_ARROWS);
-    const count = h(
-      'label',
-      { class: 'sub', for: 'arrows' },
-      words.arrowCount(Math.min(view.arrowCount, all.length), all.length),
-    );
+    const count = h('label', { class: 'sub', for: 'arrows' });
+    const say = () => {
+      const n = Math.min(view.arrowCount, all.length);
+      const drawn = new Set(spreadOut(all, n));
+      const missed = all.slice(0, n).find((link) => !drawn.has(link));
+      count.replaceChildren(words.arrowCount(n, all.length), missed ? `. ${words.arrowSpread(missed[1].name)}` : '');
+    };
+    say();
     const slider = h('input', { type: 'range', id: 'arrows', min: 0, max: most, title: words.arrowCountLabel });
     slider.value = view.arrowCount;
     slider.addEventListener('input', () => {
       view.arrowCount = Number(slider.value);
-      count.textContent = words.arrowCount(view.arrowCount, all.length);
+      say();
       view.redraw();
     });
     const make = ([a, b, n]) => {
@@ -667,6 +671,13 @@ export class Panel {
       }),
     ];
   }
+}
+
+/** A folder by the names it has on the map: extensions/servlet, not extensions/servlet/src/com/google/inject/servlet. */
+function wayTo(n) {
+  const names = [];
+  for (let d = n; d?.path; d = d.parent) names.unshift(d.name);
+  return names.join('/') || n.name;
 }
 
 /** For names that say too little: core/api instead of api. */

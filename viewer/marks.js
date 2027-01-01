@@ -4,6 +4,7 @@ import { Router, crosses, distanceTo, piecesOf } from './arrows.js';
 import { fileOf, within } from './graph.js';
 import { setFont } from './labels.js';
 import { boxOf, linesBox } from './layout.js';
+import { spreadOut } from './relations.js';
 
 const MAX_FRAMES = 30; // around what a selected box is tied to; where there are more they tell nothing
 const MAX_FAN = 8; // arrows to it, and as many away from it
@@ -71,13 +72,16 @@ export class Marks {
     const { theme, main } = this;
     const most = Math.log2(1 + list[0][2]);
     const aside = main ? 1 - smooth(0.35, 0.6, main.share) * (1 - passing) : 1;
-    let count = 0;
-    for (const [a, b, weight, lesser] of list) {
-      if (count >= limit) break;
+    const strengths = new Map();
+    for (const link of list) {
+      const [a, b] = link;
       const seen = Math.min(this.inView(a), this.inView(b));
       const strength = alpha * smooth(0.1, 0.5, seen) * (a === main?.n || b === main?.n ? 1 : aside);
-      if (strength < 0.02) continue;
-      count++;
+      if (strength >= 0.02) strengths.set(link, strength);
+    }
+    for (const link of spreadOut([...strengths.keys()], limit)) {
+      const [a, b, weight, lesser] = link;
+      const strength = strengths.get(link);
       const share = (Math.log2(1 + weight) / most) ** 2;
       const slim = Math.min(1, Math.max(0.7, this.cam.w / 900)); // on a phone everything is smaller
       this.want(a, b, {

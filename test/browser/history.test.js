@@ -12,6 +12,8 @@ const open = maps(['own', 'odd']);
 const papers = (page) =>
   page.evaluate(() => {
     const { view, graph } = cbv;
+    view.drawLabel = () => {}; // the dark rim of a folder's name may lie where we look
+    view.draw();
     const g = document.getElementById('map').getContext('2d');
     const found = {};
     for (const f of graph.files) {
